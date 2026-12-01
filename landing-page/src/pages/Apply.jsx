@@ -3286,42 +3286,6 @@ export default function Apply() {
                     )}
                   </div>
 
-                  {tailorResult?.formats?.length > 1 && (
-                    <div>
-                      <div style={{ fontSize: '10.5px', fontWeight: '800', letterSpacing: '0.06em', textTransform: 'uppercase', color: '#94a3b8', marginBottom: '6px' }}>
-                        Layout
-                      </div>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        {tailorResult.formats.map((format) => {
-                          const isActive = format.id === (chosenFormat?.id || 'recommended');
-                          return (
-                            <button
-                              key={format.id}
-                              type="button"
-                              onClick={() => setFormatId(format.id)}
-                              title={`Preview, edit and download the ${format.name} layout`}
-                              style={{
-                                padding: '6px 11px',
-                                borderRadius: '8px',
-                                fontSize: '11.5px',
-                                fontWeight: '800',
-                                cursor: 'pointer',
-                                border: isActive ? '1px solid #445cf5' : '1px solid #e2e8f0',
-                                background: isActive ? '#eef2ff' : '#fff',
-                                color: isActive ? '#3730a3' : '#475569',
-                              }}
-                            >
-                              {format.name}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <p style={{ margin: '6px 0 0', fontSize: '10.5px', color: '#94a3b8' }}>
-                        Preview, edit and download use the selected layout.
-                      </p>
-                    </div>
-                  )}
-
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {Object.entries(atsScoreResult.breakdown || {}).map(([key, item]) => (
                       <div key={key} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '9px 11px' }}>
