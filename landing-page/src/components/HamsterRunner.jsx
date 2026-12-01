@@ -16,7 +16,6 @@ export default function HamsterRunner({ onArrive, fading = false }) {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext('2d');
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const base = import.meta.env.BASE_URL || '/';
 
     let size = 120;
@@ -59,13 +58,6 @@ export default function HamsterRunner({ onArrive, fading = false }) {
       if (started || cancelled || fading || !walkingOk) return;
       started = true;
       layout();
-      if (reduced) {
-        place(endX);
-        draw(0);
-        arrived = true;
-        arriveRef.current?.();
-        return;
-      }
       const t0 = performance.now();
       const tick = (now) => {
         if (cancelled || fading) return;
