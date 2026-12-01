@@ -1847,38 +1847,7 @@ export default function Apply() {
   const beforeScore = scoreValue(ats.beforeScore);
   const afterScore = scoreValue(ats.afterScore);
   const scoreDelta = tailorResult?.scoreDelta ?? (beforeScore !== null && afterScore !== null ? afterScore - beforeScore : null);
-  const audit = keywordAudit(ats);
-  const matchedCount = audit.find(a => a.label === 'Matched after')?.values?.length ?? 0;
-  const totalKeywords = Array.isArray(ats.jobKeywords) ? ats.jobKeywords.length : null;
-  const keywordRows = (Array.isArray(ats.jobKeywords) ? ats.jobKeywords : []).map((keyword) => {
-    const exactAfter = (ats.matchedKeywordsAfter || ats.matchedKeywords || []).includes(keyword);
-    const partialAfter = (ats.partialKeywordsAfter || []).includes(keyword);
-    const exactBefore = (ats.matchedKeywordsBefore || []).includes(keyword);
-    const wasRemoved = exactBefore && !exactAfter && !partialAfter;
-    let status = 'Missing';
-    let tagIcon = '⚠';
-    if (exactAfter && exactBefore) { status = 'Already Present'; tagIcon = '✓'; }
-    else if (exactAfter && !exactBefore) { status = 'Newly Added'; tagIcon = '＋'; }
-    else if (wasRemoved) { status = 'Removed'; tagIcon = '✗'; }
-    else if (partialAfter) { status = 'Partial'; tagIcon = '●'; }
-    return { keyword, status, tagIcon };
-  });
-  const reportAdded = keywordRows.filter(r => r.status === 'Newly Added');
-  const reportPresent = keywordRows.filter(r => r.status === 'Already Present');
-  const reportPartial = keywordRows.filter(r => r.status === 'Partial');
-  const reportMissing = keywordRows.filter(r => r.status === 'Missing');
-  const reportRemoved = keywordRows.filter(r => r.status === 'Removed');
   const tailoredText = chosenFormat?.editedPlainText || chosenFormat?.plainText || tailorResult?.plainText || '';
-  const resumeChecks = buildResumeChecks({
-    text: tailoredText,
-    pageCount: chosenFormat?.pageCount ?? null,
-    matchedCount,
-    totalKeywords,
-  });
-  const failedChecks = resumeChecks.filter((check) => !check.ok);
-  // A real ATS score: keyword coverage plus the parsable structure, contact
-  // block, links, measurable impact, verbs, length and title alignment. Using
-  // keyword overlap alone made every tailored resume show the same number.
   const atsScoreResult = calculateAtsScore({
     resumeText: tailoredText,
     jobDescription: job?.description || tailorResult?.job?.description || '',
@@ -1890,6 +1859,53 @@ export default function Apply() {
   });
   const atsScore = atsScoreResult.score;
   const atsImprovement = beforeScore !== null && atsScore !== null ? atsScore - beforeScore : scoreDelta;
+
+  const allReportKeywords = [...new Set([
+    ...(Array.isArray(ats.jobKeywords) ? ats.jobKeywords : []),
+    ...(Array.isArray(atsScoreResult.matchedKeywords) ? atsScoreResult.matchedKeywords : []),
+    ...(Array.isArray(atsScoreResult.partialKeywords) ? atsScoreResult.partialKeywords : []),
+    ...(Array.isArray(atsScoreResult.missingKeywords) ? atsScoreResult.missingKeywords : []),
+    ...(Array.isArray(tailorResult?.addedKeywords) ? tailorResult.addedKeywords : []),
+    ...(Array.isArray(ats.addedKeywords) ? ats.addedKeywords : []),
+  ].filter(Boolean))];
+  const matchedAfterSet = new Set([
+    ...(ats.matchedKeywordsAfter || ats.matchedKeywords || []),
+    ...(atsScoreResult.matchedKeywords || []),
+  ]);
+  const partialAfterSet = new Set([
+    ...(ats.partialKeywordsAfter || []),
+    ...(atsScoreResult.partialKeywords || []),
+  ]);
+  const matchedBeforeSet = new Set(ats.matchedKeywordsBefore || ats.alreadyPresentKeywords || tailorResult?.alreadyPresentKeywords || []);
+  const addedSet = new Set([...(ats.addedKeywords || []), ...(tailorResult?.addedKeywords || [])]);
+
+  const keywordRows = allReportKeywords.map((keyword) => {
+    const exactAfter = matchedAfterSet.has(keyword);
+    const partialAfter = !exactAfter && partialAfterSet.has(keyword);
+    const exactBefore = matchedBeforeSet.has(keyword) && !addedSet.has(keyword);
+    const wasRemoved = exactBefore && !exactAfter && !partialAfter;
+    let status = 'Missing';
+    let tagIcon = '⚠';
+    if (exactAfter && exactBefore) { status = 'Already Present'; tagIcon = '✓'; }
+    else if ((exactAfter && !exactBefore) || addedSet.has(keyword)) { status = 'Newly Added'; tagIcon = '＋'; }
+    else if (wasRemoved) { status = 'Removed'; tagIcon = '✗'; }
+    else if (partialAfter) { status = 'Partial'; tagIcon = '●'; }
+    return { keyword, status, tagIcon };
+  });
+  const reportAdded = keywordRows.filter(r => r.status === 'Newly Added');
+  const reportPresent = keywordRows.filter(r => r.status === 'Already Present');
+  const reportPartial = keywordRows.filter(r => r.status === 'Partial');
+  const reportMissing = keywordRows.filter(r => r.status === 'Missing');
+  const reportRemoved = keywordRows.filter(r => r.status === 'Removed');
+  const totalKeywords = allReportKeywords.length || null;
+  const matchedCount = reportPresent.length + reportAdded.length;
+  const resumeChecks = buildResumeChecks({
+    text: tailoredText,
+    pageCount: chosenFormat?.pageCount ?? null,
+    matchedCount,
+    totalKeywords,
+  });
+  const failedChecks = resumeChecks.filter((check) => !check.ok);
   // Tailor summary card: one label column, one row of same-sized actions per target.
   const tailorGroupLabel = { width: '96px', flexShrink: 0, fontSize: '10.5px', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#8a8f88' };
   const tailorActionBtn = { padding: '0 13px', height: '34px', fontSize: '12.5px', fontWeight: '700', gap: '6px', borderRadius: '9px' };
@@ -3237,7 +3253,7 @@ export default function Apply() {
                   {!keywordRows.length ? (
                     <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>No keyword audit was returned for this job.</p>
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '320px', overflowY: 'auto', paddingRight: '2px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '480px', overflowY: 'auto', paddingRight: '4px' }}>
                       {keywordRows.map(({ keyword, status, tagIcon }) => (
                         <div key={keyword} className={`keyword-row-enhanced keyword-row-${status.toLowerCase().replace(/\s+/g, '-')}`}>
                           <span className="keyword-name">{keyword}</span>
