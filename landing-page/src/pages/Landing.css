@@ -461,6 +461,31 @@ html,body{overflow-x:clip}
 .hmz-cmp ul,.hmz-cmp ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:11px;font-size:14px;line-height:1.6}
 .hmz-cmp.gain li::marker{color:#FFC531;font-weight:800}
 
+/* ===== WHY IT WORKS v4 ANIMATION ===== */
+.hz4-sec{overflow-x:clip}
+.hz4-up{opacity:0;translate:0 14px;transition:opacity .9s cubic-bezier(.22,1,.36,1),translate .9s cubic-bezier(.22,1,.36,1)}
+.hz4-in .hz4-up{opacity:1;translate:none}
+.hz4-w{display:inline-block;overflow:hidden;vertical-align:bottom;padding:0 .03em .16em;margin-bottom:-.16em}
+.hz4-wi{display:inline-block;transform:translateY(115%);transition:transform .95s cubic-bezier(.22,1,.36,1);transition-delay:var(--d,0s)}
+.hz4-in .hz4-wi{transform:none}
+.hz4-acc{display:inline-block;clip-path:inset(-15% 101% -15% -2%);transition:clip-path 1.3s cubic-bezier(.22,1,.36,1) .55s}
+.hz4-in .hz4-acc{clip-path:inset(-15% -4% -15% -2%)}
+.hz4-card{position:relative;opacity:0;translate:0 34px;scale:.97;transition:opacity .9s cubic-bezier(.22,1,.36,1),translate 1s cubic-bezier(.22,1,.36,1),scale 1s cubic-bezier(.22,1,.36,1),transform .45s cubic-bezier(.22,1,.36,1),box-shadow .35s cubic-bezier(.22,1,.36,1);transition-delay:var(--d,0s),var(--d,0s),var(--d,0s),0s,0s}
+.hz4-in .hz4-card{opacity:1;translate:none;scale:1}
+.hz4-live .hz4-card{transition-delay:0s}
+.hz4-live .hz4-card:hover{box-shadow:0 22px 48px rgba(15,18,38,.14)}
+.hz4-layer{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:0}
+.hz4-glow{position:absolute;inset:0;opacity:0;transition:opacity .4s cubic-bezier(.22,1,.36,1)}
+.hz4-shine{position:absolute;top:-20%;bottom:-20%;left:0;width:38%;opacity:0;transform:translateX(-140%) skewX(-18deg)}
+.hz4-card > :not(.hz4-layer){position:relative;z-index:1}
+.hz4-li{opacity:0;translate:0 12px;border-radius:10px;transition:opacity .6s cubic-bezier(.22,1,.36,1),translate .7s cubic-bezier(.22,1,.36,1);transition-delay:var(--d,0s)}
+.hz4-lists .hz4-li{opacity:1;translate:none}
+.hz4-lists .hz4-lr{opacity:.3}
+.hz4-lists .hz4-lr.hz4-lit{opacity:1}
+.hz4-lists .hz4-ll.hz4-done{opacity:.55}
+.hz4-t{background:linear-gradient(currentColor,currentColor) no-repeat 0 60%/0% 1.5px;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background-size .8s cubic-bezier(.22,1,.36,1)}
+.hz4-done .hz4-t{background-size:100% 1.5px}
+
 /* ===== SETUP ===== */
 .hmz-setup{background:rgba(247,249,255,.6);padding:100px 24px}
 .hmz-setupgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:1020px;margin:0 auto}

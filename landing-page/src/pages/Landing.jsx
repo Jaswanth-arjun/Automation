@@ -1341,15 +1341,211 @@ function Pillars({ onOpen }) {
 
 
 function Compare() {
-  const [ref, visible] = useReveal();
-  const [cmpRef, cmpVisible] = useStagger();
+  const sectionRef = useRef(null);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return undefined;
+
+    const EASE = 'cubic-bezier(.22,1,.36,1)';
+    const heading = section.querySelector('h2');
+    const eyebrow = section.querySelector('.hmz-kicker');
+    const left = section.querySelector('.hmz-cmp.pain');
+    const right = section.querySelector('.hmz-cmp.gain');
+    if (!heading || !left || !right) return undefined;
+
+    section.classList.add('hz4-sec');
+    if (eyebrow) eyebrow.classList.add('hz4-up');
+
+    // Wrap heading words once (skipping <em> accent) for rising reveal + left->right wipe.
+    const acc = heading.querySelector('em');
+    if (acc) acc.classList.add('hz4-acc');
+    if (!heading.dataset.hz4Wrapped) {
+      heading.dataset.hz4Wrapped = '1';
+      heading.setAttribute('aria-label', heading.textContent.replace(/\s+/g, ' ').trim());
+      let idx = 0;
+      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+      const textNodes = [];
+      while (walker.nextNode()) {
+        if (!(acc && acc.contains(walker.currentNode))) textNodes.push(walker.currentNode);
+      }
+      textNodes.forEach((node) => {
+        const frag = document.createDocumentFragment();
+        node.textContent.split(/(\s+)/).forEach((part) => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) {
+            frag.appendChild(document.createTextNode(' '));
+            return;
+          }
+          const outer = document.createElement('span');
+          outer.className = 'hz4-w';
+          const inner = document.createElement('span');
+          inner.className = 'hz4-wi';
+          inner.textContent = part;
+          inner.style.setProperty('--d', `${0.12 + idx * 0.1}s`);
+          idx += 1;
+          outer.appendChild(inner);
+          frag.appendChild(outer);
+        });
+        node.parentNode.replaceChild(frag, node);
+      });
+    }
+
+    const ensureLayer = (card, glowColor, shineColor) => {
+      const existing = card.querySelector(':scope > .hz4-layer');
+      if (existing) {
+        return {
+          glow: existing.querySelector('.hz4-glow'),
+          shine: existing.querySelector('.hz4-shine'),
+          color: glowColor,
+        };
+      }
+      const layer = document.createElement('div');
+      layer.className = 'hz4-layer';
+      layer.setAttribute('aria-hidden', 'true');
+      const glow = document.createElement('div');
+      glow.className = 'hz4-glow';
+      const shine = document.createElement('div');
+      shine.className = 'hz4-shine';
+      shine.style.background = `linear-gradient(90deg,transparent,${shineColor},transparent)`;
+      layer.appendChild(glow);
+      layer.appendChild(shine);
+      card.insertBefore(layer, card.firstChild);
+      return { glow, shine, color: glowColor };
+    };
+
+    left.classList.add('hz4-card');
+    right.classList.add('hz4-card');
+    left.style.setProperty('--d', '0.75s');
+    right.style.setProperty('--d', '0.95s');
+    const L = ensureLayer(left, 'rgba(47,85,245,.07)', 'rgba(47,85,245,.10)');
+    const R = ensureLayer(right, 'rgba(255,194,26,.16)', 'rgba(255,255,255,.14)');
+
+    const liL = Array.from(left.querySelectorAll('li'));
+    const liR = Array.from(right.querySelectorAll('li'));
+    liL.forEach((li, i) => {
+      li.classList.add('hz4-li', 'hz4-ll');
+      li.style.setProperty('--d', `${1.7 + i * 0.12}s`);
+      if (!li.querySelector(':scope > .hz4-t')) {
+        const t = document.createElement('span');
+        t.className = 'hz4-t';
+        while (li.firstChild) t.appendChild(li.firstChild);
+        li.appendChild(t);
+      }
+    });
+    liR.forEach((li, i) => {
+      li.classList.add('hz4-li', 'hz4-lr');
+      li.style.setProperty('--d', `${1.9 + i * 0.12}s`);
+    });
+
+    let live = false;
+    const timers = [];
+    const after = (ms, fn) => {
+      const id = window.setTimeout(fn, ms);
+      timers.push(id);
+      return id;
+    };
+
+    const resolvePair = (i) => {
+      if (liL[i]) liL[i].classList.add('hz4-done');
+      after(380, () => {
+        const li = liR[i];
+        if (!li) return;
+        li.classList.add('hz4-lit');
+        li.animate(
+          [
+            { boxShadow: '0 0 0 0 rgba(255,194,26,.30)' },
+            { boxShadow: '0 0 0 10px rgba(255,194,26,0)' },
+          ],
+          { duration: 1100, easing: 'ease-out' },
+        );
+      });
+    };
+
+    const finale = () => {
+      R.shine?.animate(
+        [
+          { opacity: 0, transform: 'translateX(-140%) skewX(-18deg)' },
+          { opacity: 1, offset: 0.25 },
+          { opacity: 0, transform: 'translateX(380%) skewX(-18deg)' },
+        ],
+        { duration: 1400, easing: 'ease-in-out' },
+      );
+      right.animate(
+        [
+          { boxShadow: '0 0 0 0 rgba(255,194,26,0)' },
+          { boxShadow: '0 0 44px 2px rgba(255,194,26,.28)', offset: 0.45 },
+          { boxShadow: '0 0 0 0 rgba(255,194,26,0)' },
+        ],
+        { duration: 1600, easing: 'ease-in-out' },
+      );
+      live = true;
+      section.classList.add('hz4-live');
+    };
+
+    const play = () => {
+      section.classList.add('hz4-in');
+      after(100, () => section.classList.add('hz4-lists'));
+      after(2600, () => {
+        liL.concat(liR).forEach((li) => li.style.setProperty('--d', '0s'));
+      });
+      const start = 3000;
+      for (let k = 0; k < liR.length; k += 1) {
+        after(start + k * 1000, () => resolvePair(k));
+      }
+      after(start + liR.length * 1000 + 500, finale);
+    };
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          play();
+          io.disconnect();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    io.observe(section);
+
+    const cleanups = [];
+    [[left, L], [right, R]].forEach(([card, layer]) => {
+      const onMove = (e) => {
+        if (!live || e.pointerType !== 'mouse') return;
+        const r = card.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width;
+        const y = (e.clientY - r.top) / r.height;
+        card.style.transform = `perspective(1000px) translateY(-5px) rotateX(${(0.5 - y) * 4}deg) rotateY(${(x - 0.5) * 4}deg)`;
+        if (layer.glow) {
+          layer.glow.style.background = `radial-gradient(420px circle at ${x * 100}% ${y * 100}%,${layer.color},transparent 60%)`;
+          layer.glow.style.opacity = '1';
+        }
+      };
+      const onLeave = () => {
+        card.style.transform = '';
+        if (layer.glow) layer.glow.style.opacity = '0';
+      };
+      card.addEventListener('pointermove', onMove);
+      card.addEventListener('pointerleave', onLeave);
+      cleanups.push(() => {
+        card.removeEventListener('pointermove', onMove);
+        card.removeEventListener('pointerleave', onLeave);
+      });
+    });
+
+    return () => {
+      io.disconnect();
+      timers.forEach((id) => window.clearTimeout(id));
+      cleanups.forEach((fn) => fn());
+    };
+  }, []);
+
   return (
-    <div className="hmz-section" ref={ref}>
-      <div className={`hmz-head center ${visible ? 'show' : ''}`}>
+    <section className="hmz-section" ref={sectionRef} aria-label="Why it works">
+      <div className="hmz-head center show">
         <span className="hmz-kicker">WHY IT WORKS</span>
         <h2>Manual grind vs <em>HAMZOOH agent.</em></h2>
       </div>
-      <div className={`hmz-compare ${cmpVisible ? 'in-view' : ''}`} ref={cmpRef}>
+      <div className="hmz-compare">
         <div className="hmz-cmp pain">
           <h3>Manual job hunt</h3>
           <ul>
@@ -1369,7 +1565,7 @@ function Compare() {
           </ol>
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
