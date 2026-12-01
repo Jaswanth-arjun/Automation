@@ -1888,7 +1888,7 @@ export default function Apply() {
     jobTitle: job?.title || tailorResult?.job?.title || '',
     pageCount: chosenFormat?.pageCount ?? null,
   });
-  const atsScore = chosenFormat?.editedPlainText ? atsScoreResult.score : (scoreValue(ats.afterScore) ?? atsScoreResult.score);
+  const atsScore = atsScoreResult.score;
   const atsImprovement = beforeScore !== null && atsScore !== null ? atsScore - beforeScore : scoreDelta;
   // Tailor summary card: one label column, one row of same-sized actions per target.
   const tailorGroupLabel = { width: '96px', flexShrink: 0, fontSize: '10.5px', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#8a8f88' };
@@ -3193,43 +3193,6 @@ export default function Apply() {
                 </div>
               </div>
 
-              {/* 7-Factor Weighted ATS Breakdown + Gap Explanation */}
-              {Object.keys(atsScoreResult.breakdown || {}).length > 0 && (
-                <div style={{ marginTop: '14px', padding: '14px 16px', borderRadius: '14px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-                    <span style={{ fontSize: '12px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                      ATS Score Breakdown (Weighted 100%)
-                    </span>
-                    {ats.calculatedAt && (
-                      <span style={{ fontSize: '11px', color: '#64748b' }}>
-                        Updated {new Date(ats.calculatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '8px' }}>
-                    {Object.entries(atsScoreResult.breakdown).map(([key, item]) => (
-                      <div key={key} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '9px 11px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '700', color: '#1e293b' }}>
-                          <span>{item.label}</span>
-                          <span style={{ color: item.points >= item.max * 0.8 ? '#059669' : '#d97706' }}>{item.points}/{item.max}</span>
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>{item.detail}</div>
-                      </div>
-                    ))}
-                  </div>
-                  {atsScore < 90 && (atsScoreResult.criticalMissingSkills?.length > 0 || atsScoreResult.gapExplanation?.length > 0) && (
-                    <div style={{ marginTop: '10px', padding: '10px 12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', fontSize: '12px', color: '#92400e' }}>
-                      <strong>Why score is below 90% (no invented skills):</strong>
-                      <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                        {(atsScoreResult.gapExplanation || []).map((line, i) => (
-                          <li key={i}>{line}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-
               {/* Keyword summary pills */}
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
                 <div className="keyword-stat-pill stat-present">
@@ -3290,14 +3253,21 @@ export default function Apply() {
                   )}
                 </div>
 
-                {/* Right: what the tailored PDF still needs, plus the layout
+                {/* Right: 7-Factor Weighted ATS Score Breakdown, plus the layout
                     that Preview / Edit / Download use. */}
                 <div style={{ border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', background: '#fff', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div>
-                    <h4 style={{ margin: '0 0 4px', fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>Resume check</h4>
-                    <p style={{ margin: 0, fontSize: '11.5px', color: '#64748b', lineHeight: 1.45 }}>
-                      What the tailored version still needs before it goes out. Fix the amber items with Edit.
-                    </p>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                    <div>
+                      <h4 style={{ margin: '0 0 4px', fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>ATS Score Breakdown (Weighted 100%)</h4>
+                      <p style={{ margin: 0, fontSize: '11.5px', color: '#64748b', lineHeight: 1.45 }}>
+                        Real-time weighted evaluation across skills, keywords, experience, projects, education, and structure.
+                      </p>
+                    </div>
+                    {ats.calculatedAt && (
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>
+                        Updated {new Date(ats.calculatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
                   </div>
 
                   {tailorResult?.formats?.length > 1 && (
@@ -3336,31 +3306,28 @@ export default function Apply() {
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
-                    {resumeChecks.map((check) => (
-                      <div key={check.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '7px' }}>
-                        {check.ok
-                          ? <CheckCircle2 size={14} style={{ color: '#059669', flexShrink: 0, marginTop: 1 }} />
-                          : <AlertCircle size={14} style={{ color: '#b45309', flexShrink: 0, marginTop: 1 }} />}
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: '12px', fontWeight: '700', color: check.ok ? '#334155' : '#92400e' }}>
-                            {check.label}
-                          </div>
-                          {!check.ok && check.hint && (
-                            <div style={{ fontSize: '11px', color: '#94a3b8', lineHeight: 1.45, marginTop: '1px' }}>
-                              {check.hint}
-                            </div>
-                          )}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {Object.entries(atsScoreResult.breakdown || {}).map(([key, item]) => (
+                      <div key={key} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '9px 11px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '700', color: '#1e293b' }}>
+                          <span>{item.label}</span>
+                          <span style={{ color: item.points >= item.max * 0.8 ? '#059669' : '#d97706' }}>{item.points}/{item.max}</span>
                         </div>
+                        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>{item.detail}</div>
                       </div>
                     ))}
                   </div>
 
-                  <div style={{ marginTop: 'auto', paddingTop: '10px', borderTop: '1px dashed #e2e8f0', fontSize: '11px', color: failedChecks.length ? '#92400e' : '#047857', fontWeight: '700', lineHeight: 1.5 }}>
-                    {failedChecks.length
-                      ? `${failedChecks.length} item${failedChecks.length === 1 ? '' : 's'} to fix — edit the resume, then download the PDF again.`
-                      : 'Everything checks out — this PDF is ready to attach.'}
-                  </div>
+                  {atsScore < 90 && (atsScoreResult.criticalMissingSkills?.length > 0 || atsScoreResult.gapExplanation?.length > 0) && (
+                    <div style={{ marginTop: 'auto', padding: '10px 12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', fontSize: '11.5px', color: '#92400e', lineHeight: 1.45 }}>
+                      <strong>Why score is below 90% (no invented skills):</strong>
+                      <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                        {(atsScoreResult.gapExplanation || []).map((line, i) => (
+                          <li key={i}>{line}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               </div>
             </>
