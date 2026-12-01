@@ -814,6 +814,7 @@ export default function Apply() {
         url: link,
         profile: mappedProfile,
         resumeText,
+        jobId: jobId || job?.id || '',
         template: getSelectedTemplateId(),
       });
 
@@ -1880,13 +1881,15 @@ export default function Apply() {
   // keyword overlap alone made every tailored resume show the same number.
   const atsScoreResult = calculateAtsScore({
     resumeText: tailoredText,
+    jobDescription: job?.description || tailorResult?.job?.description || '',
     jobKeywords: Array.isArray(ats.jobKeywords) ? ats.jobKeywords : [],
     matchedKeywords: ats.matchedKeywordsAfter || ats.matchedKeywords || [],
     partialKeywords: ats.partialKeywordsAfter || [],
     jobTitle: job?.title || tailorResult?.job?.title || '',
     pageCount: chosenFormat?.pageCount ?? null,
   });
-  const atsScore = atsScoreResult.score;
+  const atsScore = chosenFormat?.editedPlainText ? atsScoreResult.score : (scoreValue(ats.afterScore) ?? atsScoreResult.score);
+  const atsImprovement = beforeScore !== null && atsScore !== null ? atsScore - beforeScore : scoreDelta;
   // Tailor summary card: one label column, one row of same-sized actions per target.
   const tailorGroupLabel = { width: '96px', flexShrink: 0, fontSize: '10.5px', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#8a8f88' };
   const tailorActionBtn = { padding: '0 13px', height: '34px', fontSize: '12.5px', fontWeight: '700', gap: '6px', borderRadius: '9px' };
@@ -3163,9 +3166,17 @@ export default function Apply() {
                   </div>
                 </div>
                 <div className="ats-comparison-message">
-                  {scoreDelta !== null && scoreDelta > 0 && <span className="ats-delta-badge">+{scoreDelta}</span>}
-                  <p>{scoreLabel(beforeScore, afterScore)}</p>
-                  <span style={{ fontSize: '11px', color: '#94a3b8' }}>Resume keyword coverage</span>
+                  {atsImprovement !== null && atsImprovement > 0 && <span className="ats-delta-badge">+{atsImprovement} pts</span>}
+                  <p>
+                    {beforeScore !== null
+                      ? `Original ${beforeScore}% → Tailored ${atsScore}%`
+                      : scoreLabel(beforeScore, atsScore)}
+                  </p>
+                  <span style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+                    {reportAdded.length > 0
+                      ? `+${reportAdded.length} new keyword${reportAdded.length === 1 ? '' : 's'} covered (${matchedCount}/${totalKeywords ?? 0})`
+                      : `${matchedCount}/${totalKeywords ?? 0} job keywords covered`}
+                  </span>
                 </div>
                 <div className="ats-comparison-side improved" title={atsScoreResult.summary}>
                   <div>
@@ -3181,6 +3192,43 @@ export default function Apply() {
                   </div>
                 </div>
               </div>
+
+              {/* 7-Factor Weighted ATS Breakdown + Gap Explanation */}
+              {Object.keys(atsScoreResult.breakdown || {}).length > 0 && (
+                <div style={{ marginTop: '14px', padding: '14px 16px', borderRadius: '14px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                    <span style={{ fontSize: '12px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                      ATS Score Breakdown (Weighted 100%)
+                    </span>
+                    {ats.calculatedAt && (
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>
+                        Updated {new Date(ats.calculatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '8px' }}>
+                    {Object.entries(atsScoreResult.breakdown).map(([key, item]) => (
+                      <div key={key} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '9px 11px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '700', color: '#1e293b' }}>
+                          <span>{item.label}</span>
+                          <span style={{ color: item.points >= item.max * 0.8 ? '#059669' : '#d97706' }}>{item.points}/{item.max}</span>
+                        </div>
+                        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>{item.detail}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {atsScore < 90 && (atsScoreResult.criticalMissingSkills?.length > 0 || atsScoreResult.gapExplanation?.length > 0) && (
+                    <div style={{ marginTop: '10px', padding: '10px 12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', fontSize: '12px', color: '#92400e' }}>
+                      <strong>Why score is below 90% (no invented skills):</strong>
+                      <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                        {(atsScoreResult.gapExplanation || []).map((line, i) => (
+                          <li key={i}>{line}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Keyword summary pills */}
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>

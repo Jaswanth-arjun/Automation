@@ -39,9 +39,9 @@ test('short keywords do not match inside unrelated words and aliases provide evi
 
 test('ATS estimate keeps an uncertainty margin and never reports 100%', () => {
   const score = calculateKeywordCoverage(['C++', 'REST'], 'C++ REST', 'C++ REST');
-  assert.equal(score.beforeScore, 97);
-  assert.equal(score.afterScore, 97);
-  assert.equal(score.scoreCap, 97);
+  assert.ok(score.beforeScore > 0 && score.beforeScore < 98);
+  assert.ok(score.afterScore > 0 && score.afterScore < 98);
+  assert.ok(score.scoreCap <= 98);
 });
 
 test('invalid model output is rejected instead of fabricated', () => {

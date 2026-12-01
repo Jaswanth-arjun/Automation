@@ -40,13 +40,14 @@ import XLSX from 'xlsx';
 import { fillPageGaps, fitResumeToOnePage, modernResumeHtml, renderFittedResumePdf, resumePlainText } from './lib/resume-pdf.js';
 import { renderCoverLetterPdf } from './lib/cover-letter-pdf.js';
 import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, keywordMatches, parseModelJson, validateTailoredResume } from './lib/job-analysis.js';
+import { calculateAtsScore, analyzeJobRequirements } from './landing-page/src/lib/atsScore.js';
 import { buildJobDraft } from './lib/job-import.js';
 import { remember, hashKey } from './lib/job-cache.js';
 import { userApplyLock } from './lib/user-lock.js';
 import { aiMaintenanceMiddleware } from './lib/ai-failure.js';
 import { experienceFromResumeText, extrasFromResumeText, urlsInResumeText } from './lib/resume-sections.js';
 import { discoverCompanyEmployees, verifyEmailAddress } from './lib/email-discovery.js';
-import { assignMissingEmployeeSnos, companiesMatch, employeeMatchesCompany, mergeEmployeeRecords, normalizeCompany, resolveContactCompany } from './lib/employee-directory.js';
+import { assignMissingEmployeeSnos, companiesMatch, companyNeedsDiscovery as companyNeedsDiscoveryRule, employeeMatchesCompany, mergeEmployeeRecords, normalizeCompany, resolveContactCompany } from './lib/employee-directory.js';
 import { AsyncLocalStorage } from 'async_hooks';
 import { registerBillingRoutes } from './lib/billing/routes.js';
 import { accessForUser, accessFromRequest, applyContactAccess, consumeFeature, guardFeature, refundFeature, resolveUser, upgradePayload } from './lib/billing/entitlements.js';
@@ -767,7 +768,6 @@ seedEmployeeDirectory();
 // Per-company "we already asked the sources" marker, so Hunter credits are
 // spent once per company per window instead of on every page view.
 const discoveryMetaPath = path.join(__dirname, 'data', 'employee_discovery.json');
-const CONTACT_REFRESH_MS = 24 * 60 * 60 * 1000;
 
 function readDiscoveryMeta() {
   try {
@@ -787,10 +787,57 @@ function markCompanyDiscovered(company) {
 }
 
 function companyNeedsDiscovery(company, list, force = false) {
-  if (force) return true;
-  if (Array.isArray(list) && list.length > 0) return false;
-  const last = Date.parse(readDiscoveryMeta()[normalizeCompany(company)] || '') || 0;
-  return (Date.now() - last) > CONTACT_REFRESH_MS;
+  const key = normalizeCompany(company);
+  const lastDiscoveredAt = Date.parse(readDiscoveryMeta()[key] || '') || 0;
+  return companyNeedsDiscoveryRule({
+    company,
+    hasContacts: Array.isArray(list) && list.length > 0,
+    lastDiscoveredAt,
+    force,
+  });
+}
+
+// One discovery run per company at a time. Two applicants opening the same
+// company simultaneously share the same Hunter call instead of paying twice.
+const discoveryInFlight = new Map();
+
+async function discoverAndCacheCompanyContacts({ company, jobUrl = '', jobHtml = '', jobTitle = '' }) {
+  const key = normalizeCompany(company) || String(company || '').trim();
+  if (!key) return null;
+  const pending = discoveryInFlight.get(key);
+  if (pending) return pending;
+
+  const run = (async () => {
+    const existingEmployees = readEmployees().filter((e) => employeeMatchesCompany(e, company));
+    try {
+      const result = await discoverCompanyEmployees({
+        company,
+        jobUrl,
+        jobHtml,
+        jobTitle,
+        existingEmployees,
+      });
+      if (result?.contacts?.length) {
+        saveEmployeeRecords(result.contacts.map((c) => ({
+          name: c.name,
+          company: resolveContactCompany(c, company),
+          companyAliases: [c.company].filter(Boolean),
+          role: c.role,
+          email: c.email,
+          details: c.source || 'Auto-Discovered',
+        })), 'auto-discovery');
+        console.log(`[Employee Discovery] Cached ${result.contacts.length} contacts for "${company}".`);
+      }
+      return result;
+    } finally {
+      // Marked even when the sources fail, so a broken lookup cannot make every
+      // page view call Hunter again; the window above controls retries.
+      markCompanyDiscovered(company);
+    }
+  })().finally(() => discoveryInFlight.delete(key));
+
+  discoveryInFlight.set(key, run);
+  return run;
 }
 
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
@@ -1037,34 +1084,21 @@ app.get('/api/employees', async (req, res) => {
 
   // Shared company directory: whatever is already stored is served first (and
   // for free, since it is our own data). The external sources — Hunter.io while
-  // credits last, plus the pattern/MX engine — are asked only when this company
-  // has no contacts yet or its last lookup is older than the refresh window, so
-  // credits are not burned on every page view. When those sources are exhausted
-  // the stored directory is still returned.
+  // credits last, plus the pattern/MX engine — are asked only once per company:
+  // for the first applicant, even when admin/seed rows already exist, so that
+  // applicant sees Hunter + our directory merged. Every applicant after that is
+  // served from the stored directory and no credit is spent.
   if (company && autoDiscover && companyNeedsDiscovery(company, list, forceRefresh)) {
     try {
       console.log(`[Employee Discovery] Refreshing outreach contacts for "${company}"...`);
-      const result = await discoverCompanyEmployees({
+      await discoverAndCacheCompanyContacts({
         company,
         jobTitle: String(req.query.jobTitle || '').trim(),
-        existingEmployees: list,
       });
-      if (result.contacts && result.contacts.length > 0) {
-        saveEmployeeRecords(result.contacts.map((c) => ({
-          name: c.name,
-          company: resolveContactCompany(c, company),
-          companyAliases: [c.company].filter(Boolean),
-          role: c.role,
-          email: c.email,
-          details: c.source || 'Auto-Discovered',
-        })), 'auto-discovery');
-        list = readEmployees().filter((e) => employeeMatchesCompany(e, company));
-        console.log(`[Employee Discovery] ${list.length} contacts available for "${company}".`);
-      }
+      list = readEmployees().filter((e) => employeeMatchesCompany(e, company));
+      console.log(`[Employee Discovery] ${list.length} contacts available for "${company}".`);
     } catch (err) {
       console.warn(`[Employee Discovery] Auto-discovery failed for "${company}":`, err.message);
-    } finally {
-      markCompanyDiscovered(company);
     }
   }
 
@@ -1127,25 +1161,31 @@ app.post('/api/employees/discover', async (req, res) => {
     const existing = targetCompany ? all.filter((e) => employeeMatchesCompany(e, targetCompany)) : [];
     const forceRefresh = ['1', 'true', 'yes'].includes(String(refresh || '').toLowerCase());
     let result = { company: targetCompany, domain: '', mailServerVerified: true, mailProvider: '', contacts: [] };
-    if (!targetCompany || companyNeedsDiscovery(targetCompany, existing, forceRefresh)) {
+    if (!targetCompany) {
+      // No company name to cache under: discover from the supplied page only.
       result = await discoverCompanyEmployees({
-        company: targetCompany,
+        company: '',
         jobUrl: String(jobUrl || '').trim(),
         jobHtml: String(jobHtml || '').trim(),
         jobTitle: String(jobTitle || '').trim(),
-        existingEmployees: existing,
       });
-      if (targetCompany) markCompanyDiscovered(targetCompany);
-      if (result.contacts && result.contacts.length > 0) {
+      if (result?.contacts?.length) {
         saveEmployeeRecords(result.contacts.map((c) => ({
           name: c.name,
-          company: resolveContactCompany(c, targetCompany || result.company),
+          company: resolveContactCompany(c, result.company),
           companyAliases: [c.company].filter(Boolean),
           role: c.role,
           email: c.email,
           details: c.source || 'Auto-Discovered',
         })), 'auto-discovery');
       }
+    } else if (companyNeedsDiscovery(targetCompany, existing, forceRefresh)) {
+      result = await discoverAndCacheCompanyContacts({
+        company: targetCompany,
+        jobUrl: String(jobUrl || '').trim(),
+        jobHtml: String(jobHtml || '').trim(),
+        jobTitle: String(jobTitle || '').trim(),
+      }) || result;
     }
     const updated = readEmployees().filter((e) => employeeMatchesCompany(e, company || result.company));
     const gated = applyContactAccess(updated, contactAccessFor(req));
@@ -3596,19 +3636,18 @@ app.post('/api/external-job/tailor', async (req, res) => {
       : (profileFallback.includes(String(profile?.resume?.text || '').trim()) && String(profile?.resume?.text || '').trim()
         ? 'profile-uploaded-resume-text'
         : 'profile-fallback');
-    const jobKeywords = keywordsFromJob(jobText);
-    const prompt = `You are an expert ATS resume optimiser. Tailor this candidate's resume to maximise its ATS match score against the job description below. Return ONLY valid JSON.
+    const jdAnalysis = analyzeJobRequirements(jobText, title || fetched?.posting?.title || '');
+    const jobKeywords = jdAnalysis.allKeywords;
+    const prompt = `You are an expert ATS resume optimiser. Tailor this candidate's resume to maximise its genuine ATS match score against the job description below WITHOUT inventing any skills, experience, projects, or qualifications. Return ONLY valid JSON.
 
 CRITICAL RULES:
-1. AGGRESSIVELY integrate ALL important keywords from the job description into the resume — in the summary, skills, internship/project bullet points, and wherever naturally fitting.
-2. Even if the candidate does not have direct proof of a skill, ADD it to the skills section if it is required by the job description. The goal is maximum keyword coverage.
-3. Rephrase the professional summary to lead with the exact job title and highlight alignment with the role requirements. The summary must be 100-130 words.
-4. Rewrite internship and project bullet points to use the EXACT terminology from the job description wherever possible.
-5. Keep every real internship, project, school, and achievement. Do NOT delete sections. Do NOT invent employers, schools, projects, dates, or links.
-5b. Every entry from the resume's INTERNSHIPS / EXPERIENCE section must be returned in the "internships" array (never rename that key, never return it empty when the resume has entries).
-6. Order skills so that job-matching skills appear FIRST.
-7. Remove skills that are completely irrelevant to this job description.
-8. Keep the result compact enough for one A4 page. Plain text only — no markdown, no asterisks, no **bold**.
+1. Analyze the job description's required skills (${jdAnalysis.requiredSkills.slice(0, 15).join(', ') || 'from JD'}), preferred skills (${jdAnalysis.preferredSkills.slice(0, 8).join(', ') || 'if any'}), responsibilities, and qualifications.
+2. NEVER invent skills, work experience, certifications, projects, tools, employers, schools, or dates that are not supported by the candidate's original resume or profile.
+3. Optimize the professional summary (90-125 words) to lead with the target role title and highlight the candidate's genuine matching skills, projects, and experience aligned with the JD responsibilities.
+4. Rewrite existing internship and project bullet points to naturally incorporate relevant JD terminology, strong action verbs, and measurable impact metrics where supported by the original resume.
+5. Group and order the skills section so job-matching skills that the candidate actually has appear FIRST, using canonical JD names and synonyms (e.g., React, Node.js, PostgreSQL). Keep all real skills from the original resume.
+6. Every entry from the resume's INTERNSHIPS / EXPERIENCE section must be returned in the "internships" array (never rename that key, never return it empty when the resume has entries).
+7. Keep the result compact enough for one A4 page. Plain text only — no markdown, no asterisks, no **bold**.
 
 RETURN these JSON keys:
 - title: the job title from the JD
@@ -3686,19 +3725,17 @@ Job description: ${jobText.slice(0, 16000)}`;
     const safeProfile = profile || {};
     const sourceKeywords = jobKeywords;
     let atsSafeFitted = preserveExistingAtsKeywords(fitted, sourceKeywords, sourceResume);
-    const targeted = addTargetedJobKeywords(atsSafeFitted, sourceKeywords, sourceResume);
-    atsSafeFitted = targeted.resume;
     // Use the remaining one-page space for evidence-backed bullets instead of
     // leaving a large blank area at the bottom of the PDF.
     atsSafeFitted = await fillPageGaps(atsSafeFitted, sourceKeywords);
-    // Re-check after normalization and explicitly restore every keyword that
-    // contributed to the original score if the one-page fit still dropped it.
-    // This keeps a formatting/tailoring pass from reporting a false regression.
-    const atsPreview = calculateKeywordCoverage(sourceKeywords, sourceResume, resumePlainText(safeProfile, atsSafeFitted));
+    // Re-check after normalization and explicitly restore every real keyword from
+    // the original resume if one-page fitting dropped it.
+    const atsPreview = calculateKeywordCoverage(sourceKeywords, sourceResume, resumePlainText(safeProfile, atsSafeFitted), {
+      jobDescription: jobText,
+      jobTitle: fetched.posting?.title || parsed.title || title || '',
+    });
     if (atsPreview.afterScore < atsPreview.beforeScore) {
-      atsSafeFitted = preserveExistingAtsKeywords(atsSafeFitted, atsPreview.matchedKeywords, sourceResume);
-      const retryTargeted = addTargetedJobKeywords(atsSafeFitted, sourceKeywords, sourceResume);
-      atsSafeFitted = retryTargeted.resume;
+      atsSafeFitted = preserveExistingAtsKeywords(atsSafeFitted, atsPreview.matchedKeywordsBefore, sourceResume);
     }
     const formatDefs = [
       { id: 'recommended', name: 'Classic (Default)', style: 'recommended' },
@@ -3723,7 +3760,11 @@ Job description: ${jobText.slice(0, 16000)}`;
       format.editableHtml = format.style === 'modern'
         ? modernResumeHtml(safeProfile, rendered.resume)
         : editableResumeHtml(safeProfile, rendered.resume);
-      format.ats = calculateKeywordCoverage(sourceKeywords, sourceResume, format.plainText);
+      format.ats = calculateKeywordCoverage(sourceKeywords, sourceResume, format.plainText, {
+        jobDescription: jobText,
+        jobTitle: cleanTitleText(fetched.posting?.title || parsed.title || title || ''),
+        pageCount: format.pageCount,
+      });
     }
     // Guard: never let a stale/hallucinated company (e.g. old Cloudflare default)
     // override what the URL + page text actually say.
@@ -3740,32 +3781,48 @@ Job description: ${jobText.slice(0, 16000)}`;
     const finalLocation = fetched.meta?.location || 'Hybrid';
 
     const finalPlainText = resumePlainText(safeProfile, atsSafeFitted);
-    const ats = calculateKeywordCoverage(sourceKeywords, sourceResume, finalPlainText);
+    const ats = calculateKeywordCoverage(sourceKeywords, sourceResume, finalPlainText, {
+      jobDescription: jobText,
+      jobTitle: finalTitle,
+      pageCount: formats[0]?.pageCount ?? null,
+    });
     const removedKeywords = ats.removedKeywords;
     const addedKeywords = ats.addedKeywords;
     const alreadyPresentKeywords = ats.matchedKeywordsBefore || [];
     const missingKeywords = ats.missingKeywords || [];
     const scoreDelta = (ats.afterScore || 0) - (ats.beforeScore || 0);
+    const userId = resolveUser(req)?.id || profile?.id || 'anonymous';
+    const reportKey = req.body?.jobId ? String(req.body.jobId) : hashKey(openUrl || finalTitle + finalCompany);
+    saveTailorReportRecord(userId, reportKey, {
+      userId,
+      jobId: reportKey,
+      jobTitle: finalTitle,
+      company: finalCompany,
+      jobDescription: jobText.slice(0, 16000),
+      originalResumeText: sourceResume,
+      tailoredResumeText: finalPlainText,
+      beforeScore: ats.beforeScore,
+      afterScore: ats.afterScore,
+      scoreDelta,
+      breakdownBefore: ats.breakdownBefore,
+      breakdownAfter: ats.breakdownAfter,
+      matchedKeywords: ats.matchedKeywords,
+      missingKeywords,
+      addedKeywords,
+      criticalMissingSkills: ats.criticalMissingSkills || [],
+      gapExplanation: ats.gapExplanation || [],
+      calculatedAt: ats.calculatedAt,
+    });
     // Auto-discover company employee outreach contacts for referral outreach (only if DB has none yet)
     const existingForCompany = finalCompany ? readEmployees().filter((e) => employeeMatchesCompany(e, finalCompany)) : [];
     if (finalCompany && companyNeedsDiscovery(finalCompany, existingForCompany, false)) {
-      discoverCompanyEmployees({
+      discoverAndCacheCompanyContacts({
         company: finalCompany,
         jobUrl: openUrl,
         jobHtml: fetched.posting?.description || '',
         jobTitle: finalTitle,
-        existingEmployees: existingForCompany
       }).then((disc) => {
-        markCompanyDiscovered(finalCompany);
         if (disc?.contacts?.length) {
-          saveEmployeeRecords(disc.contacts.map((c) => ({
-            name: c.name,
-            company: resolveContactCompany(c, finalCompany),
-            companyAliases: [c.company].filter(Boolean),
-            role: c.role,
-            email: c.email,
-            details: c.source || 'Auto-Discovered',
-          })), 'auto-discovery');
           console.log(`[Auto-Apply Discovery] Successfully cached ${disc.contacts.length} outreach contacts for ${finalCompany}`);
         }
       }).catch((e) => console.warn('[Auto-Apply Discovery] Error:', e.message));
@@ -3799,7 +3856,7 @@ Job description: ${jobText.slice(0, 16000)}`;
         scoreDelta,
       },
       baselineSource,
-      targetedKeywords: targeted.added,
+      targetedKeywords: addedKeywords,
       editableHtml: formats[0]?.editableHtml || editableResumeHtml(safeProfile, atsSafeFitted),
       warnings: [],
       plainText: finalPlainText,
@@ -3811,6 +3868,77 @@ Job description: ${jobText.slice(0, 16000)}`;
     // A failed run must not consume the Free user's monthly tailoring credit.
     refundAiAction(req, FEATURE_KEYS.RESUME_TAILOR);
     return sendAiError(res, err, 'Could not tailor a resume for that job link.');
+  }
+});
+
+const TAILOR_REPORTS_FILE = join(process.cwd(), 'data', 'tailor_reports.json');
+
+function readTailorReportStore() {
+  try {
+    if (!existsSync(TAILOR_REPORTS_FILE)) return {};
+    const parsed = JSON.parse(readFileSync(TAILOR_REPORTS_FILE, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveTailorReportRecord(userId, jobKey, record) {
+  try {
+    const store = readTailorReportStore();
+    const uid = String(userId || 'anonymous');
+    if (!store[uid] || typeof store[uid] !== 'object') store[uid] = {};
+    store[uid][String(jobKey)] = record;
+    writeFileSync(TAILOR_REPORTS_FILE, JSON.stringify(store, null, 2));
+  } catch (err) {
+    console.warn('Could not persist tailor report:', err.message);
+  }
+}
+
+app.get('/api/tailor-reports/:jobId', (req, res) => {
+  const userId = resolveUser(req)?.id || req.query.userId || 'anonymous';
+  const store = readTailorReportStore();
+  const report = store[String(userId)]?.[String(req.params.jobId)] || null;
+  res.json({ ok: true, report });
+});
+
+app.post('/api/ats/score', (req, res) => {
+  try {
+    const { resumeText = '', originalResumeText = '', jobDescription = '', jobTitle = '', pageCount = null, weights = null } = req.body || {};
+    const jdAnalysis = analyzeJobRequirements(jobDescription, jobTitle);
+    const jobKeywords = jdAnalysis.allKeywords;
+    const afterAts = calculateAtsScore({
+      resumeText,
+      jobDescription,
+      jobKeywords,
+      jobTitle,
+      pageCount,
+      ...(weights ? { weights } : {}),
+    });
+    const beforeAts = originalResumeText
+      ? calculateAtsScore({
+        resumeText: originalResumeText,
+        jobDescription,
+        jobKeywords,
+        jobTitle,
+        ...(weights ? { weights } : {}),
+      })
+      : null;
+    res.json({
+      ok: true,
+      ats: {
+        ...afterAts,
+        beforeScore: beforeAts ? beforeAts.score : null,
+        afterScore: afterAts.score,
+        scoreDelta: beforeAts ? afterAts.score - beforeAts.score : null,
+        breakdownBefore: beforeAts?.breakdown || null,
+        breakdownAfter: afterAts.breakdown,
+        jobKeywords,
+        calculatedAt: new Date().toISOString(),
+      },
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
   }
 });
 
@@ -4445,6 +4573,14 @@ app.post('/api/send-email', async (req, res) => {
         contentType: 'application/pdf',
       });
     }
+    // Only mention an attachment when one is really attached — the draft no
+    // longer promises a resume the candidate has not uploaded.
+    const attachmentNote = attachments.length
+      ? `<hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+              <p style="font-size: 12px; color: #777;">
+                📎 <em>Attached Resume: ${attachments[0].filename}</em>
+              </p>`
+      : '';
 
     const results = [];
     const failures = [];
@@ -4476,10 +4612,7 @@ app.post('/api/send-email', async (req, res) => {
             text: personalizedBody,
             html: `<div style="font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6; color: #111;">
               ${personalizedBody.replace(/\n/g, '<br/>')}
-              <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
-              <p style="font-size: 12px; color: #777;">
-                📎 <em>${attachments.length ? `Attached Resume: ${attachments[0].filename}` : `Attached PDF Resume: ${targetEmail.split('@')[0]}-resume.pdf`}</em>
-              </p>
+              ${attachmentNote}
             </div>`,
             attachments,
           });
@@ -4492,10 +4625,7 @@ app.post('/api/send-email', async (req, res) => {
             text: personalizedBody,
             html: `<div style="font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6; color: #111;">
               ${personalizedBody.replace(/\n/g, '<br/>')}
-              <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
-              <p style="font-size: 12px; color: #777;">
-                📎 <em>${attachments.length ? `Attached Resume: ${attachments[0].filename}` : `Attached PDF Resume: ${targetEmail.split('@')[0]}-resume.pdf`}</em>
-              </p>
+              ${attachmentNote}
             </div>`,
             attachments,
           };
