@@ -14,12 +14,13 @@ export default function MatchScore({
   status = 'scored',
   explanation = '',
   size = 'normal',
+  ringSize = null,
   missingLabels = [],
   eligibilityReasons = [],
   onComplete,
 }) {
   const isSmall = size === 'small';
-  const viewSize = isSmall ? 42 : 58;
+  const viewSize = typeof ringSize === 'number' && ringSize > 0 ? ringSize : (isSmall ? 42 : 58);
   const hasScore = typeof score === 'number' && Number.isFinite(score);
   const incomplete = status === 'incomplete' || !hasScore;
   const safeScore = hasScore ? Math.max(0, Math.min(100, Math.round(score))) : 0;
@@ -79,8 +80,9 @@ export default function MatchScore({
 
   /* ---------------- scored ---------------- */
   const ineligible = status === 'ineligible';
-  const radius = isSmall ? 15 : 24;
-  const stroke = isSmall ? 3.5 : 4.5;
+  const customScaled = typeof ringSize === 'number' && ringSize > 0;
+  const radius = customScaled ? Math.round(viewSize * 0.41) : (isSmall ? 15 : 24);
+  const stroke = customScaled ? Math.max(4, +(viewSize * 0.085).toFixed(1)) : (isSmall ? 3.5 : 4.5);
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (arc / 100) * circumference;
   const center = viewSize / 2;
@@ -122,7 +124,7 @@ export default function MatchScore({
         <span
           style={{
             position: 'absolute',
-            fontSize: '11px',
+            fontSize: customScaled ? `${Math.round(viewSize * 0.21)}px` : '11px',
             fontWeight: '800',
             letterSpacing: '-0.02em',
             color,

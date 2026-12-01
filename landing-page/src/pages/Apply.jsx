@@ -1896,7 +1896,7 @@ export default function Apply() {
 
   const jobProgress = applyProgressStore.get(jobId || job?.id);
   const resumeReady = Boolean(tailorResult || jobResume);
-  const resumeReadyName = resumeNameForEmail;
+  const resumeReadyName = tailoredFileName || jobResume?.name || '';
   const STEPS = [
     { key: 'tailor', label: 'Tailor Resume', icon: Sparkles, done: Boolean(tailorResult || jobResume || jobProgress.tailor) },
     { key: 'referral', label: 'Send Referral Request (Email)', icon: Mail, done: sendSuccess || Boolean(jobProgress.referral) },
@@ -2114,7 +2114,7 @@ export default function Apply() {
                 </div>
                 <div style={{ fontSize: '13px', fontWeight: '700', color: '#064e3b', lineHeight: '1.4' }}>
                   {effectiveResume
-                    ? `Your resume (${resumeDisplayName}) will be attached as a PDF to every outreach email.`
+                    ? `${tailoredPdfBase64 || jobResume ? 'Your tailored resume' : 'Your saved resume'} (${resumeDisplayName}) will be attached as a PDF to every outreach email.`
                     : 'No resume found yet. Upload or tailor a resume so every outreach email carries it.'}
                 </div>
               </div>
@@ -3154,6 +3154,7 @@ export default function Apply() {
                     score={matchResult?.score ?? null}
                     status={matchResult?.status || 'incomplete'}
                     size="small"
+                    ringSize={74}
                     missingLabels={matchResult?.missingProfileLabels || []}
                   />
                   <div>
@@ -3388,230 +3389,230 @@ export default function Apply() {
           <div ref={autoConsoleRef} style={{ border: '1px solid #e5e5e0', borderRadius: '16px', overflow: 'hidden', marginBottom: '18px', background: '#ffffff' }}>
             {showAutoApplyModal ? (
               <>
-            {/* Console header: light surface, status tinted */}
-            {(() => {
-              const header = autoConsoleHeader({ task: autoTask, applying: autoApplying, result: autoApplyResult });
-              const title = autoTask?.status === 'waiting_for_approval' ? 'Review & approve the application'
-                : autoTask?.status === 'waiting_for_user_input' ? 'One answer needed to continue'
-                  : autoTask?.status === 'paused' ? 'Application paused'
-                    : autoTask?.status === 'submitted' ? 'Application submitted'
-                      : autoTask?.status === 'cancelled' ? 'Application cancelled'
-                        : autoTask?.status === 'failed' ? 'Auto apply stopped'
-                          : autoApplying ? 'Auto-applying with AI'
-                            : autoApplyResult?.status === 'submitted' ? 'Application submitted'
-                              : autoApplyResult?.status === 'needs_attention' ? 'Needs your attention'
-                                : 'Auto apply stopped';
-              const good = header.fg === '#047857';
-              return (
-                <div style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
-                  padding: '13px 16px', borderBottom: '1px solid #ecece7', background: '#fcfcfa',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0 }}>
-                    <span style={{
-                      width: '32px', height: '32px', borderRadius: '10px', flexShrink: 0,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      background: header.bg, color: header.fg, border: `1px solid ${header.border}`,
-                    }}>
-                      {autoApplying ? <Loader size={16} className="spin" /> : good ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: '800', color: '#171817' }}>{title}</h3>
-                        <span style={{
-                          fontSize: '9.5px', fontWeight: '800', letterSpacing: '0.07em', textTransform: 'uppercase',
-                          color: header.fg, background: header.bg, border: `1px solid ${header.border}`,
-                          borderRadius: '999px', padding: '2px 7px',
-                        }}>
-                          {header.label}
-                        </span>
-                      </div>
-                      <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: '#6b7280', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {job?.title} · {job?.company}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleCloseAutoApplyModal}
-                    aria-label="Close"
-                    style={{
-                      background: '#ffffff', border: '1px solid #e5e5e0', borderRadius: '9px',
-                      width: '30px', height: '30px', flexShrink: 0, display: 'flex', alignItems: 'center',
-                      justifyContent: 'center', cursor: 'pointer', color: '#6b7280',
-                    }}
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-              );
-            })()}
-
-            {/* Progress Steps */}
-            <div style={{ padding: '18px 20px' }}>
-              {autoTask && (
-                <AutoApplyTaskPanel
-                  task={autoTask}
-                  busy={taskBusy}
-                  error={autoTaskError || (autoApplyResult && autoApplyResult.status !== 'submitted' ? autoApplyResult.message : '')}
-                  answerDrafts={taskAnswerDrafts}
-                  answerConsent={taskAnswerConsent}
-                  onDraftChange={handleTaskDraftChange}
-                  onConsentChange={handleTaskConsentChange}
-                  onAnswer={handleTaskAnswer}
-                  onApprove={() => handleTaskControl('approve')}
-                  onCancel={() => handleTaskControl('cancel')}
-                  onPause={() => handleTaskControl('pause')}
-                  onResume={() => handleTaskControl('resume')}
-                  onMarkSubmitted={() => handleTaskControl('mark-submitted')}
-                />
-              )}
-
-              {autoApplying && !autoTask && (
-                <div style={{
-                  width: '100%', height: '4px', background: '#e5e7eb', borderRadius: '2px',
-                  marginBottom: '20px', overflow: 'hidden'
-                }}>
-                  <div style={{
-                    height: '100%', width: '60%', borderRadius: '2px',
-                    background: 'linear-gradient(90deg, #059669, #10b981, #059669)',
-                    backgroundSize: '200% 100%',
-                    animation: 'shimmer 1.5s infinite'
-                  }} />
-                </div>
-              )}
-
-              {!autoTask && (
-                <div>
-                  {autoApplying && (
+                {/* Console header: light surface, status tinted */}
+                {(() => {
+                  const header = autoConsoleHeader({ task: autoTask, applying: autoApplying, result: autoApplyResult });
+                  const title = autoTask?.status === 'waiting_for_approval' ? 'Review & approve the application'
+                    : autoTask?.status === 'waiting_for_user_input' ? 'One answer needed to continue'
+                      : autoTask?.status === 'paused' ? 'Application paused'
+                        : autoTask?.status === 'submitted' ? 'Application submitted'
+                          : autoTask?.status === 'cancelled' ? 'Application cancelled'
+                            : autoTask?.status === 'failed' ? 'Auto apply stopped'
+                              : autoApplying ? 'Auto-applying with AI'
+                                : autoApplyResult?.status === 'submitted' ? 'Application submitted'
+                                  : autoApplyResult?.status === 'needs_attention' ? 'Needs your attention'
+                                    : 'Auto apply stopped';
+                  const good = header.fg === '#047857';
+                  return (
                     <div style={{
-                      display: 'flex', alignItems: 'flex-start', gap: '11px', padding: '13px 15px', borderRadius: '12px',
-                      background: '#eff6ff', border: '1px solid #dbeafe', marginBottom: '16px'
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+                      padding: '13px 16px', borderBottom: '1px solid #ecece7', background: '#fcfcfa',
                     }}>
-                      <span style={{
-                        width: '26px', height: '26px', borderRadius: '50%', flexShrink: 0, background: '#ffffff',
-                        border: '1px solid #dbeafe', display: 'flex', alignItems: 'center', justifyContent: 'center'
-                      }}>
-                        <Loader size={14} className="spin" style={{ color: '#2563eb' }} />
-                      </span>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-                          Working in the tab it opened
-                        </div>
-                        <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px', lineHeight: 1.45 }}>
-                          Hamzooh fills the form there and reports each meaningful step below — switch tabs only if it asks you something.
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0 }}>
+                        <span style={{
+                          width: '32px', height: '32px', borderRadius: '10px', flexShrink: 0,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          background: header.bg, color: header.fg, border: `1px solid ${header.border}`,
+                        }}>
+                          {autoApplying ? <Loader size={16} className="spin" /> : good ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: '800', color: '#171817' }}>{title}</h3>
+                            <span style={{
+                              fontSize: '9.5px', fontWeight: '800', letterSpacing: '0.07em', textTransform: 'uppercase',
+                              color: header.fg, background: header.bg, border: `1px solid ${header.border}`,
+                              borderRadius: '999px', padding: '2px 7px',
+                            }}>
+                              {header.label}
+                            </span>
+                          </div>
+                          <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: '#6b7280', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {job?.title} · {job?.company}
+                          </p>
                         </div>
                       </div>
+                      <button
+                        onClick={handleCloseAutoApplyModal}
+                        aria-label="Close"
+                        style={{
+                          background: '#ffffff', border: '1px solid #e5e5e0', borderRadius: '9px',
+                          width: '30px', height: '30px', flexShrink: 0, display: 'flex', alignItems: 'center',
+                          justifyContent: 'center', cursor: 'pointer', color: '#6b7280',
+                        }}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  );
+                })()}
+
+                {/* Progress Steps */}
+                <div style={{ padding: '18px 20px' }}>
+                  {autoTask && (
+                    <AutoApplyTaskPanel
+                      task={autoTask}
+                      busy={taskBusy}
+                      error={autoTaskError || (autoApplyResult && autoApplyResult.status !== 'submitted' ? autoApplyResult.message : '')}
+                      answerDrafts={taskAnswerDrafts}
+                      answerConsent={taskAnswerConsent}
+                      onDraftChange={handleTaskDraftChange}
+                      onConsentChange={handleTaskConsentChange}
+                      onAnswer={handleTaskAnswer}
+                      onApprove={() => handleTaskControl('approve')}
+                      onCancel={() => handleTaskControl('cancel')}
+                      onPause={() => handleTaskControl('pause')}
+                      onResume={() => handleTaskControl('resume')}
+                      onMarkSubmitted={() => handleTaskControl('mark-submitted')}
+                    />
+                  )}
+
+                  {autoApplying && !autoTask && (
+                    <div style={{
+                      width: '100%', height: '4px', background: '#e5e7eb', borderRadius: '2px',
+                      marginBottom: '20px', overflow: 'hidden'
+                    }}>
+                      <div style={{
+                        height: '100%', width: '60%', borderRadius: '2px',
+                        background: 'linear-gradient(90deg, #059669, #10b981, #059669)',
+                        backgroundSize: '200% 100%',
+                        animation: 'shimmer 1.5s infinite'
+                      }} />
                     </div>
                   )}
-                  <AutoApplyActivityFeed steps={autoApplyProgress} />
-                </div>
-              )}
 
-              {/* Extension Info Note */}
-              {autoApplying && !autoTask && autoApplyProgress.length > 0 && (
-                <div style={{
-                  marginTop: '12px', padding: '12px 16px', borderRadius: '10px',
-                  background: '#f0fdf4', border: '1px solid #bbf7d0',
-                  fontSize: '12px', color: '#166534', fontWeight: '600'
-                }}>
-                  💡 If Hamzooh needs something only you can answer, a prompt appears on the job page in the new tab. Switch to that tab to respond — this panel keeps reporting progress.
-                </div>
-              )}
+                  {!autoTask && (
+                    <div>
+                      {autoApplying && (
+                        <div style={{
+                          display: 'flex', alignItems: 'flex-start', gap: '11px', padding: '13px 15px', borderRadius: '12px',
+                          background: '#eff6ff', border: '1px solid #dbeafe', marginBottom: '16px'
+                        }}>
+                          <span style={{
+                            width: '26px', height: '26px', borderRadius: '50%', flexShrink: 0, background: '#ffffff',
+                            border: '1px solid #dbeafe', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                          }}>
+                            <Loader size={14} className="spin" style={{ color: '#2563eb' }} />
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
+                              Working in the tab it opened
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px', lineHeight: 1.45 }}>
+                              Hamzooh fills the form there and reports each meaningful step below — switch tabs only if it asks you something.
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      <AutoApplyActivityFeed steps={autoApplyProgress} />
+                    </div>
+                  )}
 
-              {/* NEEDS_USER pause banner */}
-              {needsUser && !autoTask && (
-                <div style={{
-                  marginTop: '16px', padding: '14px 18px', borderRadius: '12px',
-                  background: '#fffbeb', border: '1px solid #fde68a'
-                }}>
-                  <p style={{ margin: 0, fontWeight: '700', fontSize: '13px', color: '#92400e' }}>
-                    ⏸ Paused — {needsUser.reasonCode.replace(/_/g, ' ').toLowerCase()}
-                  </p>
-                  <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#78350f' }}>
-                    {needsUser.message}
-                  </p>
-                  <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#92400e' }}>
-                    Fix it in the job tab, then click <strong>Resume after fixing</strong>. Hamzooh never solves CAPTCHA, OTP, MFA or login walls for you.
-                  </p>
-                  {needsUser.question && (
-                    <p style={{ margin: '8px 0 0', fontSize: '12px', color: '#1a202c' }}>
-                      Question: {needsUser.question}
-                    </p>
+                  {/* Extension Info Note */}
+                  {autoApplying && !autoTask && autoApplyProgress.length > 0 && (
+                    <div style={{
+                      marginTop: '12px', padding: '12px 16px', borderRadius: '10px',
+                      background: '#f0fdf4', border: '1px solid #bbf7d0',
+                      fontSize: '12px', color: '#166534', fontWeight: '600'
+                    }}>
+                      💡 If Hamzooh needs something only you can answer, a prompt appears on the job page in the new tab. Switch to that tab to respond — this panel keeps reporting progress.
+                    </div>
+                  )}
+
+                  {/* NEEDS_USER pause banner */}
+                  {needsUser && !autoTask && (
+                    <div style={{
+                      marginTop: '16px', padding: '14px 18px', borderRadius: '12px',
+                      background: '#fffbeb', border: '1px solid #fde68a'
+                    }}>
+                      <p style={{ margin: 0, fontWeight: '700', fontSize: '13px', color: '#92400e' }}>
+                        ⏸ Paused — {needsUser.reasonCode.replace(/_/g, ' ').toLowerCase()}
+                      </p>
+                      <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#78350f' }}>
+                        {needsUser.message}
+                      </p>
+                      <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#92400e' }}>
+                        Fix it in the job tab, then click <strong>Resume after fixing</strong>. Hamzooh never solves CAPTCHA, OTP, MFA or login walls for you.
+                      </p>
+                      {needsUser.question && (
+                        <p style={{ margin: '8px 0 0', fontSize: '12px', color: '#1a202c' }}>
+                          Question: {needsUser.question}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Result Message */}
+                  {autoApplyResult && !autoTask && (
+                    <div style={{
+                      marginTop: '16px', padding: '16px 20px', borderRadius: '12px',
+                      background: autoApplyResult.status === 'submitted' ? '#ecfdf5'
+                        : autoApplyResult.status === 'needs_attention' ? '#fffbeb'
+                          : autoApplyResult.status === 'cancelled' ? '#f3f4f6' : '#fef2f2',
+                      border: `1px solid ${autoApplyResult.status === 'submitted' ? '#a7f3d0'
+                        : autoApplyResult.status === 'needs_attention' ? '#fde68a'
+                          : autoApplyResult.status === 'cancelled' ? '#d1d5db' : '#fecaca'}`
+                    }}>
+                      <p style={{ margin: 0, fontWeight: '700', fontSize: '14px', color: '#1a202c' }}>
+                        {autoApplyResult.message}
+                      </p>
+                      {(autoApplyResult.filledCount > 0 || autoApplyResult.emptyCount > 0) && (
+                        <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#6b7280' }}>
+                          {autoApplyResult.filledCount > 0 && `${autoApplyResult.filledCount} fields filled`}
+                          {autoApplyResult.filledCount > 0 && autoApplyResult.emptyCount > 0 && ' · '}
+                          {autoApplyResult.emptyCount > 0 && `${autoApplyResult.emptyCount} need attention`}
+                        </p>
+                      )}
+                      {Array.isArray(autoApplyResult.skipped) && autoApplyResult.skipped.length > 0 && (
+                        <ul style={{ margin: '8px 0 0', paddingLeft: '18px', fontSize: '12px', color: '#9a3412' }}>
+                          {autoApplyResult.skipped.slice(0, 8).map((item, idx) => (
+                            <li key={idx}>{item.field}: {item.reason}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
 
-              {/* Result Message */}
-              {autoApplyResult && !autoTask && (
+                {/* Modal Footer */}
                 <div style={{
-                  marginTop: '16px', padding: '16px 20px', borderRadius: '12px',
-                  background: autoApplyResult.status === 'submitted' ? '#ecfdf5'
-                    : autoApplyResult.status === 'needs_attention' ? '#fffbeb'
-                      : autoApplyResult.status === 'cancelled' ? '#f3f4f6' : '#fef2f2',
-                  border: `1px solid ${autoApplyResult.status === 'submitted' ? '#a7f3d0'
-                    : autoApplyResult.status === 'needs_attention' ? '#fde68a'
-                      : autoApplyResult.status === 'cancelled' ? '#d1d5db' : '#fecaca'}`
+                  padding: '12px 20px', borderTop: '1px solid #e5e7eb', background: '#fcfcfb',
+                  display: 'flex', justifyContent: 'flex-end', gap: '10px'
                 }}>
-                  <p style={{ margin: 0, fontWeight: '700', fontSize: '14px', color: '#1a202c' }}>
-                    {autoApplyResult.message}
-                  </p>
-                  {(autoApplyResult.filledCount > 0 || autoApplyResult.emptyCount > 0) && (
-                    <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#6b7280' }}>
-                      {autoApplyResult.filledCount > 0 && `${autoApplyResult.filledCount} fields filled`}
-                      {autoApplyResult.filledCount > 0 && autoApplyResult.emptyCount > 0 && ' · '}
-                      {autoApplyResult.emptyCount > 0 && `${autoApplyResult.emptyCount} need attention`}
-                    </p>
+                  {(autoApplyResult?.status === 'needs_attention' || autoTask?.status === 'waiting_for_user_input') && (
+                    <button
+                      onClick={() => {
+                        const link = [job?.applyLink, job?.url, job?.sourceUrl, autoTask?.url, autoApplyResult?.applyUrl]
+                          .map((u) => String(u || '').trim())
+                          .find((u) => /^https?:\/\//i.test(u) && !/\.(png|jpe?g|gif|svg|webp|ico|css|js)(\?|#|$)|\/(?:api\/images|org-theme-logo|favicon)\b/i.test(u));
+                        if (link) window.open(link, '_blank');
+                      }}
+                      className="btn-accent"
+                      style={{ background: '#d97706', borderColor: '#d97706', fontSize: '13px', padding: '10px 18px', gap: '6px' }}
+                    >
+                      <Monitor size={14} /> Open job tab
+                    </button>
                   )}
-                  {Array.isArray(autoApplyResult.skipped) && autoApplyResult.skipped.length > 0 && (
-                    <ul style={{ margin: '8px 0 0', paddingLeft: '18px', fontSize: '12px', color: '#9a3412' }}>
-                      {autoApplyResult.skipped.slice(0, 8).map((item, idx) => (
-                        <li key={idx}>{item.field}: {item.reason}</li>
-                      ))}
-                    </ul>
+                  {needsUser && !autoTask && (
+                    <button
+                      onClick={handleResumeRun}
+                      className="btn-accent"
+                      style={{ fontSize: '13px', padding: '10px 18px', gap: '6px' }}
+                      title={`${needsUser.reasonCode}: ${needsUser.message}`}
+                    >
+                      <RefreshCw size={14} /> Resume after fixing
+                    </button>
+                  )}
+                  {(!autoApplying || autoTask) && (
+                    <button
+                      onClick={handleCloseAutoApplyModal}
+                      className="btn-ghost"
+                      style={{ fontSize: '13px', padding: '10px 18px' }}
+                    >
+                      Close
+                    </button>
                   )}
                 </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div style={{
-              padding: '12px 20px', borderTop: '1px solid #e5e7eb', background: '#fcfcfb',
-              display: 'flex', justifyContent: 'flex-end', gap: '10px'
-            }}>
-              {(autoApplyResult?.status === 'needs_attention' || autoTask?.status === 'waiting_for_user_input') && (
-                <button
-                  onClick={() => {
-                    const link = [job?.applyLink, job?.url, job?.sourceUrl, autoTask?.url, autoApplyResult?.applyUrl]
-                      .map((u) => String(u || '').trim())
-                      .find((u) => /^https?:\/\//i.test(u) && !/\.(png|jpe?g|gif|svg|webp|ico|css|js)(\?|#|$)|\/(?:api\/images|org-theme-logo|favicon)\b/i.test(u));
-                    if (link) window.open(link, '_blank');
-                  }}
-                  className="btn-accent"
-                  style={{ background: '#d97706', borderColor: '#d97706', fontSize: '13px', padding: '10px 18px', gap: '6px' }}
-                >
-                  <Monitor size={14} /> Open job tab
-                </button>
-              )}
-              {needsUser && !autoTask && (
-                <button
-                  onClick={handleResumeRun}
-                  className="btn-accent"
-                  style={{ fontSize: '13px', padding: '10px 18px', gap: '6px' }}
-                  title={`${needsUser.reasonCode}: ${needsUser.message}`}
-                >
-                  <RefreshCw size={14} /> Resume after fixing
-                </button>
-              )}
-              {(!autoApplying || autoTask) && (
-                <button
-                  onClick={handleCloseAutoApplyModal}
-                  className="btn-ghost"
-                  style={{ fontSize: '13px', padding: '10px 18px' }}
-                >
-                  Close
-                </button>
-              )}
-            </div>
               </>
             ) : (
               <div style={{ padding: '18px 20px 16px', background: 'linear-gradient(180deg, #fbfbfa 0%, #ffffff 100%)' }}>
