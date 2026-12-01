@@ -451,14 +451,14 @@ html,body{overflow-x:clip}
 .hmz-mockbtns .yes:hover{box-shadow:0 6px 20px rgba(51,92,255,.4)}
 
 /* ===== COMPARE ===== */
-.hmz-compare{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:1020px;margin:0 auto}
-.hmz-cmp{border-radius:20px;padding:30px}
-.hmz-cmp h3{font-size:20px;margin-bottom:16px}
+.hmz-compare{display:grid;grid-template-columns:1fr 1fr;gap:26px;max-width:1180px;margin:0 auto}
+.hmz-cmp{border-radius:24px;padding:42px 44px;min-height:290px}
+.hmz-cmp h3{font-size:25px;margin-bottom:22px}
 .hmz-cmp.pain{background:#fafafa;border:1px solid #e8ebf2}
 .hmz-cmp.pain li{color:#5b6478}
 .hmz-cmp.gain{background:#0f1222;color:#fff}
 .hmz-cmp.gain h3{color:#FFC531}
-.hmz-cmp ul,.hmz-cmp ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:11px;font-size:14px;line-height:1.6}
+.hmz-cmp ul,.hmz-cmp ol{margin:0;padding-left:24px;display:flex;flex-direction:column;gap:16px;font-size:16.5px;line-height:1.65}
 .hmz-cmp.gain li::marker{color:#FFC531;font-weight:800}
 
 /* ===== WHY IT WORKS v4 ANIMATION ===== */
