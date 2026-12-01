@@ -369,7 +369,7 @@ html,body{overflow-x:clip}
 .hmz-logostrip{position:relative;z-index:1;padding:40px 24px 48px;text-align:center}
 .hmz-logostrip-head{font-size:12.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#7a8098;margin:0 auto 24px;text-align:center;display:block;position:relative;z-index:1}
 .hmz-logomq{overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
-.hmz-logomq-track{display:flex;align-items:center;width:max-content;animation:hmzLogoSlide 40s linear infinite}
+.hmz-logomq-track{display:flex;align-items:center;width:max-content;animation:hmzLogoSlide 32s linear infinite;will-change:transform}
 .hmz-logomq:hover .hmz-logomq-track{animation-play-state:paused}
 .hmz-logocell{display:inline-flex;align-items:center;gap:10px;height:46px;margin-right:52px;flex:0 0 auto}
 .hmz-companymark{width:38px;height:38px;border-radius:8px;display:grid;place-items:center;background:rgba(255,255,255,.42);overflow:hidden;opacity:.88;transition:opacity .35s ease,transform .35s ease,box-shadow .35s ease}
@@ -378,10 +378,9 @@ html,body{overflow-x:clip}
 .hmz-logocell:hover .hmz-companymark{opacity:1;transform:scale(1.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25),0 5px 14px rgba(15,18,34,.18)}
 .hmz-logotxt{font-size:16px;font-weight:700;color:#3a3f5c;letter-spacing:-.01em;white-space:nowrap;transition:color .35s ease}
 .hmz-logocell:hover .hmz-logotxt{color:#335CFF}
-@keyframes hmzLogoSlide{to{transform:translateX(-50%)}}
-.hmz-logomq-track.rev{animation-name:hmzLogoSlideRev}
-@keyframes hmzLogoSlideRev{from{transform:translateX(-50%)}to{transform:translateX(0)}}
-@media (prefers-reduced-motion:reduce){.hmz-logomq-track{animation:none}}
+@keyframes hmzLogoSlide{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
+.hmz-logomq-track.rev{animation:hmzLogoSlideRev 32s linear infinite}
+@keyframes hmzLogoSlideRev{from{transform:translate3d(-50%,0,0)}to{transform:translate3d(0,0,0)}}
 
 /* ===== WAVE DIVIDERS ===== */
 .hmz-wave{display:block;width:100%;height:auto;position:relative;z-index:3}
