@@ -1,5 +1,453 @@
 [
   {
+    "id": "b89c9df3-bc60-4e1b-a58f-8126226f085c",
+    "sno": 2139,
+    "name": "Canonical Ubuntu People Operations",
+    "company": "Canonical Ubuntu",
+    "role": "People Operations & Human Resources at Canonical Ubuntu",
+    "email": "hr@canonical.com",
+    "details": "Verified Inbound (Custom Mail Server)",
+    "source": "auto-discovery",
+    "companies": [
+      "Canonical Ubuntu"
+    ],
+    "createdAt": "2026-12-01T15:31:21.711Z"
+  },
+  {
+    "id": "dee4ed18-d28e-4d95-9164-0513fa422cb3",
+    "sno": 2138,
+    "name": "Canonical Ubuntu Talent Team",
+    "company": "Canonical Ubuntu",
+    "role": "Technical Recruiting & Talent Acquisition at Canonical Ubuntu",
+    "email": "recruiting@canonical.com",
+    "details": "Verified Inbound (Custom Mail Server)",
+    "source": "auto-discovery",
+    "companies": [
+      "Canonical Ubuntu"
+    ],
+    "createdAt": "2026-12-01T15:31:21.711Z"
+  },
+  {
+    "id": "f964f6c7-7224-4832-af6b-c86fe238d50b",
+    "sno": 2137,
+    "name": "Canonical Careers Team",
+    "company": "Canonical Ubuntu",
+    "role": "Recruitment contact",
+    "email": "careers@canonical.com",
+    "details": "Mini-Hunter (Custom Mail Server MX Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Canonical Ubuntu"
+    ],
+    "createdAt": "2026-12-01T15:31:21.711Z"
+  },
+  {
+    "id": "1a3f0795-ff73-45f3-8870-9d278ca00a29",
+    "sno": 2136,
+    "name": "Jobdexo People Operations",
+    "company": "Jobdexo",
+    "role": "People Operations & Human Resources at Jobdexo",
+    "email": "hr@jobdexo.com",
+    "details": "Verified Inbound (Custom Mail Server)",
+    "source": "auto-discovery",
+    "companies": [
+      "Jobdexo"
+    ],
+    "createdAt": "2026-12-01T15:30:57.338Z"
+  },
+  {
+    "id": "0a352055-24ac-48a2-bb9b-c3aa40761a24",
+    "sno": 2135,
+    "name": "Jobdexo Careers",
+    "company": "Jobdexo",
+    "role": "Hiring & Referrals Team at Jobdexo",
+    "email": "careers@jobdexo.com",
+    "details": "Verified Inbound (Custom Mail Server)",
+    "source": "auto-discovery",
+    "companies": [
+      "Jobdexo"
+    ],
+    "createdAt": "2026-12-01T15:30:57.338Z"
+  },
+  {
+    "id": "c5440739-fb1a-4f7f-b8a9-e98747727623",
+    "sno": 2134,
+    "name": "Jobdexo Talent Team",
+    "company": "Jobdexo",
+    "role": "Technical Recruiting & Talent Acquisition at Jobdexo",
+    "email": "recruiting@jobdexo.com",
+    "details": "Verified Inbound (Custom Mail Server)",
+    "source": "auto-discovery",
+    "companies": [
+      "Jobdexo"
+    ],
+    "createdAt": "2026-12-01T15:30:57.338Z"
+  },
+  {
+    "id": "79818427-a0a1-41bf-ba48-861e9fd73a42",
+    "sno": 2133,
+    "name": "Honeywell Technologies People Operations",
+    "company": "Honeywell Technologies",
+    "role": "People Operations & Human Resources at Honeywell Technologies",
+    "email": "hr@honeywell.com",
+    "details": "Verified Inbound (Microsoft 365)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "e282a7e7-1a39-440d-80c3-13cabb09d6ae",
+    "sno": 2132,
+    "name": "Honeywell Technologies Careers",
+    "company": "Honeywell Technologies",
+    "role": "Hiring & Referrals Team at Honeywell Technologies",
+    "email": "careers@honeywell.com",
+    "details": "Verified Inbound (Microsoft 365)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "0c635913-882a-48f1-a7fc-42a51f17a7aa",
+    "sno": 2131,
+    "name": "Honeywell Technologies Talent Team",
+    "company": "Honeywell Technologies",
+    "role": "Technical Recruiting & Talent Acquisition at Honeywell Technologies",
+    "email": "recruiting@honeywell.com",
+    "details": "Verified Inbound (Microsoft 365)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "81ef3185-5d8d-471c-9344-3bffcdad90b4",
+    "sno": 2130,
+    "name": "Jason Urso",
+    "company": "Honeywell Technologies",
+    "role": "Chief Technology Officer",
+    "email": "jason.urso@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "4ab9f183-797d-4739-8435-cbbad869e5f2",
+    "sno": 2129,
+    "name": "Neeraj Dewan",
+    "company": "Honeywell Technologies",
+    "role": "Director",
+    "email": "neeraj.dewan@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "e5f1d3e3-6e02-42de-9c62-6d2f7cbc2fec",
+    "sno": 2128,
+    "name": "Linda Cheng",
+    "company": "Honeywell Technologies",
+    "role": "Senior R&D Director",
+    "email": "linda.cheng@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "e5c5f7f3-edbb-46ed-b09d-f12ca57a01a1",
+    "sno": 2127,
+    "name": "Gareth Rutter",
+    "company": "Honeywell Technologies",
+    "role": "Sales Leader",
+    "email": "gareth.rutter@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "64d9b407-bf7e-46f3-862e-f1f091d5ccd8",
+    "sno": 2126,
+    "name": "Asim Akram",
+    "company": "Honeywell Technologies",
+    "role": "General Manager",
+    "email": "asim.akram@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "7b58683c-06b1-40a2-9f28-13432082ce0f",
+    "sno": 2125,
+    "name": "Adolfo Gomez",
+    "company": "Honeywell Technologies",
+    "role": "CCO",
+    "email": "adolfo.gomez@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "8929a529-c06c-4114-8c08-5e3044e988ad",
+    "sno": 2124,
+    "name": "Keith Hamilton",
+    "company": "Honeywell Technologies",
+    "role": "Vice President Of Sales",
+    "email": "keith.hamilton@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "e8da5920-9797-4b01-b1bb-755cc751f8f5",
+    "sno": 2123,
+    "name": "Steve Weinstein",
+    "company": "Honeywell Technologies",
+    "role": "Fire Chief",
+    "email": "steve.weinstein@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "8ef37aff-144e-4b26-934e-4bca476fe3ae",
+    "sno": 2122,
+    "name": "Kyle Gardiner",
+    "company": "Honeywell Technologies",
+    "role": "Director",
+    "email": "gardiner.kyle@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "cc3d0b52-51fa-4d93-943d-a9f7f164efe2",
+    "sno": 2121,
+    "name": "John Vise",
+    "company": "Honeywell Technologies",
+    "role": "Director",
+    "email": "john.vise@honeywell.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Honeywell Technologies"
+    ],
+    "createdAt": "2026-12-01T12:06:15.804Z"
+  },
+  {
+    "id": "61d3ceb5-96bf-48f0-913a-b8a653e096bd",
+    "sno": 2120,
+    "name": "Certa People Operations",
+    "company": "Certa",
+    "role": "People Operations & Human Resources at Certa",
+    "email": "hr@getcerta.com",
+    "details": "Verified Inbound (Google Workspace)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.528Z"
+  },
+  {
+    "id": "42a7b1b4-f532-4336-b604-8f94d16dc010",
+    "sno": 2119,
+    "name": "Certa Careers",
+    "company": "Certa",
+    "role": "Hiring & Referrals Team at Certa",
+    "email": "careers@getcerta.com",
+    "details": "Verified Inbound (Google Workspace)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.528Z"
+  },
+  {
+    "id": "771c9be9-ab36-4695-8bff-ff227d9b47c6",
+    "sno": 2118,
+    "name": "Certa Talent Team",
+    "company": "Certa",
+    "role": "Technical Recruiting & Talent Acquisition at Certa",
+    "email": "recruiting@getcerta.com",
+    "details": "Verified Inbound (Google Workspace)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.528Z"
+  },
+  {
+    "id": "fd051818-db85-49f3-8495-a450904653e5",
+    "sno": 2117,
+    "name": "Neha Sondhi",
+    "company": "Certa",
+    "role": "Vice President of Product Management",
+    "email": "neha.sondhi@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.528Z"
+  },
+  {
+    "id": "210a7bfe-f87d-46f1-931f-99425909ae12",
+    "sno": 2116,
+    "name": "Rajat Vijay",
+    "company": "Certa",
+    "role": "Director of Engineering",
+    "email": "rajat.vijay@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.527Z"
+  },
+  {
+    "id": "82728009-8a45-4fd9-b0e2-a33a61b0c2a9",
+    "sno": 2115,
+    "name": "Shivangi Kataria",
+    "company": "Certa",
+    "role": "Head of Hyperscaler Relationships",
+    "email": "shivangi.kataria@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.527Z"
+  },
+  {
+    "id": "e32424a7-6e1d-4b54-aa5b-3e9eb15cc72a",
+    "sno": 2114,
+    "name": "Sanya Mehadia",
+    "company": "Certa",
+    "role": "Founder's Office",
+    "email": "sanya.mehadia@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.527Z"
+  },
+  {
+    "id": "e37ee180-224f-40d8-acf4-421931c9d0b1",
+    "sno": 2113,
+    "name": "Coco Lloyd",
+    "company": "Certa",
+    "role": "Head of People",
+    "email": "coco.lloyd@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.527Z"
+  },
+  {
+    "id": "4199b13a-31d1-4457-91a4-28e56329157c",
+    "sno": 2112,
+    "name": "Charlotte Goodwin",
+    "company": "Certa",
+    "role": "VP, Third Party Risk Management",
+    "email": "charlotte.goodwin@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.527Z"
+  },
+  {
+    "id": "f3851dd2-3fae-411f-8665-9f7db0bd919c",
+    "sno": 2111,
+    "name": "Steven Demetriou",
+    "company": "Certa",
+    "role": "Director of Strategic Accounts",
+    "email": "steven.demetriou@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.527Z"
+  },
+  {
+    "id": "b0d52b63-fdc9-47bd-9654-3bbb67d70289",
+    "sno": 2110,
+    "name": "Chris Paterson",
+    "company": "Certa",
+    "role": "Head of Tech Ecosystem",
+    "email": "chris.paterson@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.527Z"
+  },
+  {
+    "id": "dddf788a-6de1-4efd-9f84-a411d8bdd07c",
+    "sno": 2109,
+    "name": "Dudley Brundige",
+    "company": "Certa",
+    "role": "CFO",
+    "email": "dudley@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.527Z"
+  },
+  {
+    "id": "bee0a68c-2468-42ca-86a1-6da687863aff",
+    "sno": 2108,
+    "name": "Jag Lamba",
+    "company": "Certa",
+    "role": "CEO",
+    "email": "jag@getcerta.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Certa"
+    ],
+    "createdAt": "2026-11-26T01:41:42.527Z"
+  },
+  {
     "id": "cd207d33-0865-4a55-956d-d185a0756dfa",
     "sno": 2107,
     "name": "Fam People Operations",
@@ -16569,7 +17017,10 @@
     "details": "SNo: 605",
     "source": "excel",
     "createdAt": "2026-09-25T11:08:26.392Z",
-    "sno": 622
+    "sno": 622,
+    "companies": [
+      "Certa"
+    ]
   },
   {
     "id": "2895cd75-8a7d-47ac-a964-7aab0fe309ac",

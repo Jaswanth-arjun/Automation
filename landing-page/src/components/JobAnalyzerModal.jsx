@@ -706,7 +706,7 @@ export default function JobAnalyzerModal({ isOpen, onClose, initialUrl = '', onA
                 </h4>
                 <p style={{ fontSize: '11px', color: '#64748b', margin: '0 0 12px' }}>Resume keyword coverage — which job-description keywords were already present, newly added, removed, or still missing after tailoring. This is a resume metric, separate from the job match score above.</p>
                 {!keywordRows.length ? <p style={{ fontSize: '13px', color: '#94a3b8' }}>No keyword audit returned by the server.</p> : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '360px', overflowY: 'auto', paddingRight: '6px' }}>
                     {keywordRows.map(({ keyword, status, tagIcon, added }) => (
                       <div key={keyword} className={`keyword-row-enhanced keyword-row-${status.toLowerCase().replace(/\s+/g, '-')}`}>
                         <span className="keyword-name">{keyword}</span>

@@ -130,3 +130,20 @@ test('an empty resume scores zero instead of a placeholder number', () => {
   assert.equal(calculateAtsScore({ resumeText: '' }).score, 0);
   assert.equal(calculateAtsScore({ resumeText: '   ' }).score, 0);
 });
+
+test('keywords the catalog does not know are read from the JD skill list', () => {
+  const jd = [
+    'Requirements:',
+    '- Strong experience with Python and React',
+    '- Familiarity with Figma, NestJS and Salesforce CRM',
+    '- Excellent communication skills',
+    '',
+    'Responsibilities',
+    'Build and ship features with the team every week.',
+  ].join('\n');
+  const { allKeywords } = analyzeJobRequirements(jd, 'Software Engineer Intern');
+  for (const expected of ['Python', 'React', 'Figma', 'NestJS', 'Salesforce CRM']) {
+    assert.ok(allKeywords.includes(expected), `missing keyword: ${expected}`);
+  }
+  assert.ok(!allKeywords.some((keyword) => /communication skills|responsibilities|strong experience/i.test(keyword)));
+});

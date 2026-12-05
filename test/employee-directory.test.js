@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  CONTACT_REFRESH_MS,
+  companyNeedsDiscovery,
+  mergeEmployeeRecords,
+} from '../lib/employee-directory.js';
+
+const NOW = Date.parse('2026-11-26T12:00:00.000Z');
+
+test('a company with only seeded rows is discovered once for the first applicant', () => {
+  assert.equal(companyNeedsDiscovery({
+    company: 'Certa',
+    hasContacts: true,
+    lastDiscoveredAt: 0,
+    now: NOW,
+  }), true);
+});
+
+test('once the sources were asked for a company, stored rows are served for free', () => {
+  assert.equal(companyNeedsDiscovery({
+    company: 'Certa',
+    hasContacts: true,
+    lastDiscoveredAt: NOW - 1000,
+    now: NOW,
+  }), false);
+
+  // Even an old marker must not make us pay Hunter again while rows exist.
+  assert.equal(companyNeedsDiscovery({
+    company: 'Certa',
+    hasContacts: true,
+    lastDiscoveredAt: NOW - CONTACT_REFRESH_MS * 10,
+    now: NOW,
+  }), false);
+});
+
+test('a company with no rows retries after the refresh window only', () => {
+  assert.equal(companyNeedsDiscovery({
+    company: 'NewCo',
+    hasContacts: false,
+    lastDiscoveredAt: 0,
+    now: NOW,
+  }), true);
+
+  assert.equal(companyNeedsDiscovery({
+    company: 'NewCo',
+    hasContacts: false,
+    lastDiscoveredAt: NOW - 1000,
+    now: NOW,
+  }), false);
+
+  assert.equal(companyNeedsDiscovery({
+    company: 'NewCo',
+    hasContacts: false,
+    lastDiscoveredAt: NOW - CONTACT_REFRESH_MS - 1,
+    now: NOW,
+  }), true);
+});
+
+test('an explicit refresh and an empty company name are handled', () => {
+  assert.equal(companyNeedsDiscovery({
+    company: 'Certa',
+    hasContacts: true,
+    lastDiscoveredAt: NOW - 1000,
+    force: true,
+    now: NOW,
+  }), true);
+
+  assert.equal(companyNeedsDiscovery({ company: '', hasContacts: true, now: NOW }), false);
+});
+
+test('merging Hunter results never stores the same email twice', () => {
+  const existing = [{
+    id: 'seed-1',
+    sno: 605,
+    name: 'Leena Arora',
+    company: 'Certa',
+    role: 'Head Of Human Resources',
+    email: 'leena@getcerta.com',
+    details: 'excel',
+    source: 'excel',
+    companies: ['Certa'],
+  }];
+
+  const hunterRows = [
+    { name: 'Leena Arora', company: 'Certa', role: 'HR Head', email: 'LEENA@getcerta.com', details: 'Hunter.io API (Verified)' },
+    { name: 'Sam Rao', company: 'Certa', role: 'Recruiter', email: 'sam@getcerta.com', details: 'Hunter.io API (Verified)' },
+    { name: 'Sam Duplicate', company: 'Certa', role: 'Recruiter', email: ' sam@getcerta.com ', details: 'Hunter.io API (Verified)' },
+  ];
+
+  const result = mergeEmployeeRecords(existing, hunterRows, 'auto-discovery');
+  const emails = result.list.map((row) => row.email);
+
+  assert.equal(result.added, 1, 'only the new person is inserted');
+  assert.equal(emails.filter((email) => email === 'sam@getcerta.com').length, 1);
+  assert.equal(emails.filter((email) => email === 'leena@getcerta.com').length, 1);
+  assert.equal(result.list.find((row) => row.email === 'leena@getcerta.com').sno, 605,
+    'an existing contact keeps its permanent serial number');
+});

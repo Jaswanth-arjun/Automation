@@ -815,6 +815,7 @@ export default function Apply() {
         profile: mappedProfile,
         resumeText,
         jobId: jobId || job?.id || '',
+        jobSkills: jobSkillKeywords,
         template: getSelectedTemplateId(),
       });
 
@@ -1848,10 +1849,17 @@ export default function Apply() {
   const afterScore = scoreValue(ats.afterScore);
   const scoreDelta = tailorResult?.scoreDelta ?? (beforeScore !== null && afterScore !== null ? afterScore - beforeScore : null);
   const tailoredText = chosenFormat?.editedPlainText || chosenFormat?.plainText || tailorResult?.plainText || '';
+  // Keywords saved on the posting itself (the ones added by hand) are part of
+  // the analysis, not just whatever the JD extractor produced.
+  const jobSkillKeywords = [...new Set([
+    ...(Array.isArray(job?.skills) ? job.skills : []),
+    ...(Array.isArray(job?.requiredSkills) ? job.requiredSkills : []),
+    ...(Array.isArray(job?.preferredSkills) ? job.preferredSkills : []),
+  ].map((value) => String(value || '').trim()).filter(Boolean))];
   const atsScoreResult = calculateAtsScore({
     resumeText: tailoredText,
     jobDescription: job?.description || tailorResult?.job?.description || '',
-    jobKeywords: Array.isArray(ats.jobKeywords) ? ats.jobKeywords : [],
+    jobKeywords: [...(Array.isArray(ats.jobKeywords) ? ats.jobKeywords : []), ...jobSkillKeywords],
     matchedKeywords: ats.matchedKeywordsAfter || ats.matchedKeywords || [],
     partialKeywords: ats.partialKeywordsAfter || [],
     jobTitle: job?.title || tailorResult?.job?.title || '',
@@ -1862,6 +1870,7 @@ export default function Apply() {
 
   const allReportKeywords = [...new Set([
     ...(Array.isArray(ats.jobKeywords) ? ats.jobKeywords : []),
+    ...jobSkillKeywords,
     ...(Array.isArray(atsScoreResult.matchedKeywords) ? atsScoreResult.matchedKeywords : []),
     ...(Array.isArray(atsScoreResult.partialKeywords) ? atsScoreResult.partialKeywords : []),
     ...(Array.isArray(atsScoreResult.missingKeywords) ? atsScoreResult.missingKeywords : []),
@@ -3020,7 +3029,7 @@ export default function Apply() {
 
       {/* STAGE 1: Tailor Resume + resume report */}
       {activeTab === 'tailor' && (
-        <div style={{ background: '#ffffff', border: '1px solid #e5e5e0', borderRadius: '16px', padding: '28px', boxShadow: '0 4px 16px rgba(0,0,0,0.03)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', background: '#ffffff', border: '1px solid #e5e5e0', borderRadius: '16px', padding: '28px', boxShadow: '0 4px 16px rgba(0,0,0,0.03)' }}>
           <div style={{ marginBottom: '22px' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#eef2ff', color: '#3730a3', fontSize: '10.5px', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: '20px', marginBottom: '10px' }}>
               <Sparkles size={12} /> Step 1 · Tailor
@@ -3033,7 +3042,9 @@ export default function Apply() {
             </p>
           </div>
 
-          {/* Tailor action box */}
+          {/* Tailor action box. Ordered after the report so the score reads
+              first and the resume actions sit underneath it. */}
+          <div style={{ order: 2 }}>
           {!tailorResult ? (
             <div style={{ border: '2px dashed #445cf5', borderRadius: '14px', padding: '22px 24px', textAlign: 'center', background: '#f8f9ff', marginBottom: '20px' }}>
               <Sparkles size={30} style={{ color: '#445cf5', marginBottom: '8px' }} />
@@ -3065,7 +3076,7 @@ export default function Apply() {
                     Resume tailored &amp; optimized
                   </div>
                   <div style={{ fontSize: '12.5px', color: '#4f6b57', lineHeight: 1.45, marginTop: '2px' }}>
-                    Aligned with {job.company}'s job keywords. Review the report below, then continue to the referral email.
+                    Aligned with {job.company}'s job keywords. Review the report above, then continue to the referral email.
                   </div>
                 </div>
                 {totalKeywords ? (
@@ -3147,6 +3158,7 @@ export default function Apply() {
               </div>
             </div>
           )}
+          </div>
 
           {tailorError && (
             <div role="alert" style={{ marginBottom: '20px', padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', color: '#991b1b', fontSize: '12.5px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -3154,6 +3166,7 @@ export default function Apply() {
             </div>
           )}
 
+          <div style={{ order: 1 }}>
           {tailorResult && (
             <>
               {/* One score: the job match (profile + resume + JD). Keyword
@@ -3209,68 +3222,8 @@ export default function Apply() {
                 </div>
               </div>
 
-              {/* Keyword summary pills */}
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
-                <div className="keyword-stat-pill stat-present">
-                  <span className="keyword-stat-dot" style={{ background: '#10b981' }} />
-                  Already Present: <strong>{reportPresent.length}</strong>
-                </div>
-                <div className="keyword-stat-pill stat-added">
-                  <span className="keyword-stat-dot" style={{ background: '#4f46e5' }} />
-                  Newly Added: <strong>{reportAdded.length}</strong>
-                </div>
-                {reportPartial.length > 0 && (
-                  <div className="keyword-stat-pill">
-                    <span className="keyword-stat-dot" style={{ background: '#f59e0b' }} />
-                    Partial: <strong>{reportPartial.length}</strong>
-                  </div>
-                )}
-                {reportRemoved.length > 0 && (
-                  <div className="keyword-stat-pill stat-removed">
-                    <span className="keyword-stat-dot" style={{ background: '#94a3b8' }} />
-                    Removed: <strong>{reportRemoved.length}</strong>
-                  </div>
-                )}
-                {reportMissing.length > 0 && (
-                  <div className="keyword-stat-pill stat-missing">
-                    <span className="keyword-stat-dot" style={{ background: '#ef4444' }} />
-                    Missing: <strong>{reportMissing.length}</strong>
-                  </div>
-                )}
-                <div className="keyword-stat-pill stat-total">
-                  <Target size={12} color="#4f46e5" />
-                  Total: <strong>{totalKeywords ?? 'N/A'}</strong>
-                </div>
-              </div>
-
-              <div className="apply-report-grid" style={{ marginTop: '18px' }}>
-                {/* Left: keyword audit */}
-                <div style={{ border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', background: '#fff' }}>
-                  <h4 style={{ margin: '0 0 6px', fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>Keyword Analysis</h4>
-                  <p style={{ margin: '0 0 12px', fontSize: '11.5px', color: '#64748b', lineHeight: 1.45 }}>
-                    Which job-description keywords were already present, newly added, removed, or still missing after tailoring.
-                  </p>
-                  {!keywordRows.length ? (
-                    <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>No keyword audit was returned for this job.</p>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '480px', overflowY: 'auto', paddingRight: '4px' }}>
-                      {keywordRows.map(({ keyword, status, tagIcon }) => (
-                        <div key={keyword} className={`keyword-row-enhanced keyword-row-${status.toLowerCase().replace(/\s+/g, '-')}`}>
-                          <span className="keyword-name">{keyword}</span>
-                          <span className={`keyword-status-badge status-${status.toLowerCase().replace(/\s+/g, '-')}`}>
-                            {tagIcon} {status}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {ats.details && (
-                    <p style={{ margin: '10px 0 0', fontSize: '11px', color: '#94a3b8', lineHeight: 1.4 }}>{ats.details}</p>
-                  )}
-                </div>
-
-                {/* Right: 7-Factor Weighted ATS Score Breakdown, plus the layout
-                    that Preview / Edit / Download use. */}
+              <div className="apply-report-grid" style={{ marginTop: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {/* Weighted ATS score breakdown */}
                 <div style={{ border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', background: '#fff', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
                     <div>
@@ -3309,12 +3262,72 @@ export default function Apply() {
                     </div>
                   )}
                 </div>
+
+                {/* Keyword summary pills */}
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
+                  <div className="keyword-stat-pill stat-present">
+                    <span className="keyword-stat-dot" style={{ background: '#10b981' }} />
+                    Already Present: <strong>{reportPresent.length}</strong>
+                  </div>
+                  <div className="keyword-stat-pill stat-added">
+                    <span className="keyword-stat-dot" style={{ background: '#4f46e5' }} />
+                    Newly Added: <strong>{reportAdded.length}</strong>
+                  </div>
+                  {reportPartial.length > 0 && (
+                    <div className="keyword-stat-pill">
+                      <span className="keyword-stat-dot" style={{ background: '#f59e0b' }} />
+                      Partial: <strong>{reportPartial.length}</strong>
+                    </div>
+                  )}
+                  {reportRemoved.length > 0 && (
+                    <div className="keyword-stat-pill stat-removed">
+                      <span className="keyword-stat-dot" style={{ background: '#94a3b8' }} />
+                      Removed: <strong>{reportRemoved.length}</strong>
+                    </div>
+                  )}
+                  {reportMissing.length > 0 && (
+                    <div className="keyword-stat-pill stat-missing">
+                      <span className="keyword-stat-dot" style={{ background: '#ef4444' }} />
+                      Missing: <strong>{reportMissing.length}</strong>
+                    </div>
+                  )}
+                  <div className="keyword-stat-pill stat-total">
+                    <Target size={12} color="#4f46e5" />
+                    Total: <strong>{totalKeywords ?? 'N/A'}</strong>
+                  </div>
+                </div>
+
+                {/* Keyword analysis */}
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', background: '#fff' }}>
+                  <h4 style={{ margin: '0 0 6px', fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>Keyword Analysis</h4>
+                  <p style={{ margin: '0 0 12px', fontSize: '11.5px', color: '#64748b', lineHeight: 1.45 }}>
+                    Which job-description keywords were already present, newly added, removed, or still missing after tailoring.
+                  </p>
+                  {!keywordRows.length ? (
+                    <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>No keyword audit was returned for this job.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '480px', overflowY: 'auto', paddingRight: '4px' }}>
+                      {keywordRows.map(({ keyword, status, tagIcon }) => (
+                        <div key={keyword} className={`keyword-row-enhanced keyword-row-${status.toLowerCase().replace(/\s+/g, '-')}`}>
+                          <span className="keyword-name">{keyword}</span>
+                          <span className={`keyword-status-badge status-${status.toLowerCase().replace(/\s+/g, '-')}`}>
+                            {tagIcon} {status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {ats.details && (
+                    <p style={{ margin: '10px 0 0', fontSize: '11px', color: '#94a3b8', lineHeight: 1.4 }}>{ats.details}</p>
+                  )}
+                </div>
               </div>
             </>
           )}
+          </div>
 
           {/* Stage navigation */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #e8e8e3' }}>
+          <div style={{ order: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #e8e8e3' }}>
             <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8', maxWidth: '420px', lineHeight: 1.45 }}>
               {tailorResult ? 'Your tailored resume will be attached to referral emails in the next step.' : 'Tailoring is recommended before outreach so recruiters see the most relevant resume.'}
             </p>

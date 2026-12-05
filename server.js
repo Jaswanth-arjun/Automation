@@ -40,7 +40,7 @@ import XLSX from 'xlsx';
 import { fillPageGaps, fitResumeToOnePage, modernResumeHtml, renderFittedResumePdf, resumePlainText } from './lib/resume-pdf.js';
 import { renderCoverLetterPdf } from './lib/cover-letter-pdf.js';
 import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, keywordMatches, parseModelJson, validateTailoredResume } from './lib/job-analysis.js';
-import { calculateAtsScore, analyzeJobRequirements } from './landing-page/src/lib/atsScore.js';
+import { calculateAtsScore, analyzeJobRequirements, SKILL_CATALOG } from './landing-page/src/lib/atsScore.js';
 import { buildJobDraft } from './lib/job-import.js';
 import { remember, hashKey } from './lib/job-cache.js';
 import { userApplyLock } from './lib/user-lock.js';
@@ -3606,11 +3606,30 @@ app.post('/api/cover-letter/render-pdf', async (req, res) => {
 // system has always used, so it stays the default when nothing is selected.
 const RESUME_TEMPLATE_FORMATS = { classic: 'recommended', modern: 'modern', compact: 'compact' };
 
+// One keyword list for the whole report. Catalog names stay canonical, and a
+// keyword the user added to the job is never dropped just because the JD
+// extractor did not happen to produce it.
+function mergeJobKeywords(...lists) {
+  const seen = new Map();
+  const canonicalOf = (value) => SKILL_CATALOG
+    .find(([, aliases]) => aliases.includes(value.toLowerCase()))?.[0] || value;
+  for (const list of lists) {
+    for (const raw of Array.isArray(list) ? list : []) {
+      const value = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!value) continue;
+      const canonical = canonicalOf(value);
+      const key = canonical.toLowerCase();
+      if (!seen.has(key)) seen.set(key, canonical);
+    }
+  }
+  return [...seen.values()];
+}
+
 app.post('/api/external-job/tailor', async (req, res) => {
   // Resume tailoring is the metered AI action (Free 5/mo, Pro 50/mo).
   if (!guardFeature(req, res, FEATURE_KEYS.RESUME_TAILOR)) return;
   try {
-    const { url, profile, resumeText, profileResumeText, jobDescription, title, company, template } = req.body || {};
+    const { url, profile, resumeText, profileResumeText, jobDescription, title, company, template, jobId, jobSkills, jobKeywords: clientKeywords } = req.body || {};
     const preferredFormatId = RESUME_TEMPLATE_FORMATS[String(template || '').toLowerCase()] || RESUME_TEMPLATE_FORMATS.classic;
     const jobUrl = publicJobUrl(url);
     if (!jobUrl && !jobDescription) {
@@ -3637,7 +3656,17 @@ app.post('/api/external-job/tailor', async (req, res) => {
         ? 'profile-uploaded-resume-text'
         : 'profile-fallback');
     const jdAnalysis = analyzeJobRequirements(jobText, title || fetched?.posting?.title || '');
-    const jobKeywords = jdAnalysis.allKeywords;
+    // The saved posting carries the skills the user added by hand; they belong in
+    // the keyword report and in the resume optimiser's target list too.
+    const storedJob = jobId ? readJobs().find((item) => String(item?.id) === String(jobId)) : null;
+    const jobKeywords = mergeJobKeywords(
+      jdAnalysis.allKeywords,
+      storedJob?.skills,
+      storedJob?.requiredSkills,
+      storedJob?.preferredSkills,
+      jobSkills,
+      clientKeywords,
+    );
     const prompt = `You are an expert ATS resume optimiser. Tailor this candidate's resume to maximise its genuine ATS match score against the job description below WITHOUT inventing any skills, experience, projects, or qualifications. Return ONLY valid JSON.
 
 CRITICAL RULES:
@@ -3753,7 +3782,11 @@ Job description: ${jobText.slice(0, 16000)}`;
       // single page, rather than silently dropping the bottom sections.
       const rendered = await renderFittedResumePdf(safeProfile, atsSafeFitted, format.style);
       format.pdfBase64 = rendered.base64;
-      format.plainText = rendered.text;
+      // Canonical, line-structured text for this fitted copy. The PDF's own
+      // text is only a visual echo, and reading it back used to flatten the
+      // whole page into one line, which hid the section headings from the ATS
+      // breakdown (0/15 experience, 0/10 projects).
+      format.plainText = resumePlainText(safeProfile, rendered.resume);
       format.pageCount = rendered.pageCount;
       // Built from the same fitted copy as the PDF, in the same layout, so
       // editing or printing never switches the resume to another template.
@@ -3871,12 +3904,12 @@ Job description: ${jobText.slice(0, 16000)}`;
   }
 });
 
-const TAILOR_REPORTS_FILE = join(process.cwd(), 'data', 'tailor_reports.json');
+const TAILOR_REPORTS_FILE = path.join(process.cwd(), 'data', 'tailor_reports.json');
 
 function readTailorReportStore() {
   try {
-    if (!existsSync(TAILOR_REPORTS_FILE)) return {};
-    const parsed = JSON.parse(readFileSync(TAILOR_REPORTS_FILE, 'utf8'));
+    if (!fs.existsSync(TAILOR_REPORTS_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(TAILOR_REPORTS_FILE, 'utf8'));
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     return {};
@@ -3889,7 +3922,7 @@ function saveTailorReportRecord(userId, jobKey, record) {
     const uid = String(userId || 'anonymous');
     if (!store[uid] || typeof store[uid] !== 'object') store[uid] = {};
     store[uid][String(jobKey)] = record;
-    writeFileSync(TAILOR_REPORTS_FILE, JSON.stringify(store, null, 2));
+    fs.writeFileSync(TAILOR_REPORTS_FILE, JSON.stringify(store, null, 2));
   } catch (err) {
     console.warn('Could not persist tailor report:', err.message);
   }
@@ -3904,9 +3937,11 @@ app.get('/api/tailor-reports/:jobId', (req, res) => {
 
 app.post('/api/ats/score', (req, res) => {
   try {
-    const { resumeText = '', originalResumeText = '', jobDescription = '', jobTitle = '', pageCount = null, weights = null } = req.body || {};
+    const { resumeText = '', originalResumeText = '', jobDescription = '', jobTitle = '', pageCount = null, weights = null, jobKeywords: clientKeywords = [] } = req.body || {};
     const jdAnalysis = analyzeJobRequirements(jobDescription, jobTitle);
-    const jobKeywords = jdAnalysis.allKeywords;
+    // Keywords the client holds for this job (the skills saved on the posting)
+    // are audited alongside the ones extracted from the description.
+    const jobKeywords = mergeJobKeywords(jdAnalysis.allKeywords, clientKeywords);
     const afterAts = calculateAtsScore({
       resumeText,
       jobDescription,

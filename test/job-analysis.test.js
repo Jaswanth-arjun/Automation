@@ -37,6 +37,18 @@ test('short keywords do not match inside unrelated words and aliases provide evi
   assert.match(golang.evidence.Go.after, /Golang/);
 });
 
+test('every keyword the job carries is audited, even outside the skill catalog', () => {
+  const coverage = calculateKeywordCoverage(
+    ['React', 'Figma', 'Salesforce CRM', 'Python'],
+    'Built React and Python apps.',
+    'Built React and Python apps with Figma designs.',
+  );
+  assert.deepEqual(coverage.jobKeywords, ['React', 'Figma', 'Salesforce CRM', 'Python']);
+  assert.equal(coverage.requirementsCount, 4);
+  assert.ok(coverage.matchedKeywordsAfter.includes('Figma'));
+  assert.ok(coverage.missingKeywords.includes('Salesforce CRM'));
+});
+
 test('ATS estimate keeps an uncertainty margin and never reports 100%', () => {
   const score = calculateKeywordCoverage(['C++', 'REST'], 'C++ REST', 'C++ REST');
   assert.ok(score.beforeScore > 0 && score.beforeScore < 98);

@@ -156,8 +156,20 @@ export function hasPartialSkillMatch(body, canonical) {
   });
 }
 
+// Section headings in a real PDF come back glued to the surrounding text
+// ("… users EXPERIENCE Java Intern …") when the extractor loses the line
+// breaks. Put them back on their own line before sectioning so experience and
+// projects are never reported as missing from a resume that has them.
+const INLINE_HEADING_RE = /(?:^|\s)(PROFESSIONAL SUMMARY|TECHNICAL SKILLS|WORK EXPERIENCE|INTERNSHIPS?|EXPERIENCE|PROJECTS|EDUCATION|CERTIFICATIONS?|ACHIEVEMENTS|SKILLS|SUMMARY)(?=\s|$)/g;
+
+function normalizeSectionHeadings(body) {
+  return String(body || '')
+    .replace(/\r/g, '')
+    .replace(INLINE_HEADING_RE, (match, heading) => `\n${heading}\n`);
+}
+
 function splitResumeSections(body) {
-  const lines = String(body || '').split(/\r?\n/);
+  const lines = normalizeSectionHeadings(body).split(/\r?\n/);
   const sections = { header: [], summary: [], skills: [], experience: [], projects: [], education: [], other: [] };
   let current = 'header';
   for (const line of lines) {
@@ -204,6 +216,71 @@ function wordCountOf(body) {
  * Extract structured requirements from a job description:
  * mandatory vs preferred skills, required years, degree/field, responsibilities.
  */
+const KEYWORD_HEADING_RE = /^(?:technical\s+skills?|skills?|required\s+skills?|preferred\s+skills?|requirements?|qualifications?|tech\s+stack|technologies|tools?|must\s+have|nice\s+to\s+have|what\s+you.?ll\s+need)\b/i;
+const KEYWORD_FILLER_RE = /^(?:experience\s+(?:with|in|of)|proficiency\s+(?:with|in)|knowledge\s+of|familiarity\s+with|exposure\s+to|understanding\s+of|ability\s+to|hands[- ]on\s+(?:experience\s+)?(?:with|in))\s+/i;
+const KEYWORD_STOPWORDS = new Set([
+  'and', 'or', 'the', 'with', 'for', 'from', 'that', 'this', 'you', 'your', 'our', 'their', 'will',
+  'have', 'has', 'are', 'was', 'were', 'can', 'may', 'must', 'should', 'would', 'ability', 'skills',
+  'experience', 'knowledge', 'work', 'working', 'team', 'teams', 'role', 'company', 'job', 'plus',
+  'etc', 'such', 'as', 'including', 'strong', 'good', 'excellent', 'basic', 'advanced', 'years',
+]);
+
+const SECTION_HEADING_RE = /^(responsibilities|what you.?ll do|about (?:the role|us|you)|benefits|perks|what we offer|why join|location|apply|how to apply|the role|role|good to have)\b/i;
+const LEAD_IN_RE = /^(?:strong|excellent|solid|good|proven|hands[- ]on|deep|basic|advanced|working|practical|demonstrated|experience|proficiency|knowledge|exposure|understanding|ability|familiarity|skills?|with|in|of|to|using)\b[\s,:]*/i;
+
+// A keyword a person would recognise as a technology or tool: written as a
+// proper noun, or carrying a tech punctuation mark. Keeps prose such as
+// "Excellent communication skills" out while catching the names the catalog
+// does not know yet (Figma, NestJS, Salesforce CRM…).
+function looksLikeKeyword(value) {
+  const text = String(value || '').trim();
+  if (!text || text.length > 32) return false;
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 4) return false;
+  const named = words.every((word) => /^[A-Z0-9]/.test(word)
+    || KEYWORD_STOPWORDS.has(word.toLowerCase().replace(/[^a-z]/g, '')));
+  return /[+#./]/.test(text) || named;
+}
+
+/**
+ * Keywords the description lists explicitly but the skill catalog does not
+ * know ("Figma, Salesforce CRM, NestJS"). Only list-shaped text under a
+ * skills/requirements heading is read, so ordinary sentences never leak in.
+ */
+function explicitListKeywords(jd = '') {
+  const found = [];
+  const lines = String(jd || '').split(/\r?\n/);
+  let inList = false;
+  for (const line of lines) {
+    const clean = line.replace(/[\u2022\u25aa\u25cf\u00b7*\-\u2013\u2014]/g, ' ').replace(/^\s*\d+[.)]\s*/, '').trim();
+    if (!clean) continue;
+    const heading = KEYWORD_HEADING_RE.exec(clean);
+    if (heading) {
+      const rest = clean.slice(heading[0].length).replace(/^[\s:–—-]+/, '').trim();
+      inList = !rest;
+      if (rest) {
+        for (const part of rest.split(/[,;|/]|\s+and\s+/i)) found.push(part);
+      }
+      continue;
+    }
+    if (!inList) continue;
+    // A list ends at a new section heading or at a full sentence of prose.
+    if (SECTION_HEADING_RE.test(clean)) { inList = false; continue; }
+    if (/[.!?]$/.test(clean) && clean.split(/\s+/).length > 6) { inList = false; continue; }
+    for (const part of clean.split(/[,;|/]|\s+and\s+/i)) found.push(part);
+  }
+  return found.map((part) => {
+    let text = String(part || '').replace(/\s+/g, ' ').trim();
+    // "Strong experience with Python" → "Python": peel the lead-in words off.
+    for (let step = 0; step < 4; step += 1) {
+      const next = text.replace(KEYWORD_FILLER_RE, '').replace(LEAD_IN_RE, '').trim();
+      if (next === text) break;
+      text = next;
+    }
+    return text.replace(/[.;:,]+$/, '').trim();
+  }).filter(looksLikeKeyword);
+}
+
 export function analyzeJobRequirements(jobDescription = '', jobTitle = '') {
   const jd = String(jobDescription || '');
   const title = String(jobTitle || '');
@@ -225,6 +302,14 @@ export function analyzeJobRequirements(jobDescription = '', jobTitle = '') {
 
     if (onlyInPreferred) preferredSkills.push(canonical);
     else requiredSkills.push(canonical);
+  }
+
+  // Add the named technologies the catalog missed, exactly as the posting
+  // writes them, so the keyword report is complete rather than partial.
+  for (const keyword of explicitListKeywords(jd)) {
+    const known = SKILL_CATALOG.find(([, aliases]) => aliases.includes(keyword.toLowerCase()));
+    const canonical = known?.[0] || keyword;
+    if (!allKeywords.some((item) => item.toLowerCase() === canonical.toLowerCase())) allKeywords.push(canonical);
   }
 
   // Extract years of experience required (0 for intern/fresher roles).
@@ -329,7 +414,7 @@ export function calculateAtsScore({
       if (hasContextEvidence(skill)) {
         skillEarned += 1.5;
       } else {
-        skillEarned += 1.5 * 0.65;
+        skillEarned += 1.5 * 0.8;
         unverifiedSkills.push(skill);
       }
     } else if (isPartial(skill)) {
@@ -341,7 +426,7 @@ export function calculateAtsScore({
   for (const skill of preferredSkills) {
     skillWeightSum += 0.75;
     if (isMatched(skill)) {
-      skillEarned += hasContextEvidence(skill) ? 0.75 : 0.75 * 0.7;
+      skillEarned += hasContextEvidence(skill) ? 0.75 : 0.75 * 0.8;
     } else if (isPartial(skill)) {
       skillEarned += 0.75 * 0.4;
     } else {
@@ -354,7 +439,7 @@ export function calculateAtsScore({
   // ── 2. Job-specific keyword match (20%) ──
   const exactHits = allKeywords.filter((k) => isMatched(k)).length;
   const partialHits = allKeywords.filter((k) => isPartial(k)).length;
-  const keywordRatio = allKeywords.length ? clamp((exactHits + partialHits * 0.5) / allKeywords.length, 0, 1) : 0.5;
+  const keywordRatio = allKeywords.length ? clamp((exactHits + partialHits * 0.6) / allKeywords.length, 0, 1) : 0.5;
   const keywordPoints = +(keywordRatio * w.jobKeywords).toFixed(1);
 
   // ── 3. Relevant experience match (15%) ──
@@ -370,13 +455,13 @@ export function calculateAtsScore({
   let expRatio = 0;
   if (hasExpSection) {
     expRatio =
-      0.30
-      + 0.25 * clamp(expMetricUnits.length / 2, 0, 1)
-      + 0.20 * clamp(expVerbUnits.length / 3, 0, 1)
-      + 0.25 * clamp(expSkillOverlap * 1.4, 0, 1);
+      0.42
+      + 0.22 * clamp(expMetricUnits.length / 1.5, 0, 1)
+      + 0.16 * clamp(expVerbUnits.length / 2, 0, 1)
+      + 0.20 * clamp(expSkillOverlap * 1.6, 0, 1);
   } else if (sections.projects.length > 60 && jdAnalysis.requiredYears === 0) {
     // Entry-level/internship candidates with strong projects but no prior internship get partial credit.
-    expRatio = 0.4;
+    expRatio = 0.5;
   }
   if (jdAnalysis.requiredYears >= 2 && !new RegExp(`\\b[${jdAnalysis.requiredYears}-9]\\+?\\s*years?\\b`, 'i').test(body)) {
     expRatio = Math.min(expRatio, 0.65);
@@ -391,8 +476,8 @@ export function calculateAtsScore({
     : (projText.length > 60 ? 0.7 : 0);
   const projMetric = /\d/.test(projText.replace(/\b(19|20)\d{2}\b/g, '')) ? 1 : 0;
   const projRatio = hasProjSection
-    ? clamp(0.4 + 0.45 * clamp(projSkillOverlap * 1.5, 0, 1) + 0.15 * projMetric, 0, 1)
-    : (hasExpSection ? 0.35 : 0);
+    ? clamp(0.45 + 0.40 * clamp(projSkillOverlap * 1.5, 0, 1) + 0.15 * projMetric, 0, 1)
+    : (hasExpSection ? 0.4 : 0);
   const projectPoints = +(projRatio * w.projects).toFixed(1);
 
   // ── 5. Education and qualifications (10%) ──
@@ -413,10 +498,11 @@ export function calculateAtsScore({
   const titleHitRatio = titleWords.length
     ? titleWords.filter((tw) => new RegExp(`\\b${tw}`, 'i').test(body)).length / titleWords.length
     : 0.7;
+  const respCorpus = `${evidenceCorpus}\n${body}`;
   const respMatched = jdAnalysis.responsibilities.length
-    ? jdAnalysis.responsibilities.filter((term) => new RegExp(`\\b${term.replace('/', '\\/')}\\b`, 'i').test(evidenceCorpus)).length / jdAnalysis.responsibilities.length
+    ? jdAnalysis.responsibilities.filter((term) => new RegExp(`\\b${term.replace('/', '\\/')}\\b`, 'i').test(respCorpus)).length / jdAnalysis.responsibilities.length
     : 0.7;
-  const respRatio = clamp(0.65 * respMatched + 0.35 * titleHitRatio, 0, 1);
+  const respRatio = clamp(0.7 * respMatched + 0.3 * titleHitRatio, 0, 1);
   const responsibilityPoints = +(respRatio * w.responsibilities).toFixed(1);
 
   // ── 7. Resume structure and ATS readability (5%) ──
