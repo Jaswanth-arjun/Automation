@@ -122,5 +122,45 @@
       "name": "Nelluru Jaswanth"
     },
     "postedAt": "2026-12-01T15:30:45.406Z"
+  },
+  {
+    "id": "ab59be13-8562-4509-ac6f-ac0201e6a738",
+    "logo": "https://lever-client-logos.s3.us-west-2.amazonaws.com/f495f3c4-a779-4518-bd25-a72468ad2616-1672027628132.png",
+    "role": "Engineering Intern – Gen AI for FP&amp;A Platform",
+    "company": "Drivetrain",
+    "filters": {
+      "experience": "Freshers",
+      "visibility": "Confidential",
+      "workMode": "Hybrid",
+      "type": "Internship",
+      "category": "Freshers",
+      "location": "Hybrid",
+      "experienceLabel": "0–1 years",
+      "experienceMin": 0,
+      "experienceMax": 1
+    },
+    "mustHaveSkills": [
+      "Machine Learning",
+      "LLM",
+      "System Design",
+      "Data Structures and Algorithms (DSA)",
+      "Problem-Solving",
+      "Communication / Teamwork"
+    ],
+    "goodToHaveSkills": [
+      "AI",
+      "RAG",
+      "API Integration"
+    ],
+    "applyLink": "https://jobs.lever.co/drivetrain",
+    "description": "Engineering Intern – Gen AI for FP&A Platform\nIndia\nEngineering /\nInternship /\nRemote\nApply for this job\nDrivetrain is on a mission to empower businesses to make better decisions. Our financial planning & decision-making platform helps companies scale and achieve their targets predictably.\nDrivetrain is a remote-first company headquartered in the San Francisco Bay Area. Founded in 2021 by a couple of ex-Googlers, Drivetrain is a fast-growing company on a trajectory for success with backing from leading venture capital firms.\nDrivetrain provides a great culture for its employees to thrive in and be happy.\n💜 Remote-friendly: Drivetrain brings together the best and the brightest, no matter where they are and provides them a great degree of autonomy. We trust our people.\n🗣️ Open & transparent: We know that when our creators have access to all the information they need, their best work will emerge.\n👏 Idea-friendly: We provide an environment to explore new ideas, to take risks, to make mistakes, and to learn, so you can succeed. Anyone in the company can come up with great ideas and become a catalyst for positive change. We let the best ideas win.\n👥 Customer-centric: We follow a product-led growth strategy, continuously learning from our customers and collaborating to build the amazing software that Drivetrain is.\n\n## About the Role\n\nWe are seeking highly motivated Computer Science engineering interns passionate about Generative AI to join our team. You will work on real-world projects involving Retrieval-Augmented Generation (RAG), Agentic AI, and Large Language Models (LLMs) to enhance our FP&A (Financial Planning & Analysis) platform. This is a unique opportunity to gain hands-on experience at the intersection of AI and enterprise automation.\n\n## Key Responsibilities\n\n• Develop & Experiment: Build and prototype Gen AI solutions using RAG, agentic workflows, and LLMs for FP&A use cases.\n• Collaborate: Work closely with product and engineering teams to integrate AI-driven features into the platform.\n• Optimize: Apply strong computer science fundamentals to design efficient algorithms, data structures, and scalable systems.\n• Document & Present: Clearly document your work, build workflow diagrams, and present results to the team.\n• Showcase: Complete and demonstrate end-to-end projects that highlight your technical and problem-solving skills.\n\n## Qualifications\n\n• Academic Background: Currently pursuing or recently completed a degree in Computer Science or a related field.\n• Technical Skills: Strong understanding of DSA (Data Structures & Algorithms), system design, and problem-solving.\n• AI/ML Exposure: Familiarity with concepts such as RAG, Agentic AI, and LLMs. Completion of relevant projects is preferred.\n• Practical Experience: Demonstrated ability to build and showcase end-to-end projects in AI/ML or related fields.\n• Communication: Excellent verbal and written communication skills.\n\n## Preferred\n\n• Project Portfolio: Evidence of completed projects involving Gen AI, RAG, or agentic workflows.\n• Hands-on Skills: Experience with modern AI frameworks, cloud platforms, and API integration.\n• Why Drivetrain.ai ?\n• Real-World Impact: Work on cutting-edge Gen AI projects for enterprise automation.\n• Mentorship: Learn from industry experts and collaborate with a passionate team.\n• Flexibility: Remote or hybrid options available to suit your schedule.\n• Apply now and help shape the future of intelligent FP&A!\n• Candidates with a strong project portfolio and solid computer science fundamentals are encouraged to apply.\n• Sounds exciting? Apply at [email protected] . It may just be the next best decision you’ve ever made!\nWe may use artificial intelligence (AI) tools to support parts of the hiring process, such as reviewing applications, analyzing resumes, or assessing responses and identifying potential inconsistencies or verification signals in application materials based on available information. These tools assist our recruitment team but do not replace human judgment. Final hiring decisions are ultimately made by humans. If you would like more information about how your data is processed, please contact us.\n• Apply for this job\n• Drivetrain Home Page\n• Jobs powered by",
+    "jobDetails": [],
+    "sourceUrl": "https://jobs.lever.co/drivetrain/bc1c17bc-86ac-4f00-a1e3-0eb85aae4fdc",
+    "postedBy": {
+      "id": "user-0747de3d0fb30f2d",
+      "email": "nlr.jaswanth2004@gmail.com",
+      "name": "Nelluru Jaswanth"
+    },
+    "postedAt": "2026-12-05T16:13:37.854Z"
   }
 ]

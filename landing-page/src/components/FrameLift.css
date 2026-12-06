@@ -6,17 +6,6 @@
    interior cross-slides from "Application Ready" to the referral mail.
    ================================================================== */
 
-/* Extra scroll runway so the frame has room to lift and glide. */
-.fl-bridge {
-  position: relative;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  background:
-    radial-gradient(120% 55% at 50% 0%, #fffaf0 0%, #fffdf9 46%, #ffffff 100%),
-    #fffdf9;
-}
-
 /* Fixed layer holding the flying frame (viewport coordinates). */
 .fl-layer {
   position: fixed;
@@ -137,10 +126,6 @@
 
 /* The real frames are hidden only while the flying frame is mid-air. */
 @media (max-width: 959px) {
-  .fl-bridge {
-    display: none;
-  }
-
   .fl-layer {
     display: none !important;
   }

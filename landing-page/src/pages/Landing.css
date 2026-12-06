@@ -4,6 +4,10 @@
 html,body{overflow-x:clip}
 .hmz-page{background:#fff;color:#0f1222;font-family:'CircularXX',Manrope,-apple-system,'Segoe UI',Arial,sans-serif;overflow-x:clip;width:100%}
 .hmz-page *{box-sizing:border-box}
+
+/* Navbar anchors: keep target sections clear of the fixed pill navbar */
+.hmz-page :is(#top,#product,#outreach,#resume-engine,#workflow,#reviews,#pricing,#faq){scroll-margin-top:96px}
+@media (prefers-reduced-motion:no-preference){html:has(.hmz-page){scroll-behavior:smooth}}
 .hmz-page h1,.hmz-page h2,.hmz-page h3{letter-spacing:-.04em;line-height:1.02;margin:0;font-weight:800}
 .hmz-page h1 em,.hmz-page h2 em{font-style:normal;color:#335CFF}
 .hmz-page p{line-height:1.65}
@@ -113,6 +117,7 @@ html,body{overflow-x:clip}
   box-shadow:0 14px 36px rgba(15,18,34,.12);
   border-color:rgba(203,213,225,.95);
 }
+.hmz-topwrap.is-scrolled .hmz-links a{padding-left:10px;padding-right:10px}
 
 .hmz-top{
   width:100%;
@@ -685,6 +690,13 @@ html,body{overflow-x:clip}
 .hmz-particles{display:none}
 }
 
+@media(max-width:1000px){
+.hmz-links{display:none}
+.hmz-menubtn{display:block}
+.hmz-mobile{display:flex;flex-direction:column;gap:6px;background:#fff;border-top:1px solid #eceef4;padding:12px 20px 16px}
+.hmz-mobile a{font-size:14px;font-weight:600;color:#232a40;text-decoration:none;padding:9px 4px}
+}
+
 @media(max-width:760px){
 .hmz-sr{height:auto}
 .hmz-sr-sticky{position:static;min-height:0;padding:70px 24px}
@@ -692,10 +704,6 @@ html,body{overflow-x:clip}
 .hmz-dprog{padding:0 16px}
 .hmz-dfoot{padding:14px 16px 18px;flex-wrap:wrap}
 .hmz-blive{display:none}
-.hmz-links{display:none}
-.hmz-menubtn{display:block}
-.hmz-mobile{display:flex;flex-direction:column;gap:6px;background:#fff;border-top:1px solid #eceef4;padding:12px 20px 16px}
-.hmz-mobile a{font-size:14px;font-weight:600;color:#232a40;text-decoration:none;padding:9px 4px}
 .hmz-hero{padding-top:112px}
 .hmz-hero h1{background:none;-webkit-text-fill-color:inherit;-webkit-background-clip:unset;background-clip:unset}
 .hmz-stats{grid-template-columns:1fr 1fr}
@@ -767,66 +775,71 @@ html,body{overflow-x:clip}
 .hmz-auth-overlay{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:20px;background:rgba(15,18,34,.52);backdrop-filter:blur(9px);animation:hmzAuthFade .2s ease}
 @keyframes hmzAuthFade{from{opacity:0}to{opacity:1}}
 .hmz-auth-modal{position:relative;width:min(100%,440px);padding:38px;border:1px solid rgba(255,255,255,.75);border-radius:28px;background:rgba(255,255,255,.98);box-shadow:0 30px 90px rgba(15,18,34,.28);animation:hmzAuthRise .3s cubic-bezier(.2,.8,.2,1)}
-.hmz-auth-modal.hmz-auth-split{width:min(100%,860px);padding:0;display:grid;grid-template-columns:1.08fr 1fr;overflow:hidden}
-.hmz-auth-formpane{padding:38px 36px;display:flex;flex-direction:column;justify-content:center}
-.hmz-auth-showcase{position:relative;overflow:hidden;background:linear-gradient(155deg,#0B1533 0%,#0f1222 65%,#131c3d 100%);color:#fff;padding:30px 26px 24px;display:flex;flex-direction:column;gap:14px}
-.hmz-auth-orb{position:absolute;border-radius:50%;filter:blur(55px);pointer-events:none;opacity:.45}
-.hmz-auth-orb.a{width:220px;height:220px;background:#335CFF;top:-70px;left:-60px;animation:hmzAuthOrb 7s ease-in-out infinite alternate}
-.hmz-auth-orb.b{width:190px;height:190px;background:#FFC531;bottom:-70px;right:-50px;opacity:.22;animation:hmzAuthOrb 9s ease-in-out infinite alternate-reverse}
-@keyframes hmzAuthOrb{from{transform:translate(0,0) scale(1)}to{transform:translate(22px,-16px) scale(1.15)}}
-.hmz-auth-livepill{position:relative;z-index:1;display:inline-flex;align-items:center;gap:8px;width:max-content;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:10px;font-weight:800;letter-spacing:.11em;color:#dbe4ff}
-.hmz-auth-livedot{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 0 0 rgba(16,185,129,.7);animation:hmzLivePulse 1.8s infinite}
-@keyframes hmzLivePulse{0%{box-shadow:0 0 0 0 rgba(16,185,129,.7)}70%{box-shadow:0 0 0 8px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
-.hmz-auth-showtitle{position:relative;z-index:1;margin:0;font-size:19px;font-weight:800;line-height:1.25;letter-spacing:-.02em;color:#fff}
-.hmz-auth-stage{position:relative;z-index:1;min-height:84px;border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);backdrop-filter:blur(8px);display:flex;align-items:center}
-.hmz-auth-vis{width:100%;animation:hmzVisIn .45s cubic-bezier(.22,1,.36,1)}
-@keyframes hmzVisIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
-.hmz-vis-row{display:flex;align-items:center;gap:12px}
-.hmz-vis-ring{position:relative;width:52px;height:52px;flex-shrink:0;display:grid;place-items:center}
-.hmz-vis-ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
-.hmz-vis-ring path.bg{fill:none;stroke:rgba(255,255,255,.16);stroke-width:3.4}
-.hmz-vis-ring path.fg{fill:none;stroke:#10b981;stroke-width:3.4;stroke-linecap:round;stroke-dasharray:92,100;animation:hmzRingGrow 1.1s cubic-bezier(.22,1,.36,1) both}
-@keyframes hmzRingGrow{from{stroke-dasharray:64,100}to{stroke-dasharray:92,100}}
-.hmz-vis-ring b{font-size:13px;font-weight:800;color:#fff}
-.hmz-vis-meta{display:flex;flex-direction:column;gap:6px;min-width:0}
-.hmz-vis-tag{font-size:11.5px;font-weight:800;color:#FFC531}
-.hmz-vis-chips{display:flex;gap:5px;flex-wrap:wrap}
-.hmz-vis-chips span{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(51,92,255,.32);border:1px solid rgba(129,156,255,.45);color:#e8eeff;animation:hmzChipPop .4s ease backwards}
-.hmz-vis-chips span:nth-child(2){animation-delay:.12s}
-.hmz-vis-chips span:nth-child(3){animation-delay:.24s}
-@keyframes hmzChipPop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}
-.hmz-vis-mailcard{display:flex;flex-direction:column;gap:7px}
-.hmz-vis-mailtop{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#fff}
-.hmz-vis-sent{margin-left:auto;font-style:normal;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,.22);color:#34d399}
-.hmz-vis-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
-.hmz-vis-bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#335CFF,#10b981);animation:hmzBarFill 1s cubic-bezier(.22,1,.36,1) forwards}
-@keyframes hmzBarFill{to{width:100%}}
-.hmz-vis-sub{font-size:11px;color:#aeb9d9}
-.hmz-vis-lipills,.hmz-vis-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:7px}
-.hmz-vis-lipills span,.hmz-vis-steps span{font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);color:#fff;animation:hmzChipPop .35s ease backwards;animation-delay:calc(var(--i) * .12s)}
-.hmz-vis-steps span i{font-style:normal;color:#34d399;margin-right:2px}
-.hmz-auth-timeline{position:relative;z-index:1;display:flex;flex-direction:column;gap:6px}
-.hmz-auth-tstep{width:100%;text-align:left;border:1px solid transparent;border-radius:12px;padding:8px 10px;background:rgba(255,255,255,.03);color:#cbd5f5;display:flex;align-items:center;gap:10px;cursor:pointer;transition:all .28s cubic-bezier(.22,1,.36,1);font:inherit}
-.hmz-auth-tstep:hover{background:rgba(255,255,255,.07)}
-.hmz-auth-tstep.active{background:rgba(51,92,255,.18);border-color:rgba(104,137,255,.5);color:#fff;transform:translateX(3px);box-shadow:0 6px 20px rgba(0,0,0,.22)}
-.hmz-auth-tnum{width:24px;height:24px;border-radius:8px;flex-shrink:0;display:grid;place-items:center;font-size:10.5px;font-weight:800;background:rgba(255,255,255,.1);color:#cbd5f5;transition:.25s}
-.hmz-auth-tstep.active .hmz-auth-tnum{background:#FFC531;color:#0f1222}
-.hmz-auth-tstep.done .hmz-auth-tnum{background:rgba(16,185,129,.22);color:#34d399}
-.hmz-auth-tbody{display:flex;flex-direction:column;min-width:0;flex:1}
-.hmz-auth-tbody b{font-size:12px;font-weight:700;line-height:1.25}
-.hmz-auth-tbody small{font-size:10.5px;color:#95a3cb;line-height:1.3;margin-top:1px}
-.hmz-auth-tbadge{font-size:9.5px;font-weight:800;padding:3px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:#dbe4ff;white-space:nowrap}
-.hmz-auth-tstep.active .hmz-auth-tbadge{background:rgba(255,197,49,.2);color:#FFC531}
-.hmz-auth-showfoot{position:relative;z-index:1;margin-top:auto;padding-top:4px;font-size:10.5px;font-weight:600;color:#8291ba;text-align:center}
-@media(max-width:760px){.hmz-auth-modal.hmz-auth-split{grid-template-columns:1fr;width:min(100%,440px)}.hmz-auth-showcase{display:none}.hmz-auth-formpane{padding:30px 22px}}
+.hmz-auth-modal.hmz-auth-split{width:min(100%,860px);padding:0;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);overflow:hidden;position:relative}
+
+/* Right column: sign-in form (redesigned header) */
+.hmz-auth-form{padding:34px 40px;display:flex;flex-direction:column;justify-content:center;min-width:0;color:#0f1222;background:linear-gradient(180deg,#fffdf8,#fff 40%)}
+.hmz-grad{background:linear-gradient(90deg,#ff5fa2,#a24bd8 55%,#335CFF);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* Left column: live HAMZOOH agent activity */
+.hmz-live{--ease:cubic-bezier(.22,1,.36,1);position:relative;overflow:hidden;padding:26px;display:flex;flex-direction:column;gap:14px;color:#0f1222;border-right:1px solid #f1e3bd;
+  background:radial-gradient(90% 60% at 0% 0%,#ffe9a8,transparent 70%),linear-gradient(165deg,#fff8e6,#fdf1de 50%,#f4f0ff)}
+.hmz-live>*:not(.hmz-live-orb){position:relative;z-index:1}
+.hmz-live-orb{position:absolute;border-radius:50%;filter:blur(46px);pointer-events:none}
+.hmz-live-orb-a{width:200px;height:200px;background:#FFC531;opacity:.45;top:-60px;left:-40px;animation:hmz-live-drift 9s ease-in-out infinite alternate}
+.hmz-live-orb-b{width:220px;height:220px;background:#ff8fb1;opacity:.35;bottom:-80px;right:-60px;animation:hmz-live-drift 11s ease-in-out infinite alternate-reverse}
+.hmz-live-pill{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:99px;background:#0f1222;color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.12em}
+.hmz-live-pill i{width:7px;height:7px;border-radius:50%;background:#10b981;animation:hmz-live-ping 1.6s infinite}
+.hmz-live-title{margin:0;font-size:24px;line-height:1.15;font-weight:700;letter-spacing:-.025em;max-width:320px}
+
+.hmz-live-win{background:rgba(255,255,255,.92);border:1px solid #f1e6c8;border-radius:16px;box-shadow:0 14px 34px rgba(180,130,30,.14);overflow:hidden}
+.hmz-live-bar{display:flex;align-items:center;gap:5px;padding:9px 12px;border-bottom:1px solid #f3ecd9;background:#fffcf3}
+.hmz-live-bar b{width:8px;height:8px;border-radius:50%;background:#f5d7a3}.hmz-live-bar b:nth-child(2){background:#f5b8b8}.hmz-live-bar b:nth-child(3){background:#bfe9d3}
+.hmz-live-bar span{margin-left:8px;font-size:10px;font-weight:600;color:#7a8196}
+.hmz-live-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 12px 8px}
+.hmz-live-stats div{padding:8px 10px;border-radius:11px;background:#faf7ef}
+.hmz-live-stats strong{display:block;font-size:19px;line-height:1.1;animation:hmz-live-pop .5s var(--ease)}
+.hmz-live-stats small{font-size:9.5px;color:#6b7390}
+.hmz-live-pipe{display:flex;gap:4px;padding:2px 12px 10px}
+.hmz-live-pipe button{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid #efe6d0;border-radius:99px;background:#fff;color:#8a90a6;font-family:inherit;font-size:9.5px;font-weight:600;line-height:1;padding:6px 0;cursor:pointer;transition:all .5s var(--ease)}
+.hmz-live-pipe .past{background:#d1fae5;border-color:#a7f3d0;color:#047857}
+.hmz-live-pipe .on{background:#0f1222;border-color:#0f1222;color:#fff;transform:translateY(-1px)}
+.hmz-live-pipe button:focus-visible{outline:2px solid #335CFF;outline-offset:2px}
+.hmz-live-feed{position:relative;height:176px;margin:0 12px 12px;overflow:hidden}
+.hmz-live-ev{position:absolute;left:0;right:0;top:0;height:52px;display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:10px;padding:0 12px;border-radius:12px;background:#fff;border:1px solid #efe6d0;box-shadow:0 2px 8px rgba(15,18,34,.05);
+  transform:translateY(var(--row,0px));transition:transform .7s var(--ease),opacity .7s var(--ease);animation:hmz-live-in .7s var(--ease) backwards}
+.hmz-live-ev b{display:block;font-size:12px}.hmz-live-ev small{display:block;font-size:10px;color:#6b7390;margin-top:1px}
+.hmz-live-ev em{font-style:normal;font-size:9.5px;color:#9aa0b5}
+.hmz-live-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:#eef1ff;color:#335CFF}
+.k-out .hmz-live-ic{background:#fff1e3;color:#e8891b}.k-app .hmz-live-ic{background:#f3eaff;color:#8b3fd6}.k-rep .hmz-live-ic{background:#d1fae5;color:#047857}
+.hmz-live-foot{margin:0;font-size:11px;color:#5b6478}
+
+@keyframes hmz-live-in{from{opacity:0;transform:translateY(calc(var(--row,0px) - 22px)) scale(.97)}to{opacity:1;transform:translateY(var(--row,0px)) scale(1)}}
+@keyframes hmz-live-pop{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+@keyframes hmz-live-ping{70%{box-shadow:0 0 0 7px rgba(16,185,129,0)}0%{box-shadow:0 0 0 0 rgba(16,185,129,.6)}}
+@keyframes hmz-live-drift{from{transform:translate(0,0) scale(1)}to{transform:translate(30px,24px) scale(1.2)}}
+
+@media(max-width:760px){
+  .hmz-auth-modal.hmz-auth-split{grid-template-columns:1fr;width:min(100%,440px);max-height:calc(100dvh - 24px);overflow-y:auto}
+  .hmz-auth-form{order:1;padding:26px 22px}
+  .hmz-live{order:2;padding:18px;border-right:0;border-top:1px solid #f1e3bd}
+  .hmz-live-title{font-size:19px}
+  .hmz-live-stats,.hmz-live-foot{display:none}
+  .hmz-live-feed{height:118px}
+  .hmz-live-pipe{gap:3px}
+  .hmz-live-pipe button{font-size:8px}
+  .hmz-live-ev:nth-child(n+3){display:none}
+}
+
 @keyframes hmzAuthRise{from{opacity:0;transform:translateY(15px) scale(.97)}to{opacity:1;transform:none}}
-.hmz-auth-close{position:absolute;top:16px;right:16px;width:32px;height:32px;border:0;border-radius:50%;display:grid;place-items:center;background:#f1f3f8;color:#657089;cursor:pointer;transition:.2s}
+.hmz-auth-close{position:absolute;top:16px;right:16px;width:36px;height:36px;border:0;border-radius:50%;z-index:2;display:grid;place-items:center;background:#eef0f6;color:#475569;cursor:pointer;transition:.2s}
 .hmz-auth-close:hover{background:#e5e9f3;color:#0f1222;transform:rotate(6deg)}
-.hmz-auth-icon{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;margin-bottom:18px;background:#eef1ff;color:#335CFF}
-.hmz-auth-modal .hmz-kicker{font-size:10px}
-.hmz-auth-modal h2{font-size:clamp(28px,5vw,38px);margin:12px 0 10px;color:#0f1222}
-.hmz-auth-modal p{margin:0 0 24px;color:#626c83;font-size:14px;line-height:1.6}
-.hmz-auth-modal p b{color:#0f1222;overflow-wrap:anywhere}
+.hmz-auth-icon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;margin-bottom:14px;background:#fff1e3;color:#f0605d}
+.hmz-auth-form .hmz-kicker{font-size:10.5px;letter-spacing:.14em;align-self:flex-start}
+.hmz-auth-form .hmz-kicker::after{display:none}
+.hmz-auth-form h2{font-size:30px;line-height:1.08;letter-spacing:-.03em;margin:8px 0 6px;color:#0f1222}
+.hmz-auth-form p{margin:0 0 18px;color:#5b6478;font-size:13.5px;line-height:1.55}
+.hmz-auth-form p b{color:#0f1222;overflow-wrap:anywhere}
 .hmz-auth-modal label{display:block;margin-bottom:8px;color:#27304a;font-size:12px;font-weight:800}
 .hmz-auth-modal input{width:100%;height:48px;padding:0 14px;border:1.5px solid #dfe4f1;border-radius:12px;background:#fbfcff;color:#0f1222;font:inherit;font-size:15px;outline:none;transition:border-color .2s,box-shadow .2s}
 .hmz-auth-modal input:focus{border-color:#335CFF;box-shadow:0 0 0 4px rgba(51,92,255,.12)}
@@ -837,7 +850,7 @@ html,body{overflow-x:clip}
 .hmz-auth-error{margin:-6px 0 17px;padding:10px 12px;border:1px solid #fecaca;border-radius:10px;background:#fff1f2;color:#be123c;font-size:12px;font-weight:600}
 .hmz-dev-otp{margin-top:10px;padding:9px 12px;border-radius:10px;background:#fff8e6;color:#92600a;font-size:12px;text-align:center}
 .hmz-auth-back{display:block;margin:14px auto 0;border:0;background:none;color:#335CFF;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
-.hmz-auth-note{display:block;margin-top:22px;color:#9299aa;font-size:11px;text-align:center}
+.hmz-auth-note{display:block;margin-top:14px;color:#94a3b8;font-size:12px;text-align:center}
 @media(max-width:520px){.hmz-auth-modal{padding:30px 22px;border-radius:22px}}
 
 /* ===== NYERAS-STYLE REFERENCE FOOTER ===== */

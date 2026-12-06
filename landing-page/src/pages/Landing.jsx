@@ -31,6 +31,7 @@ import PawLogo from '../components/PawLogo';
 import AutoApplyWalkthrough from '../components/AutoApplyWalkthrough';
 import OutreachWalkthrough from '../components/OutreachWalkthrough';
 import FrameLift from '../components/FrameLift';
+import HmzAuthLive from '../components/HmzAuthLive';
 import ResumeTailoringDemo from '../components/ResumeTailoringDemo';
 import PricingSection from '../components/PricingSection';
 import './Landing.css';
@@ -970,8 +971,8 @@ function TopBar({ onGetStarted, authed }) {
       <div className="hmz-top">
         <a className="hmz-brand" href="#top"><PawLogo size={28} /><span>HAMZOOH</span></a>
         <div className="hmz-links">
-          <a href="#product">Product</a>
-          <a href="#demo">Demo</a>
+          <a href="#product">Auto Apply</a>
+          <a href="#outreach">Outreach</a>
           <a href="#resume-engine">Resume engine</a>
           <a href="#workflow">How it works</a>
           <a href="#reviews">Reviews</a>
@@ -988,8 +989,8 @@ function TopBar({ onGetStarted, authed }) {
       </div>
       {open && (
         <div className="hmz-mobile">
-          <a href="#product" onClick={() => setOpen(false)}>Product</a>
-          <a href="#demo" onClick={() => setOpen(false)}>Demo</a>
+          <a href="#product" onClick={() => setOpen(false)}>Auto Apply</a>
+          <a href="#outreach" onClick={() => setOpen(false)}>Outreach</a>
           <a href="#resume-engine" onClick={() => setOpen(false)}>Resume engine</a>
           <a href="#workflow" onClick={() => setOpen(false)}>How it works</a>
           <a href="#reviews" onClick={() => setOpen(false)}>Reviews</a>
@@ -1016,26 +1017,7 @@ function EmailOtpModal({ isOpen, onClose, onSuccess }) {
     }
   }, [isOpen]);
 
-  const [demoIdx, setDemoIdx] = useState(0);
-  const [demoPaused, setDemoPaused] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen || demoPaused) return undefined;
-    const timer = window.setInterval(() => {
-      setDemoIdx((prev) => (prev + 1) % 4);
-    }, 2800);
-    return () => window.clearInterval(timer);
-  }, [isOpen, demoPaused]);
-
   if (!isOpen) return null;
-
-  const DEMO_STEPS = [
-    { id: 'tailor', num: '01', title: '7-Factor ATS Tailoring', desc: 'Rewrites bullets & keywords from real experience — never invents skills.', badge: '64% → 92% ATS' },
-    { id: 'email', num: '02', title: 'Referral Email Outreach', desc: 'Drafts personalized referral requests & attaches your 1-page PDF.', badge: 'Gmail Synced' },
-    { id: 'linkedin', num: '03', title: 'LinkedIn People Outreach', desc: 'Targets Company People filters one by one with custom notes.', badge: '2-Stage Engine' },
-    { id: 'apply', num: '04', title: 'Auto-Apply & 24/7 Tracker', desc: 'Fills forms via extension & tracks accepted, seen, and replies.', badge: 'Live Sync' },
-  ];
-  const activeDemo = DEMO_STEPS[demoIdx];
 
   const sendCode = async (event) => {
     event.preventDefault();
@@ -1065,110 +1047,18 @@ function EmailOtpModal({ isOpen, onClose, onSuccess }) {
       <div className="hmz-auth-modal hmz-auth-split">
         <button className="hmz-auth-close" aria-label="Close sign in" onClick={onClose}><X size={18} /></button>
 
-        {/* Left: Motion-Graphical Dynamic Agent Showcase */}
-        <div
-          className="hmz-auth-showcase"
-          onMouseEnter={() => setDemoPaused(true)}
-          onMouseLeave={() => setDemoPaused(false)}
-        >
-          <div className="hmz-auth-orb a" aria-hidden="true" />
-          <div className="hmz-auth-orb b" aria-hidden="true" />
-
-          <div className="hmz-auth-livepill">
-            <span className="hmz-auth-livedot" />
-            <span>HAMZOOH AGENT · LIVE WORKFLOW</span>
-          </div>
-
-          <h3 className="hmz-auth-showtitle">What your agent handles for every job</h3>
-
-          <div className="hmz-auth-stage" key={activeDemo.id}>
-            {activeDemo.id === 'tailor' && (
-              <div className="hmz-auth-vis hmz-vis-tailor">
-                <div className="hmz-vis-row">
-                  <div className="hmz-vis-ring">
-                    <svg viewBox="0 0 36 36" width="52" height="52">
-                      <path className="bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                      <path className="fg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                    </svg>
-                    <b>92%</b>
-                  </div>
-                  <div className="hmz-vis-meta">
-                    <span className="hmz-vis-tag">ATS Score +28 pts</span>
-                    <div className="hmz-vis-chips">
-                      <span>React</span><span>Spring Boot</span><span>Docker</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {activeDemo.id === 'email' && (
-              <div className="hmz-auth-vis hmz-vis-email">
-                <div className="hmz-vis-mailcard">
-                  <div className="hmz-vis-mailtop">
-                    <Mail size={14} />
-                    <span>To: Hiring Manager @ Certa</span>
-                    <em className="hmz-vis-sent">Sent ✓</em>
-                  </div>
-                  <div className="hmz-vis-bar"><i /></div>
-                  <div className="hmz-vis-sub">Tailored_Resume.pdf attached · Follow-up armed</div>
-                </div>
-              </div>
-            )}
-
-            {activeDemo.id === 'linkedin' && (
-              <div className="hmz-auth-vis hmz-vis-li">
-                <div className="hmz-vis-lipills">
-                  {['Hiring', 'Referral', 'Recruiter', 'Talent Acq'].map((r, i) => (
-                    <span key={r} style={{ '--i': i }}>{r}</span>
-                  ))}
-                </div>
-                <div className="hmz-vis-sub">Company People filters → Custom notes sent ✓</div>
-              </div>
-            )}
-
-            {activeDemo.id === 'apply' && (
-              <div className="hmz-auth-vis hmz-vis-apply">
-                <div className="hmz-vis-steps">
-                  {['Filled', 'Accepted', 'Seen', 'Replied'].map((s, i) => (
-                    <span key={s} style={{ '--i': i }}><i>✓</i> {s}</span>
-                  ))}
-                </div>
-                <div className="hmz-vis-sub">Extension auto-fill + 15-min live status sync</div>
-              </div>
-            )}
-          </div>
-
-          <div className="hmz-auth-timeline">
-            {DEMO_STEPS.map((item, idx) => {
-              const isActive = idx === demoIdx;
-              const isDone = idx < demoIdx;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`hmz-auth-tstep ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}`}
-                  onClick={() => setDemoIdx(idx)}
-                >
-                  <span className="hmz-auth-tnum">{item.num}</span>
-                  <span className="hmz-auth-tbody">
-                    <b>{item.title}</b>
-                    <small>{item.desc}</small>
-                  </span>
-                  <span className="hmz-auth-tbadge">{item.badge}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="hmz-auth-showfoot">100% real skills · Zero fabricated experience</div>
-        </div>
+        {/* Left: Live agent activity (redesigned auth modal) */}
+        <HmzAuthLive />
 
         {/* Right: Clean Email OTP Sign-In */}
-        <div className="hmz-auth-formpane">
-          <div className="hmz-auth-icon"><Mail size={21} /></div>
+        <div className="hmz-auth-form">
+          <div className="hmz-auth-icon"><Mail size={20} /></div>
           <span className="hmz-kicker">WELCOME TO HAMZOOH</span>
-          <h2 id="hmz-auth-title">{step === 'email' ? 'Get your first referral.' : 'Check your inbox.'}</h2>
+          <h2 id="hmz-auth-title">
+            {step === 'email'
+              ? <>Get your first <span className="hmz-grad">referral.</span></>
+              : <>Check your <span className="hmz-grad">inbox.</span></>}
+          </h2>
           <p>{step === 'email' ? 'Enter your email and we’ll send a secure one-time code.' : <>We sent a 6-digit code to <b>{email}</b>.</>}</p>
 
           {error && <div className="hmz-auth-error" role="alert">{error}</div>}

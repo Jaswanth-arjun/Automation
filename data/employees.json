@@ -1,5 +1,47 @@
 [
   {
+    "id": "aa62d525-55bf-47f1-9b43-7a24a3675944",
+    "sno": 2142,
+    "name": "Drivetrain People Operations",
+    "company": "Drivetrain",
+    "role": "People Operations & Human Resources at Drivetrain",
+    "email": "hr@700r4transmissionhq.com",
+    "details": "Verified Inbound (Custom Mail Server)",
+    "source": "auto-discovery",
+    "companies": [
+      "Drivetrain"
+    ],
+    "createdAt": "2026-12-05T16:13:59.515Z"
+  },
+  {
+    "id": "a2927f58-05be-430c-824f-2d679c225a6d",
+    "sno": 2141,
+    "name": "Drivetrain Careers",
+    "company": "Drivetrain",
+    "role": "Hiring & Referrals Team at Drivetrain",
+    "email": "careers@700r4transmissionhq.com",
+    "details": "Verified Inbound (Custom Mail Server)",
+    "source": "auto-discovery",
+    "companies": [
+      "Drivetrain"
+    ],
+    "createdAt": "2026-12-05T16:13:59.515Z"
+  },
+  {
+    "id": "4bcdbfe9-da84-4bc0-be70-c109e10bff3b",
+    "sno": 2140,
+    "name": "Drivetrain Talent Team",
+    "company": "Drivetrain",
+    "role": "Technical Recruiting & Talent Acquisition at Drivetrain",
+    "email": "recruiting@700r4transmissionhq.com",
+    "details": "Verified Inbound (Custom Mail Server)",
+    "source": "auto-discovery",
+    "companies": [
+      "Drivetrain"
+    ],
+    "createdAt": "2026-12-05T16:13:59.515Z"
+  },
+  {
     "id": "b89c9df3-bc60-4e1b-a58f-8126226f085c",
     "sno": 2139,
     "name": "Canonical Ubuntu People Operations",

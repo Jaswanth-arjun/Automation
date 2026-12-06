@@ -26,6 +26,14 @@
   border-radius: 12px;
   background: linear-gradient(100deg, #f0fdf9, #f7fffc);
 }
+.ats-comparison-side.job-match {
+  justify-content: flex-start;
+  padding: 8px 14px;
+  border: 1px solid #fed7aa;
+  border-radius: 12px;
+  background: linear-gradient(100deg, #fff7ed, #fffaf4);
+}
+.ats-comparison-side.job-match > div:last-child strong { color: #c2410c; }
 .ats-comparison-side strong {
   display: block;
   color: #0f172a;
@@ -71,6 +79,9 @@
   font-size: 14px;
   line-height: 1.4;
 }
+.ats-flow-arrow {
+  color: #94a3b8;
+}
 @media (max-width: 700px) {
   .job-analyzer-grid { grid-template-columns: 1fr !important; gap: 12px !important; }
   .job-analyzer-file-box { align-items: flex-start !important; }
@@ -81,7 +92,8 @@
   .ats-comparison-card { grid-template-columns: 1fr; gap: 12px; }
   .ats-comparison-side, .ats-comparison-side.improved { justify-content: space-between; }
   .ats-comparison-message { justify-content: flex-start; }
-  .ats-comparison-message > span { transform: rotate(90deg); }
+  .ats-flow-arrow { transform: rotate(90deg); }
+  .ats-comparison-message > span:not(.ats-delta-badge) { transform: none; }
 }
 
 /* ── ATS Delta Badge ─────────────────────── */

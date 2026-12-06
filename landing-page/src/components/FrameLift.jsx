@@ -190,9 +190,8 @@ export default function FrameLift() {
 
   return (
     <>
-      {/* Extra scroll room so the frame has space to lift and glide. */}
-      <div className="fl-bridge" aria-hidden="true" />
-
+      {/* No extra scroll bridge: the lift/glide plays across the natural
+          hand-off between the Auto Apply and Outreach scroll runways. */}
       <div className="fl-layer" ref={layerRef} aria-hidden="true">
         <div className="fl-frame" ref={frameRef}>
           <div className="fl-chrome">
