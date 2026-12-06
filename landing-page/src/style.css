@@ -5302,55 +5302,53 @@ nav.mobile-nav {
   }
 }
 
-/* -- Tailor stage: resume/cover-letter panel -- */
-.tailor-cta {
+/* -- Tailor stage: pre-tailoring call to action -- */
+.tailor-start {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
-  margin-bottom: 18px;
-  padding: 20px 22px;
-  border: 1.5px dashed #b9c5ff;
-  border-radius: 16px;
-  background: linear-gradient(120deg, #f6f8ff, #ffffff 60%, #fff8f1);
+  padding: 16px 18px;
+  border: 1px solid #e5e5e0;
+  border-radius: 14px;
+  background: #fafaf7;
 }
 
-.tailor-cta-icon {
+.tailor-start-icon {
   display: grid;
   place-items: center;
-  flex: 0 0 46px;
-  width: 46px;
-  height: 46px;
-  border-radius: 13px;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   background: #eef2ff;
   color: #445cf5;
 }
 
-.tailor-cta-copy {
-  flex: 1 1 320px;
+.tailor-start-copy {
+  flex: 1 1 280px;
   min-width: 0;
 }
 
-.tailor-cta-copy h3 {
-  margin: 0 0 4px;
-  color: #0f172a;
-  font-size: 16px;
+.tailor-start-copy h3 {
+  margin: 0 0 3px;
+  color: #171817;
+  font-size: 14.5px;
   font-weight: 800;
-  letter-spacing: -.01em;
 }
 
-.tailor-cta-copy p {
+.tailor-start-copy p {
   margin: 0;
-  color: #64748b;
+  color: #6b7280;
   font-size: 12.5px;
   line-height: 1.5;
 }
 
-.tailor-cta-btn {
+.tailor-start-btn {
   flex-shrink: 0;
-  padding: 11px 22px;
-  font-size: 13.5px;
-  gap: 8px;
+  padding: 11px 20px;
+  font-size: 13px;
+  gap: 7px;
 }
 
 .tailor-docs {
@@ -5460,11 +5458,11 @@ nav.mobile-nav {
 }
 
 @media (max-width: 640px) {
-  .tailor-cta {
-    padding: 16px;
+  .tailor-start {
+    padding: 14px;
   }
 
-  .tailor-cta-btn {
+  .tailor-start-btn {
     width: 100%;
     justify-content: center;
   }

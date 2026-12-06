@@ -1,5 +1,131 @@
 [
   {
+    "id": "fcd2e57a-af03-4a0c-809e-65d96be07d6d",
+    "sno": 2151,
+    "name": "Thales People Operations",
+    "company": "Thales",
+    "role": "People Operations & Human Resources at Thales",
+    "email": "hr@hal-dz.com",
+    "details": "Corporate Directory",
+    "source": "auto-discovery",
+    "companies": [
+      "Thales"
+    ],
+    "createdAt": "2026-12-06T12:30:31.876Z"
+  },
+  {
+    "id": "3332717d-a787-43c8-9da0-86ec4948cb26",
+    "sno": 2150,
+    "name": "Thales Careers",
+    "company": "Thales",
+    "role": "Hiring & Referrals Team at Thales",
+    "email": "careers@hal-dz.com",
+    "details": "Verified Corporate Inbound",
+    "source": "auto-discovery",
+    "companies": [
+      "Thales"
+    ],
+    "createdAt": "2026-12-06T12:30:31.876Z"
+  },
+  {
+    "id": "f56d07f5-11fc-40df-afc6-5cd13354c9c8",
+    "sno": 2149,
+    "name": "Thales Talent Team",
+    "company": "Thales",
+    "role": "Technical Recruiting & Talent Acquisition at Thales",
+    "email": "recruiting@hal-dz.com",
+    "details": "Verified Corporate Inbound",
+    "source": "auto-discovery",
+    "companies": [
+      "Thales"
+    ],
+    "createdAt": "2026-12-06T12:30:31.876Z"
+  },
+  {
+    "id": "7d1e5982-fcd1-45cb-aad9-30047ab3ebc2",
+    "sno": 2148,
+    "name": "Stackular Hyderabad People Operations",
+    "company": "Stackular Hyderabad",
+    "role": "People Operations & Human Resources at Stackular Hyderabad",
+    "email": "hr@techautocons.com",
+    "details": "Corporate Directory",
+    "source": "auto-discovery",
+    "companies": [
+      "Stackular Hyderabad"
+    ],
+    "createdAt": "2026-12-06T03:42:10.103Z"
+  },
+  {
+    "id": "baa72e29-ba56-4dd1-982f-b937158cfaee",
+    "sno": 2147,
+    "name": "Stackular Hyderabad Careers",
+    "company": "Stackular Hyderabad",
+    "role": "Hiring & Referrals Team at Stackular Hyderabad",
+    "email": "careers@techautocons.com",
+    "details": "Verified Corporate Inbound",
+    "source": "auto-discovery",
+    "companies": [
+      "Stackular Hyderabad"
+    ],
+    "createdAt": "2026-12-06T03:42:10.103Z"
+  },
+  {
+    "id": "9c30c8bd-2711-4564-a5c2-3679ca8ffd34",
+    "sno": 2146,
+    "name": "Stackular Hyderabad Talent Team",
+    "company": "Stackular Hyderabad",
+    "role": "Technical Recruiting & Talent Acquisition at Stackular Hyderabad",
+    "email": "recruiting@techautocons.com",
+    "details": "Verified Corporate Inbound",
+    "source": "auto-discovery",
+    "companies": [
+      "Stackular Hyderabad"
+    ],
+    "createdAt": "2026-12-06T03:42:10.103Z"
+  },
+  {
+    "id": "771ba20d-db07-40c4-886d-049844994972",
+    "sno": 2145,
+    "name": "Convin People Operations",
+    "company": "Convin",
+    "role": "People Operations & Human Resources at Convin",
+    "email": "hr@convinceandconvert.com",
+    "details": "Corporate Directory",
+    "source": "auto-discovery",
+    "companies": [
+      "Convin"
+    ],
+    "createdAt": "2026-12-06T02:41:39.799Z"
+  },
+  {
+    "id": "99cbb019-c4d5-407a-99ed-7a165cbbc77a",
+    "sno": 2144,
+    "name": "Convin Careers",
+    "company": "Convin",
+    "role": "Hiring & Referrals Team at Convin",
+    "email": "careers@convinceandconvert.com",
+    "details": "Verified Corporate Inbound",
+    "source": "auto-discovery",
+    "companies": [
+      "Convin"
+    ],
+    "createdAt": "2026-12-06T02:41:39.799Z"
+  },
+  {
+    "id": "2b579502-249d-4192-9f97-1f36f0464635",
+    "sno": 2143,
+    "name": "Convin Talent Team",
+    "company": "Convin",
+    "role": "Technical Recruiting & Talent Acquisition at Convin",
+    "email": "recruiting@convinceandconvert.com",
+    "details": "Verified Corporate Inbound",
+    "source": "auto-discovery",
+    "companies": [
+      "Convin"
+    ],
+    "createdAt": "2026-12-06T02:41:39.799Z"
+  },
+  {
     "id": "aa62d525-55bf-47f1-9b43-7a24a3675944",
     "sno": 2142,
     "name": "Drivetrain People Operations",
@@ -4200,7 +4326,10 @@
     "details": "SNo: 1774",
     "source": "excel",
     "createdAt": "2026-09-25T11:08:26.418Z",
-    "sno": 1802
+    "sno": 1802,
+    "companies": [
+      "Thales"
+    ]
   },
   {
     "id": "eaa51485-f6fb-449a-955e-72d9ec18146b",
@@ -6532,7 +6661,10 @@
     "details": "SNo: 1562",
     "source": "excel",
     "createdAt": "2026-09-25T11:08:26.412Z",
-    "sno": 1567
+    "sno": 1567,
+    "companies": [
+      "Stackular Hyderabad"
+    ]
   },
   {
     "id": "595c3c52-8794-48b4-a1d9-8ae6ebe77b9e",
@@ -21341,7 +21473,10 @@
     "details": "SNo: 216",
     "source": "excel",
     "createdAt": "2026-09-25T11:08:26.388Z",
-    "sno": 192
+    "sno": 192,
+    "companies": [
+      "Thales"
+    ]
   },
   {
     "id": "455f018f-0eea-4e4a-a545-713ee3762008",

@@ -161,3 +161,118 @@ test('successfactors page keeps only the posting and lifts its metadata block', 
   assert.ok(draft.description.includes('support basic development activities'), 'real posting prose must survive');
   assert.equal(draft.location, 'Hyderabad, India');
 });
+
+// LinkedIn's signed-out job view puts search chrome, repeated sign-in prompts,
+// the applicant count, the job-metadata block and recommendation lists around
+// the posting. Only the posting itself may be kept.
+const LINKEDIN_PAGE = [
+  'Skip to main content',
+  'LinkedIn',
+  'AI/ML Intern – Agentic AI (Autonomous Agents) in Hyderabad',
+  'Expand search',
+  'Sign in',
+  'Join now',
+  'AI/ML Intern – Agentic AI (Autonomous Agents)',
+  'Stackular  Hyderabad, Telangana, India',
+  '16 hours ago   Over 200 applicants',
+  'See who Stackular has hired for this role',
+  'Apply',
+  'Save',
+  'Use AI to assess how you fit',
+  'Get AI-powered advice on this job and more exclusive features.',
+  'Am I a good fit for this job?',
+  'Tailor my resume',
+  '',
+  'Role: AI/ML Intern – Agentic AI (Autonomous Agents)',
+  '',
+  'Internship Duration: 6 Months',
+  '',
+  'Location: Raidurg Main Road, Hyderabad.',
+  '',
+  'Work mode: On-site',
+  '',
+  'Stipend: 35,000 INR/Month.',
+  '',
+  'About us: At Stackular, we are more than just a team – we are a product development community driven by a shared vision.',
+  '',
+  'Role Overview',
+  '',
+  "We're looking for driven interns who want to work on cutting-edge Agentic AI systems.",
+  '',
+  "What You'll Work On",
+  '',
+  'Designing and experimenting with autonomous AI agents',
+  'Building agent workflows using LangChain, OpenAI tools, RAG pipelines, etc.',
+  '',
+  'What You Need',
+  '',
+  'Strong Python skills (or solid programming in any language)',
+  'Basic knowledge of GitHub, SQL, and cloud platforms',
+  '',
+  'Great to Have',
+  '',
+  'Experience with autonomous agents (CrewAI, AutoGen, Swarm libraries)',
+  'Exposure to vector databases',
+  '',
+  'Who Can Apply',
+  '',
+  'Final-year students or recent graduates in Computer Science or related disciplines.',
+  '',
+  'Show more',
+  'Seniority level',
+  'Internship',
+  'Employment type',
+  'Internship',
+  'Industries',
+  'IT Services and IT Consulting',
+  '',
+  'Referrals increase your chances of interviewing at Stackular by 2x',
+  'See who you know',
+  'People also viewed',
+  'AI / ML Engineer',
+  'Accenture in India',
+  'Hyderabad, Telangana, India',
+  '1 month ago',
+  'Similar Searches',
+  'Software Intern jobs',
+  '636 open jobs',
+  'Show less',
+  'Explore top content on LinkedIn',
+  'More searches',
+].join('\n');
+
+test('linkedin page keeps the posting and drops its chrome and metadata', () => {
+  const draft = buildJobDraft({
+    posting: { title: 'AI/ML Intern – Agentic AI (Autonomous Agents)', company: 'Stackular', description: LINKEDIN_PAGE },
+    meta: { title: 'AI/ML Intern – Agentic AI (Autonomous Agents)', company: 'Stackular', location: 'Hyderabad, Telangana, India' },
+    openUrl: 'https://www.linkedin.com/jobs/view/4489585002/',
+  });
+
+  const junk = [
+    'Expand search', 'Sign in', 'Join now', 'Over 200 applicants', 'Use AI to assess',
+    'Tailor my resume', 'Show more', 'Seniority level', 'Employment type', 'Industries',
+    'IT Services and IT Consulting', 'Referrals increase', 'People also viewed', 'Accenture',
+    'Similar Searches', 'Software Intern jobs',
+  ];
+  for (const line of junk) {
+    assert.ok(!draft.description.includes(line), `expected "${line}" to be removed, got:\n${draft.description}`);
+  }
+  assert.ok(draft.description.includes('Role: AI/ML Intern – Agentic AI'), 'the posting title must survive');
+  assert.ok(draft.description.includes('## Role Overview'), 'real section headings must survive');
+  assert.ok(draft.description.includes('## Who Can Apply'), 'the last real section must survive');
+  assert.ok(draft.description.includes('Final-year students or recent graduates'), 'the last bullets must survive');
+  // A parenthetical/comma sentence is prose, not a bare skill list.
+  assert.ok(
+    draft.description.includes('• Experience with autonomous agents (CrewAI, AutoGen, Swarm libraries)'),
+    'a parenthetical list must stay on one line',
+  );
+  assert.ok(
+    draft.description.includes('• Basic knowledge of GitHub, SQL, and cloud platforms'),
+    'a comma-separated sentence must not be split into skills',
+  );
+  assert.ok(
+    draft.jobDetails.some((item) => item.label === 'Work mode' && item.value === 'On-site'),
+    'the posting metadata block must be lifted into job details',
+  );
+});
+

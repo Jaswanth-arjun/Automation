@@ -80,7 +80,7 @@
     "sentDate": "2026-11-26T09:22:52.039Z",
     "timestamp": "2:52:52 pm",
     "status": "seen",
-    "lastChecked": "2026-11-27T05:14:15.446Z",
+    "lastChecked": "2026-12-06T05:13:09.131Z",
     "replyText": ""
   },
   {
@@ -122,7 +122,7 @@
     "sentDate": "2026-11-26T11:36:18.527Z",
     "timestamp": "5:06:18 pm",
     "status": "seen",
-    "lastChecked": "2026-11-27T05:14:13.192Z",
+    "lastChecked": "2026-12-06T05:13:09.128Z",
     "replyText": ""
   },
   {
@@ -136,7 +136,7 @@
     "sentDate": "2026-11-26T11:38:02.518Z",
     "timestamp": "5:08:02 pm",
     "status": "seen",
-    "lastChecked": "2026-12-01T11:55:35.517Z",
+    "lastChecked": "2026-12-06T05:13:09.124Z",
     "replyText": ""
   },
   {
@@ -192,7 +192,7 @@
     "sentDate": "2026-11-26T11:46:12.619Z",
     "timestamp": "5:16:12 pm",
     "status": "seen",
-    "lastChecked": "2026-11-27T05:14:10.911Z",
+    "lastChecked": "2026-12-06T05:13:09.122Z",
     "replyText": ""
   },
   {
@@ -220,7 +220,7 @@
     "sentDate": "2026-11-26T11:49:41.000Z",
     "timestamp": "5:19:40 pm",
     "status": "seen",
-    "lastChecked": "2026-12-01T11:55:30.988Z",
+    "lastChecked": "2026-12-06T05:13:06.724Z",
     "replyText": ""
   },
   {
@@ -276,7 +276,7 @@
     "sentDate": "2026-11-26T11:56:24.538Z",
     "timestamp": "5:26:24 pm",
     "status": "seen",
-    "lastChecked": "2026-11-27T05:14:08.605Z",
+    "lastChecked": "2026-12-06T05:13:04.355Z",
     "replyText": ""
   },
   {
@@ -347,6 +347,90 @@
     "timestamp": "5:33:17 pm",
     "status": "pending",
     "lastChecked": "2026-11-26T12:03:17.315Z",
+    "replyText": ""
+  },
+  {
+    "id": "https://www.linkedin.com/in/harishsamrajan",
+    "name": "Harish Rajan",
+    "company": "Stackular Hyderabad",
+    "role": "Hiring",
+    "profileUrl": "https://www.linkedin.com/in/harishsamrajan",
+    "headline": "Hiring talent for PwC, KPMG, Deloitte & EY and dynamic startups (ex. Sun Consultants, Career Lync, EXL, NT DATA, Thomson",
+    "note": "Hi Harish, I'm NELLURU JASWANTH, a 2027 Computer Science student at B.Tech CSE. I admire your work at Stackular Hyderabad — especially hiring talent for PwC, KPMG, Deloitte & EY and dynamic startups, and would love to connect and learn from your journey!",
+    "sentDate": "2026-12-06T04:27:13.434Z",
+    "timestamp": "9:57:13 am",
+    "status": "pending",
+    "lastChecked": "2026-12-06T04:27:13.438Z",
+    "replyText": ""
+  },
+  {
+    "id": "https://www.linkedin.com/in/vedpawar14",
+    "name": "Ved Pawar",
+    "company": "Stackular Hyderabad",
+    "role": "Hiring",
+    "profileUrl": "https://www.linkedin.com/in/vedpawar14",
+    "headline": "SDE @ Stackular | CS Grad @ VIT Vellore | Prev. General Motors, Google Cloud",
+    "note": "Hi Ved, I'm NELLURU JASWANTH, a 2027 Computer Science student at B.Tech CSE. I admire your work at Stackular Hyderabad — especially SDE @ Stackular, and would love to connect and learn from your journey!",
+    "sentDate": "2026-12-06T04:55:56.471Z",
+    "timestamp": "10:25:56 am",
+    "status": "pending",
+    "lastChecked": "2026-12-06T04:55:56.473Z",
+    "replyText": ""
+  },
+  {
+    "id": "https://www.linkedin.com/in/saikalyan557",
+    "name": "Sai Kalyan Kurapati",
+    "company": "Stackular Hyderabad",
+    "role": "Hiring",
+    "profileUrl": "https://www.linkedin.com/in/saikalyan557",
+    "headline": "Head of Operations @ Stackular | Executive Management | Scaling Startups | 13+ Years of Experience | Operations | Techno",
+    "note": "Hi Sai, I'm NELLURU JASWANTH, a 2027 Computer Science student at B.Tech CSE. I admire your work at Stackular Hyderabad — especially your role as Head of Operations, and would love to connect and learn from your journey!",
+    "sentDate": "2026-12-06T04:57:00.301Z",
+    "timestamp": "10:27:00 am",
+    "status": "seen",
+    "lastChecked": "2026-12-06T12:11:04.831Z",
+    "replyText": ""
+  },
+  {
+    "id": "https://www.linkedin.com/in/sai-pavan-kalyan-anupoju-aa8136212",
+    "name": "SAI PAVAN KALYAN ANUPOJU",
+    "company": "Stackular Hyderabad",
+    "role": "Hiring",
+    "profileUrl": "https://www.linkedin.com/in/sai-pavan-kalyan-anupoju-aa8136212",
+    "headline": "Data Analyst | Building Dashboards & ETL Pipelines with SQL, Python, Power BI | Turning IT Operations Data into Business",
+    "note": "Hi Sai, I'm NELLURU JASWANTH, a 2027 Computer Science student at B.Tech CSE. I admire your work at Stackular Hyderabad — especially your role as a Data Analyst, and would love to connect to learn from your journey!",
+    "sentDate": "2026-12-06T04:58:19.679Z",
+    "timestamp": "10:28:19 am",
+    "status": "pending",
+    "lastChecked": "2026-12-06T04:58:19.683Z",
+    "replyText": ""
+  },
+  {
+    "id": "https://www.linkedin.com/in/amulya-arthimalla",
+    "name": "Amulya Arthimalla",
+    "company": "Stackular Hyderabad",
+    "role": "Hiring",
+    "profileUrl": "https://www.linkedin.com/in/amulya-arthimalla",
+    "headline": "Lead HR | Talent Acquisition & HR Ops | AI-Driven Hiring | Zoho People | Scaling HR Systems",
+    "note": "Hi Amulya, I'm exploring internship opportunities at Stackular Hyderabad in Software Engineering. As someone who recruits for this space, your insight would be invaluable. Happy to connect!",
+    "sentDate": "2026-12-06T04:59:38.844Z",
+    "timestamp": "10:29:38 am",
+    "status": "pending",
+    "lastChecked": "2026-12-06T04:59:38.845Z",
+    "replyText": ""
+  },
+  {
+    "id": "https://www.linkedin.com/in/nurulalam21",
+    "name": "Nurul Alam",
+    "company": "Stackular Hyderabad",
+    "role": "AI/ML – Agentic AI",
+    "profileUrl": "https://www.linkedin.com/in/nurulalam21",
+    "headline": "Senior Frontend Engineer @ Stackular | Typescript | React | Node.js",
+    "note": "Hi Nurul sir, I'm NELLURU JASWANTH, a 2027 Computer Science student at B.Tech CSE. I admire your work at Stackular Hyderabad — especially your Senior Frontend Engineer @ Stackular. Would love to connect and learn from your journey!",
+    "sentDate": "2026-12-06T05:07:41.576Z",
+    "timestamp": "10:37:41 am",
+    "status": "pending",
+    "lastChecked": "2026-12-06T05:07:41.578Z",
     "replyText": ""
   }
 ]

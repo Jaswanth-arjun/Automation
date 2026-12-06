@@ -4,6 +4,7 @@ import { LayoutDashboard, Briefcase, User, FileText, FolderOpen, Mail, LogOut, M
 import { useAuth } from '../lib/auth';
 import { profileStore, getUserName } from '../lib/api';
 import PawLogo from './PawLogo';
+import UserAvatar from './UserAvatar';
 
 const LinkedinIcon = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -154,11 +155,7 @@ export default function TopNav({ onMenu }) {
           </svg>
 
           <div className="avatar-circle-inner">
-            {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt={name} />
-            ) : (
-              <span>{initials}</span>
-            )}
+            <UserAvatar src={user?.avatarUrl} name={name} initials={initials} />
           </div>
         </div>
       </div>

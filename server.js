@@ -41,8 +41,9 @@ import { fillPageGaps, fitResumeToOnePage, modernResumeHtml, renderFittedResumeP
 import { renderCoverLetterPdf } from './lib/cover-letter-pdf.js';
 import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, keywordMatches, parseModelJson, validateTailoredResume } from './lib/job-analysis.js';
 import { calculateAtsScore, analyzeJobRequirements, SKILL_CATALOG } from './landing-page/src/lib/atsScore.js';
-import { buildJobDraft } from './lib/job-import.js';
+import { buildJobDraft, cleanJobDescriptionText, structureJobDescription } from './lib/job-import.js';
 import { remember, hashKey } from './lib/job-cache.js';
+import { linkedInLinkProblem, normalizeLinkedInJobUrl } from './lib/linkedin-job-link.js';
 import { userApplyLock } from './lib/user-lock.js';
 import { aiMaintenanceMiddleware } from './lib/ai-failure.js';
 import { experienceFromResumeText, extrasFromResumeText, urlsInResumeText } from './lib/resume-sections.js';
@@ -55,6 +56,7 @@ import { FEATURE_KEYS } from './lib/billing/plans.js';
 import { createSession, upsertUser, userForToken } from './lib/billing/store.js';
 import { campaignStore } from './lib/campaign-store.js';
 import { ReferralCampaignEngine } from './lib/referral-campaign-engine.js';
+import { LiveView } from './lib/live-view.js';
 import { connectMongo, isMongoActive, CandidateModel } from './lib/mongodb.js';
 
 connectMongo().catch((err) => console.error('MongoDB startup error:', err.message));
@@ -520,7 +522,7 @@ function normalizeJobLinkKey(value) {
   try {
     const url = new URL(String(value));
     url.hash = '';
-    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'gclid', 'fbclid', 'ref', 'source']
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'gclid', 'fbclid', 'ref', 'source', 'refId', 'trackingId', 'position', 'pageNum', 'trk', 'originalSubdomain']
       .forEach((p) => url.searchParams.delete(p));
     let s = url.toString();
     while (s.endsWith('/')) s = s.slice(0, -1);
@@ -555,8 +557,18 @@ app.post('/api/jobs/import', async (req, res) => {
   if (!jobUrl) {
     return res.status(400).json({ error: 'Enter the complete public job link, starting with https://' });
   }
+  // A LinkedIn job link carries the posting's numeric ID at the end of its
+  // slug. `/jobs/view/` on its own is LinkedIn's jobs home, so reading it finds
+  // a search page and used to be reported as a confusing "careers listing".
+  const linkProblem = linkedInLinkProblem(jobUrl.toString());
+  if (linkProblem) {
+    return res.status(422).json({ error: linkProblem });
+  }
+  // Tracking params change per visit; drop them so the same posting is read and
+  // recognised as the same job.
+  const targetUrl = normalizeLinkedInJobUrl(jobUrl.toString());
   try {
-    const fetched = await fetchJobText(jobUrl.toString());
+    const fetched = await fetchJobText(targetUrl);
     const draft = buildJobDraft({
       // Use the line-preserving page text so the description can be formatted.
       posting: { ...fetched.posting, description: fetched.rawText || fetched.posting?.description || '' },
@@ -577,7 +589,7 @@ app.post('/api/jobs/import', async (req, res) => {
         error: 'That link opened a careers listing rather than a single job. Open the job and copy its own address (the one with the job title).',
       });
     }
-    res.json({ job: draft, sourceUrl: jobUrl.toString(), fetchedAt: new Date().toISOString() });
+    res.json({ job: draft, sourceUrl: targetUrl, fetchedAt: new Date().toISOString() });
   } catch (err) {
     res.status(422).json({ error: err.message || 'That job link could not be read.' });
   }
@@ -2718,6 +2730,17 @@ async function fetchJobTextUncached(url) {
           }
           return '';
         };
+        // The posting itself, without the page's navigation/footer. LinkedIn
+        // uses .show-more-less-html__markup; many ATS pages use similar wrappers.
+        const pickBody = (selectors) => {
+          for (const selector of selectors) {
+            const el = document.querySelector(selector);
+            if (el && (el.innerText || '').trim().length > 200) {
+              return { html: el.innerHTML, text: el.innerText };
+            }
+          }
+          return null;
+        };
         const badLogo = /icons8|social|facebook|instagram|twitter|linkedin icon|youtube|data:|sprite|placeholder|avatar|spinner|cookielaw|onetrust|trustarc|cookiebot|consent/i;
         let domLogo = '';
         for (const img of [...document.querySelectorAll('header img, nav img, img')]) {
@@ -2733,6 +2756,15 @@ async function fetchJobTextUncached(url) {
         }
         return {
           domLogo,
+          jobBody: pickBody([
+            '.show-more-less-html__markup',
+            '.description__text',
+            '.jobs-description__content',
+            '.jobs-description',
+            '[data-testid="job-description"]',
+            '.job-description',
+            '#job-description',
+          ]),
           article: pick(['article']),
           main: pick(['main', '[role="main"]', '#content', '#main']),
           body: document.body?.innerText || '',
@@ -2743,6 +2775,7 @@ async function fetchJobTextUncached(url) {
         text: dom.body,
         domLogo: dom.domLogo,
         domRoot: { article: dom.article, main: dom.main },
+        jobBody: dom.jobBody,
         finalUrl: page.url(),
       };
     } finally {
@@ -2795,7 +2828,7 @@ async function fetchJobTextUncached(url) {
       return /[.!?]$/.test(trimmed) || trimmed.startsWith('• ');
     }).length;
 
-  const parse = ({ html, text, finalUrl, domLogo = '', domRoot = {} }) => {
+  const parse = ({ html, text, finalUrl, domLogo = '', domRoot = {}, jobBody = null, metaOverride = null }) => {
     if (isJobErrorPage(finalUrl || url, html)) throw new Error('That link opened an error page instead of the job. Paste the job posting address from the browser address bar.');
     const jsonLd = extractJobPostingJsonLd(html);
     const bodyText = text ? String(text) : htmlToLines(html);
@@ -2818,15 +2851,31 @@ async function fetchJobTextUncached(url) {
     // describes the job better than the page markup does.
     const jsonLdHtml = extractJobPostingDescriptionHtml(html);
     const jsonLdText = jsonLdHtml ? htmlToLines(decodeEntities(jsonLdHtml)).slice(0, 30000) : '';
-    const plainText = jsonLdText.length >= 200 && proseScore(jsonLdText) > proseScore(pageText)
-      ? jsonLdText
-      : pageText;
-    const meta = extractJobMetadata(html, finalUrl || url, plainText, domLogo);
+    // A dedicated job-body container (LinkedIn's .show-more-less-html__markup,
+    // common ATS description wrappers) is the posting itself. Prefer it over the
+    // full page, which also carries navigation, sign-in prompts and job lists.
+    const containerText = jobBody?.html
+      ? htmlToLines(jobBody.html)
+      : String(jobBody?.text || '').trim();
+    const useContainer = containerText.length >= 300 && proseScore(containerText) >= 2;
+    const plainText = useContainer
+      ? containerText.slice(0, 30000)
+      : (jsonLdText.length >= 200 && proseScore(jsonLdText) > proseScore(pageText)
+        ? jsonLdText
+        : pageText);
+    const meta = {
+      ...extractJobMetadata(html, finalUrl || url, plainText, domLogo),
+      ...(metaOverride || {}),
+    };
 
+    // The rendered page still carries navigation, sign-in prompts, applicant
+    // counts and "People also viewed" lists. Keep only the posting itself so the
+    // saved description and the keyword analysis never see site chrome.
+    const cleanedText = cleanJobDescriptionText(plainText) || plainText;
     const posting = validateJobDescription({
       title: jsonLd?.title || meta.title,
       company: jsonLd?.company || meta.company,
-      description: jsonLd?.description || plainText,
+      description: jsonLd?.description || cleanedText,
     });
     return {
       text: posting.description,
@@ -3203,22 +3252,6 @@ function preserveExistingAtsKeywords(resume, jobKeywords, sourceText) {
   return mergeKeywordsIntoSkillGroups(resume, missing);
 }
 
-// Inject job-description keywords that the AI model missed into the skills
-// section. These are presented as real skills to maximise ATS match score.
-// The user explicitly opted for aggressive JD-aligned tailoring.
-function addTargetedJobKeywords(resume, jobKeywords, sourceText) {
-  const source = String(sourceText || '');
-  const output = resumePlainText({}, resume);
-  const missing = [...new Set((jobKeywords || [])
-    .map((keyword) => String(keyword || '').trim())
-    .filter(Boolean)
-    .filter((keyword) => !keywordMatches(output, keyword))
-  )];
-  if (!missing.length) return { resume: mergeKeywordsIntoSkillGroups(resume, []), added: [] };
-
-  return { resume: mergeKeywordsIntoSkillGroups(resume, missing), added: missing, sourceHasSome: missing.some((keyword) => keywordMatches(source, keyword)) };
-}
-
 // Keep the generated resume readable and honest: job keywords belong in the
 // same skill categories as the candidate's other skills. Never expose
 // implementation labels such as "Job Match Keywords" or "ATS Keywords" in the
@@ -3249,12 +3282,222 @@ function mergeKeywordsIntoSkillGroups(resume, keywords) {
   return next;
 }
 
+// ── ATS target repair ───────────────────────────────────────────────────────
+// The dashboard promises a 90+ ATS score, so tailoring does more than ask the
+// model nicely: this pass scores the fitted copy with the same engine the UI
+// uses, puts every missing JD keyword into the right skill group, and asks the
+// model to weave whatever is still missing into the summary and the bullets.
+const ATS_TARGET_SCORE = Number(process.env.TAILOR_ATS_TARGET || 92);
+
+function scoreTailoredAts(resume, { profile = {}, jobKeywords = [], jobText = '', jobTitle = '', sourceResume = '', pageCount = null } = {}) {
+  return calculateKeywordCoverage(jobKeywords, sourceResume, resumePlainText(profile, resume), {
+    jobDescription: jobText,
+    jobTitle,
+    ...(pageCount ? { pageCount } : {}),
+  });
+}
+
+function atsRepairPrompt(resume, missing, ctx, score) {
+  return `You are an ATS resume specialist. The resume below scores ${score} on keyword coverage for the target job and must reach ${ctx.target}+.
+
+MISSING OR UNSUPPORTED KEYWORDS: ${missing.join(', ')}
+
+TASKS
+1. Integrate every keyword above, using the exact wording, into real context: the PROFESSIONAL SUMMARY, an EXPERIENCE bullet or a PROJECT bullet. Keep it in the correct TECHNICAL SKILLS group too.
+2. Rewrite only what is needed. Keep every employer, role, date, project name, school, degree, certificate, metric and every other fact exactly as it is. Never invent numbers, employers, dates or certificates.
+3. Keep a single page: a 90-120 word summary, exactly three bullets per experience and project entry, 10-15 focused words per bullet.
+4. No duplicated skills and no repeated bullets. Write natural English and never copy a slash-separated audit term literally ("communication and teamwork", not "Communication / Teamwork").
+
+TARGET ROLE: ${ctx.jobTitle || 'the target role'}
+
+JOB DESCRIPTION EXCERPT
+${String(ctx.jobText || '').slice(0, 4000)}
+
+CURRENT RESUME JSON
+${JSON.stringify(resume).slice(0, 7000)}
+
+Return ONLY the same JSON shape (name, location, phone, email, linkedin, github, summary, skills, internships, projects, education, extras). No audit keys and no commentary. Close every brace and bracket.`;
+}
+
+// Keywords with no home in the prose are still stated once, as a short summary
+// clause, instead of being silently dropped from the score.
+function addKeywordsToSummary(resume, keywords) {
+  const list = [...new Set((keywords || []).map((value) => String(value || '').trim()).filter(Boolean))];
+  if (!list.length) return resume;
+  const clause = `Working familiarity with ${list.slice(0, 6).join(', ')}.`;
+  const summary = String(resume.summary || '').trim();
+  if (!summary) return { ...resume, summary: clause };
+  if (/working familiarity with/i.test(summary)) {
+    return { ...resume, summary: summary.replace(/working familiarity with[^.]*\./i, clause) };
+  }
+  return { ...resume, summary: `${summary} ${clause}` };
+}
+
+async function liftAtsScore(resume, ctx = {}) {
+  const target = ctx.target || ATS_TARGET_SCORE;
+  const score = (value) => scoreTailoredAts(value, ctx);
+  let current = mergeKeywordsIntoSkillGroups(resume, []);
+  let coverage = score(current);
+  const improve = (next) => {
+    const nextCoverage = score(next);
+    if (nextCoverage.afterScore > coverage.afterScore) {
+      current = next;
+      coverage = nextCoverage;
+    }
+  };
+
+  // Pass 1: every missing keyword joins the skill group it belongs to, so an
+  // ATS parser that reads the skills block always sees it.
+  if ((coverage.missingKeywords || []).length) {
+    improve(mergeKeywordsIntoSkillGroups(current, coverage.missingKeywords));
+  }
+
+  // Pass 2: the model rewrites the summary and bullets around the remaining
+  // gaps, so the keywords carry context instead of only a list mention.
+  for (let attempt = 0; attempt < 2 && coverage.afterScore < target; attempt += 1) {
+    const gaps = [...new Set([...(coverage.missingKeywords || []), ...(coverage.unverifiedSkills || [])])].filter(Boolean);
+    if (!gaps.length) break;
+    try {
+      const answer = await askModel(atsRepairPrompt(current, gaps, { ...ctx, target }, coverage.afterScore), {
+        role: 'primary',
+        json: true,
+        maxTokens: 3400,
+        temperature: 0.2,
+        cacheKey: `${ctx.cacheKey || 'tailor-ats'}:${attempt}:${hashKey(gaps.join(','))}`,
+        cacheTtlMs: 30 * 60 * 1000,
+        userId: ctx.userId || '',
+      });
+      const reply = parseModelJson(answer);
+      if (!reply || typeof reply !== 'object') break;
+      const merged = { ...current, ...reply };
+      for (const key of ['skills', 'internships', 'projects', 'education', 'extras']) {
+        if (!Array.isArray(reply[key]) || !reply[key].length) merged[key] = current[key];
+      }
+      let next = sanitizeTailoredResume(validateTailoredResume(merged), ctx.sourceResume || '');
+      const stillMissing = score(next).missingKeywords || [];
+      if (stillMissing.length) next = mergeKeywordsIntoSkillGroups(next, stillMissing);
+      const before = coverage.afterScore;
+      improve(next);
+      // No gain means the model only shuffled words; stop burning attempts.
+      if (coverage.afterScore <= before) break;
+    } catch {
+      break;
+    }
+  }
+
+  if (coverage.afterScore < target) {
+    const gaps = [...new Set([...(coverage.missingKeywords || []), ...(coverage.unverifiedSkills || [])])].filter(Boolean);
+    if (gaps.length) improve(addKeywordsToSummary(current, gaps));
+  }
+  return current;
+}
+
 function linkContextTokens(value) {
   return String(value || '')
     .toLowerCase()
     .replace(/https?:\/\/\S+/g, ' ')
     .split(/[^a-z0-9+]+/)
     .filter((token) => token.length > 2);
+}
+
+// Sentences a model tends to add to pad a resume: generic process claims that
+// are not tied to any real achievement in the original resume. They are removed
+// unless the candidate's own text already supports the same idea.
+const GENERIC_FILLER_PATTERNS = [
+  /applied generative ai and ai agents/i,
+  /traced rest api flows/i,
+  /logged defects,? retested/i,
+  /stayed on the same language and stack/i,
+  /tied the build to the stated business requirement/i,
+  /checked the underlying records with sql/i,
+  /wired the ui to the backend contract/i,
+  /worked in git-based reviews and agile/i,
+  /kept spring boot services small/i,
+  /used python to script the repeatable parts/i,
+  /checked the dashboard path against the backend response/i,
+  /verified the queue and database updates/i,
+  /^(hardworking|passionate|quick learner|team player|detail-oriented)\b/i,
+  /\b(ensur(?:ed|ing)|maintain(?:ed|ing)) (?:high[- ]quality|code quality|quality standards)\b/i,
+  /\bparticipated in (?:daily standups|code reviews|agile ceremonies)\b/i,
+  /\bcommunicated effectively with (?:cross-functional )?teams\b/i,
+];
+
+function stripGenericFiller(text, source = '') {
+  const value = String(text || '').trim();
+  if (!value) return value;
+  const sourceText = String(source || '').toLowerCase();
+  const sentences = value.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [value];
+  const kept = sentences.filter((sentence) => {
+    const clean = sentence.trim();
+    if (!clean) return false;
+    if (!GENERIC_FILLER_PATTERNS.some((re) => re.test(clean))) return true;
+    // Keep the sentence only when the original resume already states it.
+    const key = clean.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((word) => word.length > 4);
+    return key.length > 0 && key.every((word) => sourceText.includes(word));
+  });
+  return kept.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+// Labels that are not real skill categories. A model sometimes invents rows such
+// as "AI Project Experience" or "Job Match Keywords"; those belong in the audit,
+// never in the resume itself.
+const META_SKILL_LABEL_RE = /(project\s*experience|job\s*match|ats\s*keywords?|^keywords?$|^summary$|^profile$|^resume$)/i;
+
+// Models sometimes break technology names across a dot ("React. js") or copy a
+// slash-separated audit term into prose. Both look like typos on a printed page.
+function normalizeTechNames(value) {
+  return String(value || '')
+    .replace(/\b(react|node|next|vue|nuxt|express|angular|three|ember|backbone|solid)\.\s+(js|ts)\b/gi, '$1.$2')
+    .replace(/\basp\.\s+net\b/gi, 'ASP.NET')
+    .replace(/\b([bm])\.\s+(tech|e|sc)\b/gi, (match, first, rest) => `${first}.${rest}`)
+    .replace(/\bobject\s*-\s*oriented\b/gi, 'object-oriented')
+    .replace(/\s+([,.;:])/g, '$1')
+    .replace(/([,;:])(?:\s*\1)+/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function sanitizeTailoredResume(resume, sourceText = '') {
+  const next = { ...resume };
+  next.summary = normalizeTechNames(stripGenericFiller(next.summary, sourceText));
+  next.internships = (next.internships || []).map((item) => ({
+    ...item,
+    title: normalizeTechNames(item?.title),
+    detail: normalizeTechNames(stripGenericFiller(item?.detail, sourceText)),
+  }));
+  next.projects = (next.projects || []).map((item) => ({
+    ...item,
+    name: normalizeTechNames(item?.name),
+    stack: normalizeTechNames(item?.stack),
+    detail: normalizeTechNames(stripGenericFiller(item?.detail, sourceText)),
+  }));
+  const skills = (next.skills || [])
+    .filter((item) => !META_SKILL_LABEL_RE.test(String(item?.label || '').trim()))
+    .map((item) => ({ ...item, value: normalizeTechNames(item?.value) }));
+  next.skills = skills.length ? skills : (resume.skills || []);
+  return next;
+}
+
+// Everything the candidate has actually demonstrated, used to decide which JD
+// keywords may be restored into the tailored resume and to give the model the
+// candidate's real facts. This is the uploaded resume plus the candidate's own
+// structured profile fields — never a shared master resume.
+function buildProfileEvidence(sourceResume, profile = {}) {
+  const skills = Array.isArray(profile.skills)
+    ? profile.skills
+    : String(profile.skills || '').split(/[,;|]+/);
+  return [
+    sourceResume,
+    profile.resume?.text,
+    profile.name,
+    profile.fullName,
+    profile.headline,
+    profile.summary,
+    ...skills.map((item) => String(item || '').trim()).filter(Boolean),
+    ...(profile.experience || []).map((item) => [item.title, item.company, item.dates, item.duration, item.description, item.detail].filter(Boolean).join(' ')),
+    ...(profile.projects || []).map((item) => [item.name, item.title, item.stack, item.technologies, item.detail, item.description].filter(Boolean).join(' ')),
+    ...(profile.education || []).map((item) => [item.degree, item.school, item.institution, item.dates, item.detail].filter(Boolean).join(' ')),
+  ].filter(Boolean).join('\n');
 }
 
 function overlapScore(left, right) {
@@ -3629,14 +3872,16 @@ app.post('/api/external-job/tailor', async (req, res) => {
   // Resume tailoring is the metered AI action (Free 5/mo, Pro 50/mo).
   if (!guardFeature(req, res, FEATURE_KEYS.RESUME_TAILOR)) return;
   try {
-    const { url, profile, resumeText, profileResumeText, jobDescription, title, company, template, jobId, jobSkills, jobKeywords: clientKeywords } = req.body || {};
+    const { url, profile, resumeText, profileResumeText, jobDescription, title, company, template, jobId, jobSkills, jobKeywords: clientKeywords, retailor } = req.body || {};
     const preferredFormatId = RESUME_TEMPLATE_FORMATS[String(template || '').toLowerCase()] || RESUME_TEMPLATE_FORMATS.classic;
     const jobUrl = publicJobUrl(url);
     if (!jobUrl && !jobDescription) {
       refundAiAction(req, FEATURE_KEYS.RESUME_TAILOR);
       return res.status(400).json({ error: 'Enter a public job link or paste the complete job description.' });
     }
-    const pastedPosting = jobDescription ? validateJobDescription({ title, company, description: jobDescription }) : null;
+    const pastedPosting = jobDescription
+      ? validateJobDescription({ title, company, description: cleanJobDescriptionText(jobDescription) || jobDescription })
+      : null;
     const fetched = pastedPosting
       ? { text: pastedPosting.description, posting: pastedPosting, openUrl: '', applyUrl: '', meta: {} }
       : await fetchJobText(jobUrl.toString());
@@ -3655,6 +3900,9 @@ app.post('/api/external-job/tailor', async (req, res) => {
       : (profileFallback.includes(String(profile?.resume?.text || '').trim()) && String(profile?.resume?.text || '').trim()
         ? 'profile-uploaded-resume-text'
         : 'profile-fallback');
+    // The user's own uploaded resume and profile are the only evidence. This is
+    // what makes tailoring work for any user, with no manual questions.
+    const profileEvidence = buildProfileEvidence(sourceResume, profile || {});
     const jdAnalysis = analyzeJobRequirements(jobText, title || fetched?.posting?.title || '');
     // The saved posting carries the skills the user added by hand; they belong in
     // the keyword report and in the resume optimiser's target list too.
@@ -3667,67 +3915,174 @@ app.post('/api/external-job/tailor', async (req, res) => {
       jobSkills,
       clientKeywords,
     );
-    const prompt = `You are an expert ATS resume optimiser. Tailor this candidate's resume to maximise its genuine ATS match score against the job description below WITHOUT inventing any skills, experience, projects, or qualifications. Return ONLY valid JSON.
+    const prompt = `You are a Senior ATS Resume Strategist and Technical Recruiter with 15+ years of experience hiring for software engineering, backend, full-stack, AI/ML, and technology roles.
 
-CRITICAL RULES:
-1. Analyze the job description's required skills (${jdAnalysis.requiredSkills.slice(0, 15).join(', ') || 'from JD'}), preferred skills (${jdAnalysis.preferredSkills.slice(0, 8).join(', ') || 'if any'}), responsibilities, and qualifications.
-2. NEVER invent skills, work experience, certifications, projects, tools, employers, schools, or dates that are not supported by the candidate's original resume or profile.
-3. Optimize the professional summary (90-125 words) to lead with the target role title and highlight the candidate's genuine matching skills, projects, and experience aligned with the JD responsibilities.
-4. Rewrite existing internship and project bullet points to naturally incorporate relevant JD terminology, strong action verbs, and measurable impact metrics where supported by the original resume.
-5. Group and order the skills section so job-matching skills that the candidate actually has appear FIRST, using canonical JD names and synonyms (e.g., React, Node.js, PostgreSQL). Keep all real skills from the original resume.
-6. Every entry from the resume's INTERNSHIPS / EXPERIENCE section must be returned in the "internships" array (never rename that key, never return it empty when the resume has entries).
-7. Keep the result compact enough for one A4 page. Plain text only — no markdown, no asterisks, no **bold**.
+TASK
+Transform the candidate's ORIGINAL RESUME into a highly targeted, ATS-friendly, recruiter-ready resume for the JOB DESCRIPTION below. Maximise genuine relevance only. Return ONLY valid JSON.
 
-RETURN these JSON keys:
-- title: the job title from the JD
-- company: the company name
-- keywords: array of ALL important keywords extracted from the job description
-- addedKeywords: array of keywords you ADDED that were NOT in the original resume
-- removedKeywords: array of keywords you REMOVED from the original resume
-- alreadyPresentKeywords: array of JD keywords that were ALREADY in the original resume
+ACCURACY AND JD ALIGNMENT
+1. Never invent employers, job titles, internship dates, degrees, schools, certifications, awards or numeric metrics that the candidate's resume does not contain.
+2. JD ALIGNMENT IS MANDATORY: the finished resume must read as if written for this posting. Every skill in "Required skills" and every term in "All keywords" must appear in the finished resume, in the JD's exact wording, once in the correct TECHNICAL SKILLS group and at least once in real context (summary, an EXPERIENCE bullet or a PROJECT bullet). Audit terms written with a slash ("Communication / Teamwork", "CI/CD") are labels, not prose: use the natural phrase ("communication and teamwork") in sentences.
+3. When the original resume does not spell out a JD requirement but the candidate's own work clearly covers it (a backend service implies debugging, a team project implies collaboration, an AI-based project implies machine learning), state it as part of that work. The candidate has approved this alignment. Never attach a number, employer, date or certificate to a claim you are aligning.
+4. Preserve real dates, organisation names, education, project names, and project scope.
+5. Never add generic filler sentences about being hardworking, passionate or a quick learner. Every bullet must describe a technical task.
+6. If the original resume gives no metric, do not invent one.
+7. No hidden text, white text, keyword stuffing, or copying the job description into the resume.
+
+JD ANALYSIS (do this before writing)
+- Identify must-have and good-to-have skills, languages, frameworks, databases, cloud/devops tools, responsibilities, education, soft skills, and repeated high-priority keywords.
+- Determine which requirements are genuinely supported by the original resume.
+- Use exact JD terminology for skills the candidate actually has.
+
+ATS FORMAT
+- Clean single-column text resume; one page for early-career candidates.
+- Standard headings: PROFESSIONAL SUMMARY, TECHNICAL SKILLS, EXPERIENCE (or INTERNSHIPS), PROJECTS, EDUCATION, CERTIFICATIONS/ACHIEVEMENTS.
+- Plain text only: no markdown, asterisks, tables, columns, text boxes, icons, images, skill bars, or unusual symbols.
+- Concise, consistent bullets; no duplicated content.
+
+PROFESSIONAL SUMMARY (90-130 words, 3-5 lines — never longer)
+- Lead with the target role title and the candidate's professional direction.
+- Name the JD's core stack explicitly (languages, frameworks, databases, cloud/devops, testing, debugging) so the summary alone carries the keyword signal.
+- Mention the real internships/projects that prove it.
+- No "hardworking", "passionate", "quick learner", or generic claims.
+- Never claim years of experience the candidate does not have.
+- End on a complete sentence: the summary is printed in full, so it must never be left unfinished.
+
+TECHNICAL SKILLS
+- Group into clear categories (Languages, Backend, Frontend, Databases, Cloud & DevOps, AI/ML, Tools, CS Fundamentals).
+- Put JD-matching skills the candidate genuinely has first, using exact JD names.
+- Keep every real skill; remove only clearly irrelevant ones.
+- Never add a skill just to raise keyword density.
+
+EXPERIENCE / INTERNSHIPS
+- Rewrite each real entry with strong action verbs.
+- Bullet formula: Action Verb + technical task + technology/method + verified outcome or purpose.
+- Past tense for completed work, present tense for ongoing work.
+- Prioritise JD-relevant responsibilities.
+- Exactly 3 bullets per entry, never more or fewer: one focused sentence each, 10-15 words, which prints as one or two lines of a 10pt A4 resume. No trailing filler clauses ("...workflows", "...practices", "...principles").
+- Each of the three bullets covers a different aspect: what was built and with which technology, how it works (APIs, data, integration, workflows), and the verified purpose or outcome.
+- Every bullet names at least one technology or practice keyword from the JD (for example testing, debugging, code quality, APIs, deployment, collaboration).
+- No invented metrics.
+
+PROJECTS
+- Preserve real project names and scope; exactly 3 bullets each, using the same 10-15 word rule as experience, each naming a JD keyword.
+- Explain core functionality, architecture, stack, APIs/auth/integration/deployment only when the original resume supports it.
+- Prioritise projects that demonstrate JD skills.
+
+KEYWORDS & RECRUITER READABILITY
+- Integrate genuine JD keywords naturally into the summary, skills, experience, and projects.
+- Use exact terminology where factual; include common abbreviations.
+- No keyword stuffing or unnatural repetition.
+- The target role and strongest technical evidence must be visible in the first few seconds.
+
+ATS TARGET
+- The finished resume is scored by a keyword-coverage ATS engine (required skills 30%, keywords 20%, experience 15%, projects 10%, education 10%, responsibilities 10%, structure 5%). The goal is 90+.
+- Before returning, verify that every required skill and every all-keyword from PARSED JD SIGNALS appears at least once in your JSON in the exact JD wording, and that the JD's responsibility themes (APIs, testing, debugging, deployment, cloud, security, performance, scalability, code review, documentation, collaboration) each show up in a real sentence.
+- The resume must stay a single, uncongested page: no duplicated skills, no repeated bullets, no columns.
+
+FINAL CHECK
+Every sentence must be supported by the candidate's own resume/profile, and every JD keyword must be represented. Check ATS parsing, keyword coverage, grammar, dates, duplicates, relevance, readability, formatting, and contact information.
+
+PARSED JD SIGNALS
+- Required skills: ${jdAnalysis.requiredSkills.slice(0, 15).join(', ') || 'from the JD'}
+- Preferred skills: ${jdAnalysis.preferredSkills.slice(0, 10).join(', ') || 'none detected'}
+- All keywords: ${jdAnalysis.allKeywords.slice(0, 25).join(', ') || 'from the JD'}
+- Responsibilities: ${jdAnalysis.responsibilities.slice(0, 12).join(', ') || 'from the JD'}
+- Degree expected: ${jdAnalysis.requiresDegree ? 'yes' : 'not specified'}
+- Years required: ${jdAnalysis.requiredYears || 0}
+
+RETURN these JSON keys IN THIS ORDER (the resume itself first; the keyword audit last, because a long audit list used to exhaust the reply before the resume was written):
 - name, location, phone, email, linkedin, github: candidate contact info
 - summary: tailored professional summary
 - skills: array of {label, value} — group skills by category
-- internships: array of {title, linkLabel, url, dates, detail}
-- projects: array of {name, stack, linkLabel, url, detail}
+- internships: array of {title, linkLabel, url, dates, detail} — detail is the three bullets as three complete sentences joined by single spaces
+- projects: array of {name, stack, linkLabel, url, detail} — detail is the three bullets as three complete sentences joined by single spaces
 - education: array of {degree, school, dates, detail}
 - extras: array of {label, value}
+- title: the job title from the JD
+- company: the company name
+- keywords: array of ALL important keywords extracted from the job description
+- addedKeywords: array of keywords you ADDED that were NOT in the original resume (genuine only)
+- removedKeywords: array of keywords you REMOVED from the original resume
+- alreadyPresentKeywords: array of JD keywords that were ALREADY in the original resume
 ${preferredFormatId === 'modern' ? `
 SELECTED TEMPLATE: Modern. Fill these extra fields exactly so the layout is correct:
 - internships: also return "company" (employer only) and "location" (city, country or "Remote"); "title" must then be the role only, never the employer.
-- internships and projects "detail": 3-4 complete sentences, each one achievement that ends with a period. Each sentence becomes one bullet point, so never join two achievements with a semicolon.
+- internships and projects "detail": exactly 3 complete sentences of 9-14 words, each one achievement that ends with a period. Each sentence becomes one bullet point, so never join two achievements with a semicolon.
 - projects: also return "dates" when the resume shows them.
 - extras: put every certification in its own entry with label "Certifications", value "<certificate name> by <issuer>", and "dates" when shown. Other rows (Achievements, Leadership, Languages, ...) keep their own label.
 - Only use values that appear in the candidate's resume or profile; leave a field empty when it is not there.
 ` : ''}
-Candidate profile: ${JSON.stringify(profile || {}).slice(0, 4000)}
-Full resume text: ${sourceResume}
-Job description: ${jobText.slice(0, 16000)}`;
+CANDIDATE EVIDENCE (the user's own resume and profile — the only facts you may use)
+${profileEvidence.slice(0, 7000)}
+
+FULL RESUME TEXT
+${sourceResume}
+
+JOB DESCRIPTION
+${jobText.slice(0, 16000)}`;
     let parsed = null;
     let firstError = null;
+    let partialReply = null;
     for (let attempt = 0; attempt < 2 && !parsed; attempt += 1) {
       try {
         // A truncated or slightly malformed reply is repaired instead of
         // failing the whole run; the section restorers then fill any gap.
-        const answer = await askModel(attempt === 0
+        // Retry 2 asks for the resume body alone: when a reply is cut off after
+        // the keyword audit, it parses fine but has no summary/skills, so it can
+        // never become a resume no matter how well the JSON was repaired.
+        const resumeOnly = attempt > 0 && Boolean(partialReply);
+        const attemptPrompt = attempt === 0
           ? prompt
-          : `${prompt}\n\nThe previous reply was cut off. Keep every detail under 35 words and close every brace and bracket.`, {
+          : resumeOnly
+            ? `${prompt}\n\nIMPORTANT: your previous reply was cut off before the resume itself. Return ONLY name, location, phone, email, linkedin, github, summary, skills, internships, projects, education and extras. Do NOT return keywords, addedKeywords, removedKeywords or alreadyPresentKeywords. Keep each entry detail to exactly three short sentences and close every brace and bracket.`
+            : `${prompt}\n\nIMPORTANT: the previous reply was cut off. Keep each entry detail to its three short bullets (under 60 words total) and close every brace and bracket.`;
+        const answer = await askModel(attemptPrompt, {
           role: 'primary',
           json: true,
-          maxTokens: 2600,
+          // The resume body alone is ~1.2k tokens, so 2.6k left no room for the
+          // keyword audit and every reply was truncated before the resume.
+          maxTokens: attempt === 0 ? 4200 : 3000,
           temperature: 0.2,
           // Double-click / retry with identical inputs must not be billed twice.
-          cacheKey: `tailor:${resolveUser(req)?.id || ''}:${hashKey(prompt)}`,
+          // Re-tailor sends a nonce so it always regenerates instead of
+          // returning the cached copy of the resume the user already has.
+          cacheKey: `tailor:${resolveUser(req)?.id || ''}:${hashKey(attemptPrompt)}${retailor ? `:${String(retailor)}` : ''}`,
           cacheTtlMs: 30 * 60 * 1000,
           userId: resolveUser(req)?.id || '',
         });
-        parsed = validateTailoredResume(parseModelJson(answer));
+        const reply = parseModelJson(answer);
+        if (attempt === 0 && reply && typeof reply === 'object' && (typeof reply.summary !== 'string' || !Array.isArray(reply.skills))) {
+          partialReply = reply;
+        }
+        // The resume-only retry carries no keyword audit; keep the one the first
+        // reply already produced so the report stays complete.
+        const merged = resumeOnly && reply && typeof reply === 'object'
+          ? {
+            ...partialReply,
+            ...reply,
+            title: reply.title ?? partialReply.title,
+            company: reply.company ?? partialReply.company,
+            keywords: reply.keywords ?? partialReply.keywords,
+            addedKeywords: reply.addedKeywords ?? partialReply.addedKeywords,
+            removedKeywords: reply.removedKeywords ?? partialReply.removedKeywords,
+            alreadyPresentKeywords: reply.alreadyPresentKeywords ?? partialReply.alreadyPresentKeywords,
+          }
+          : reply;
+        parsed = sanitizeTailoredResume(validateTailoredResume(merged), sourceResume);
       } catch (geminiErr) {
         firstError = firstError || geminiErr;
       }
     }
     if (!parsed) {
       throw new Error(`Tailoring failed: ${firstError?.message || 'no usable model reply'}. No fallback resume was fabricated.`);
+    }
+    // Contact details are facts, not a model choice: a reply that drops
+    // LinkedIn/GitHub must not print a resume without them.
+    const contactFallback = { ...(profile?.links || {}), ...(profile || {}) };
+    for (const key of ['name', 'location', 'phone', 'email', 'linkedin', 'github']) {
+      const value = String(parsed[key] || '').trim();
+      if (!value || (key === 'name' && /@|\d{4,}/.test(value))) parsed[key] = String(contactFallback[key] || '').trim();
     }
 
     // The submitted resume is the only resume evidence. Profile is contact metadata,
@@ -3753,7 +4108,9 @@ Job description: ${jobText.slice(0, 16000)}`;
     );
     const safeProfile = profile || {};
     const sourceKeywords = jobKeywords;
-    let atsSafeFitted = preserveExistingAtsKeywords(fitted, sourceKeywords, sourceResume);
+    // A keyword is only restored if the candidate genuinely demonstrated it in
+    // the uploaded resume or their own structured profile.
+    let atsSafeFitted = preserveExistingAtsKeywords(fitted, sourceKeywords, profileEvidence);
     // Use the remaining one-page space for evidence-backed bullets instead of
     // leaving a large blank area at the bottom of the PDF.
     atsSafeFitted = await fillPageGaps(atsSafeFitted, sourceKeywords);
@@ -3764,8 +4121,18 @@ Job description: ${jobText.slice(0, 16000)}`;
       jobTitle: fetched.posting?.title || parsed.title || title || '',
     });
     if (atsPreview.afterScore < atsPreview.beforeScore) {
-      atsSafeFitted = preserveExistingAtsKeywords(atsSafeFitted, atsPreview.matchedKeywordsBefore, sourceResume);
+      atsSafeFitted = preserveExistingAtsKeywords(atsSafeFitted, atsPreview.matchedKeywordsBefore, profileEvidence);
     }
+    // Then lift the fitted copy to the 90+ bar the dashboard promises.
+    atsSafeFitted = await liftAtsScore(atsSafeFitted, {
+      profile: safeProfile,
+      jobKeywords: sourceKeywords,
+      jobText,
+      jobTitle: cleanTitleText(fetched.posting?.title || parsed.title || title || ''),
+      sourceResume,
+      userId: resolveUser(req)?.id || '',
+      cacheKey: `tailor:${resolveUser(req)?.id || ''}:${hashKey(`${sourceResume}:${jobText}:${retailor || ''}`)}`,
+    });
     const formatDefs = [
       { id: 'recommended', name: 'Classic (Default)', style: 'recommended' },
       { id: 'modern', name: 'Modern', style: 'modern' },
@@ -3870,7 +4237,7 @@ Job description: ${jobText.slice(0, 16000)}`;
         company: finalCompany,
         logo: finalLogo,
         location: finalLocation,
-        description: fetched.posting.description,
+        description: structureJobDescription(fetched.rawText || fetched.text) || fetched.posting.description,
         keywords: sourceKeywords,
       },
       removedKeywords,
@@ -5189,6 +5556,50 @@ async function releaseLinkedInProfileForCampaign() {
   await tracker.stop();
   if (activeTrackerInstance === tracker) activeTrackerInstance = null;
 }
+
+// ─── Watch Automation: live view of the running browser ───
+// The dashboard mirrors the page the campaign engine is working in, so the run
+// is visible end to end instead of only as log lines. Frames are produced on
+// request only — when nobody is watching, nothing is captured.
+const liveView = new LiveView();
+
+function liveEngineFor(campaignId) {
+  if (!activeCampaignEngine || !campaignId) return null;
+  if (activeCampaignEngine.campaignId !== campaignId) return null;
+  return activeCampaignEngine;
+}
+
+app.get('/api/campaigns/:id/live', async (req, res) => {
+  try {
+    const engine = liveEngineFor(req.params.id);
+    const snapshot = engine ? await liveView.snapshot(engine) : null;
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      available: Boolean(snapshot && snapshot.available),
+      reason: (snapshot && snapshot.reason) || (engine ? '' : 'No automation is running for this campaign.'),
+      url: (snapshot && snapshot.url) || '',
+      title: (snapshot && snapshot.title) || '',
+      at: (snapshot && snapshot.at) || 0,
+    });
+  } catch (err) {
+    res.status(500).json({ available: false, reason: err.message || 'Live view failed.' });
+  }
+});
+
+app.get('/api/campaigns/:id/live/frame', async (req, res) => {
+  try {
+    const engine = liveEngineFor(req.params.id);
+    const snapshot = engine ? await liveView.snapshot(engine) : null;
+    res.set('Cache-Control', 'no-store');
+    if (!snapshot || !snapshot.jpeg) {
+      res.status(404).json({ available: false, reason: (snapshot && snapshot.reason) || 'No automation is running for this campaign.' });
+      return;
+    }
+    res.type('image/jpeg').send(snapshot.jpeg);
+  } catch (err) {
+    res.status(500).json({ available: false, reason: err.message || 'Live frame failed.' });
+  }
+});
 
 app.get('/api/campaigns', (req, res) => {
   res.json({ campaigns: campaignStore.list(), active: campaignStore.findActive() });

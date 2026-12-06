@@ -14,6 +14,7 @@ import { shortenJobTitle } from './jobTitle';
 import { mapProfileForBackend, extractResumeLocation, profileResumeText, keywordAudit, scoreValue, extractProfilePdf, matchJobFromTailored } from './JobAnalyzerModal.helpers';
 import { calculateMatchScore } from '../lib/matchScore';
 import MatchScore from './MatchScore';
+import JobAnalyzerModalV3 from './JobAnalyzerModalV3';
 import './JobAnalyzerModal.css';
 
 /* ── helpers ─────────────────────────────────────────────── */
@@ -44,7 +45,7 @@ function normalizeJobLinkKey(value) {
   try {
     const url = new URL(String(value));
     url.hash = '';
-    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'gclid', 'fbclid', 'ref', 'source']
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'gclid', 'fbclid', 'ref', 'source', 'refId', 'trackingId', 'position', 'pageNum', 'trk', 'originalSubdomain']
       .forEach((p) => url.searchParams.delete(p));
     let s = url.toString();
     while (s.endsWith('/')) s = s.slice(0, -1);
@@ -52,6 +53,33 @@ function normalizeJobLinkKey(value) {
   } catch {
     return String(value || '').trim().toLowerCase();
   }
+}
+
+// LinkedIn job links: the posting's numeric ID sits at the end of the slug.
+// LinkedIn copies links with per-visit tracking params, and `/jobs/view/` on
+// its own is the jobs home (no job ID), which the server used to answer with a
+// misleading "careers listing" error.
+const LINKEDIN_JOB_ID_RE = /linkedin\.com\/jobs\/(?:view|collections|job-posting)\/(?:[^/?#]*-)?(\d{6,})(?:[/?#]|$)/i;
+const LINKEDIN_JOBS_URL_RE = /^https?:\/\/(?:[a-z0-9-]{2,63}\.)?linkedin\.com\/jobs\//i;
+const LINKEDIN_TRACKING_PARAMS = ['refId', 'trackingId', 'position', 'pageNum', 'trk', 'originalSubdomain', 'lipi', 'midToken', 'midSig', 'eBP', 'lgCta', 'lgTemp'];
+
+function normalizePastedJobUrl(value) {
+  const raw = String(value || '').trim();
+  if (!LINKEDIN_JOBS_URL_RE.test(raw)) return raw;
+  try {
+    const url = new URL(raw);
+    LINKEDIN_TRACKING_PARAMS.forEach((param) => url.searchParams.delete(param));
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return raw;
+  }
+}
+
+function linkedInLinkProblem(value) {
+  const raw = String(value || '').trim();
+  if (!LINKEDIN_JOBS_URL_RE.test(raw) || LINKEDIN_JOB_ID_RE.test(raw)) return '';
+  return 'That LinkedIn link has no job ID, so HAMZOOH cannot tell which job it is. Open the job on LinkedIn and copy the full job-page address — it ends with the job number (for example https://www.linkedin.com/jobs/view/4489585002/).';
 }
 
 // A job already posted in the portal (by admin/recruiter or earlier import)?
@@ -205,8 +233,11 @@ export default function JobAnalyzerModal({ isOpen, onClose, initialUrl = '', onA
   /* ── Apply with Hamzooh: find-or-create the job, then open the apply flow ── */
   const handleApplyWithHamzooh = async (e) => {
     if (e) e.preventDefault();
-    const link = jobUrl.trim();
-    if (!link) return;
+    const link = normalizePastedJobUrl(jobUrl);
+    if (!link) {
+      setErrorMsg('Enter a valid job link starting with https://');
+      return;
+    }
 
     let parsed;
     try {
@@ -217,6 +248,12 @@ export default function JobAnalyzerModal({ isOpen, onClose, initialUrl = '', onA
     }
     if (!/^https?:$/.test(parsed.protocol)) {
       setErrorMsg('Enter a valid job link starting with https://');
+      return;
+    }
+
+    const linkedInProblem = linkedInLinkProblem(link);
+    if (linkedInProblem) {
+      setErrorMsg(linkedInProblem);
       return;
     }
 
@@ -297,7 +334,7 @@ export default function JobAnalyzerModal({ isOpen, onClose, initialUrl = '', onA
       }
 
       const result = await api.tailorExternalJob({
-        url: jobUrl.trim(),
+        url: normalizePastedJobUrl(jobUrl),
         profile: mappedProfile,
         resumeText: originalSourceText,
         template: getSelectedTemplateId(),
@@ -429,6 +466,23 @@ export default function JobAnalyzerModal({ isOpen, onClose, initialUrl = '', onA
     return { keyword, status, tagIcon, before: exactBefore, added: exactAfter && !exactBefore };
   });
   const scoreDelta = tailoredData?.scoreDelta ?? ((afterScore !== null && beforeScore !== null) ? afterScore - beforeScore : null);
+
+  // Dashboard "Add Job Link" uses the v3 split layout. All import / validation /
+  // navigation logic stays here in handleApplyWithHamzooh; the v3 component is
+  // only the presentation shell.
+  if (step === 'input' && applyMode) {
+    return (
+      <JobAnalyzerModalV3
+        open={isOpen}
+        onClose={onClose}
+        jobUrl={jobUrl}
+        setJobUrl={setJobUrl}
+        onApply={handleApplyWithHamzooh}
+        applyBusy={applyBusy}
+        error={errorMsg}
+      />
+    );
+  }
 
   return (
     <div style={modalOverlayStyle} onClick={onClose}>

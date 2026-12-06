@@ -19,6 +19,7 @@ import { useAuth } from '../lib/auth';
 import { profileStore, getUserName } from '../lib/api';
 import { useConnectStatus } from '../lib/connectStatus';
 import PawLogo from './PawLogo';
+import UserAvatar from './UserAvatar';
 
 const LinkedinIcon = ({ size = 18 }) => (
   <svg
@@ -243,11 +244,7 @@ export default function Sidebar({ open, onClose }) {
                 />
               </svg>
               <div className="sidebar-avatar-inner">
-                {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt={name} />
-                ) : (
-                  <span>{initials}</span>
-                )}
+                <UserAvatar src={user?.avatarUrl} name={name} initials={initials} />
               </div>
             </div>
 

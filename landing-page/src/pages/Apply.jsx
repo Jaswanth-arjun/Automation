@@ -17,6 +17,7 @@ import { calculateAtsScore } from '../lib/atsScore';
 import { calculateMatchScore } from '../lib/matchScore';
 import { useAuth } from '../lib/auth';
 import CampaignStatus from '../components/CampaignStatus';
+import LiveAutomationView from '../components/LiveAutomationView';
 import { ResumeRichEditor } from '../components/JobAnalyzerModal';
 import { keywordAudit, scoreValue, scoreLabel, mapProfileForBackend, extractProfilePdf } from '../components/JobAnalyzerModal.helpers';
 import MatchScore from '../components/MatchScore';
@@ -771,13 +772,23 @@ export default function Apply() {
     setTimeout(() => setCopiedNoteIndex(null), 2500);
   };
 
-  // Tailor Resume — generate a real tailored PDF + ATS report for this job
-  const handleTailorResume = async () => {
+  // Tailor Resume — generate a real tailored PDF + ATS report for this job.
+  // Re-tailor passes `force` so the server regenerates instead of answering from
+  // the 30-minute prompt cache with the exact resume the user already has.
+  const handleTailorResume = async (options) => {
+    const force = Boolean(options && options.force);
+    if (isTailoring) return;
     setIsTailoring(true);
     setTailorError('');
     try {
       const link = job?.applyLink || job?.url || window.location.href;
-      const active = activeResume || resumes[0];
+      // A previously tailored resume must never be the source of the next
+      // tailoring run: always rewrite from the user's own uploaded resume.
+      const originals = resumes.filter(r => !r.tailored);
+      const active = (activeResume && !activeResume.tailored ? activeResume : null)
+        || originals.find(r => r.text)
+        || activeResume
+        || resumes[0];
       // Prefer the uploaded PDF text (it carries every section, experience
       // included). The structured-field fallback only lists titles and loses
       // internships, which silently dropped the EXPERIENCE section.
@@ -814,9 +825,16 @@ export default function Apply() {
         url: link,
         profile: mappedProfile,
         resumeText,
+        // The saved posting already carries the full description. Sending it
+        // keeps the optimiser and the ATS report on the same job text instead
+        // of re-fetching a listing page that contains every role at the company.
+        jobDescription: job?.description || '',
+        title: job?.title || '',
+        company: job?.company || '',
         jobId: jobId || job?.id || '',
         jobSkills: jobSkillKeywords,
         template: getSelectedTemplateId(),
+        ...(force ? { retailor: Date.now() } : {}),
       });
 
       const chosen = result.formats?.find(f => f.id === result.recommendedId) || result.formats?.[0];
@@ -833,6 +851,9 @@ export default function Apply() {
         type: 'application/pdf',
         text: chosen.plainText || result.plainText || '',
         pdfBase64: chosen.pdfBase64,
+        // Marked so the next tailoring run reads the uploaded resume, never
+        // this generated one.
+        tailored: true,
         jobUrl: link,
         jobId,
         company: job?.company || '',
@@ -864,9 +885,13 @@ export default function Apply() {
       } else if (raw) {
         message = raw;
       }
-      setTailorResult(null);
-      setTailoredPdfBase64(null);
-      setTailoredFileName('');
+      // A failed re-tailor keeps the resume the user already has; only the
+      // first attempt clears the (empty) report.
+      if (!force) {
+        setTailorResult(null);
+        setTailoredPdfBase64(null);
+        setTailoredFileName('');
+      }
       setTailorError(message);
     } finally {
       setIsTailoring(false);
@@ -1954,7 +1979,7 @@ export default function Apply() {
           boxShadow: '0 12px 30px rgba(0,0,0,0.12)'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: '1 1 420px', minWidth: 0 }}>
           {Boolean(job.companyLogoUrl || job.logo || job.company) && (
             <img
               src={job.companyLogoUrl || job.logo || `https://logos.hunter.io/${(job.company || '').toLowerCase().replace(/[^a-z0-9]/g, '')}.com`}
@@ -1969,7 +1994,7 @@ export default function Apply() {
           <div style={{ width: '56px', height: '56px', borderRadius: '14px', background: '#445cf5', color: '#fff', display: (job.companyLogoUrl || job.logo) ? 'none' : 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800', fontSize: '22px' }}>
             {job.company?.[0] || '?'}
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
               <span style={{ background: '#445cf5', color: '#fff', fontSize: '10px', fontWeight: '800', padding: '2px 8px', borderRadius: '12px', textTransform: 'uppercase' }}>
                 HAMZOOH Smart Outreach
@@ -1989,8 +2014,8 @@ export default function Apply() {
           </div>
         </div>
 
-        {/* Match Score Chip */}
-        <div style={{ background: 'rgba(255,255,255,0.08)', padding: '12px 18px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.12)', textAlign: 'right' }}>
+        {/* Match Score Chip — stays on the right of the banner, never wraps below the title */}
+        <div style={{ flex: '0 0 auto', marginLeft: 'auto', background: 'rgba(255,255,255,0.08)', padding: '12px 18px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.12)', textAlign: 'right' }}>
           <div style={{ fontSize: '11px', color: '#aaa', textTransform: 'uppercase', fontWeight: '700' }}>Job Match</div>
           {hasMatchScore ? (
             <div style={{ fontSize: '20px', fontWeight: '800', color: matchResult.score >= 70 ? '#22a65b' : matchResult.score >= 40 ? '#d4920a' : '#ef4444' }}>
@@ -2875,18 +2900,17 @@ export default function Apply() {
                       Watch Automation
                     </label>
                     <div style={{ fontSize: '11px', color: '#94a3b8', marginBottom: '6px', lineHeight: '1.2' }}>
-                      {liWatchLive ? 'Live browser window opens' : 'Runs silently in background'}
+                      {liWatchLive ? 'Live view mirrors the browser here' : 'Runs silently in background'}
                     </div>
                     <button
                       onClick={() => setLiWatchLive(!liWatchLive)}
-                      disabled={liIsRunning}
                       style={{
                         width: '100%', padding: '12px 16px',
                         border: liWatchLive ? '1.5px solid #16a34a' : '1px solid #e2e8f0',
                         borderRadius: '10px', fontSize: '13px', fontWeight: '700',
                         background: liWatchLive ? '#f0fdf4' : '#ffffff',
                         color: liWatchLive ? '#15803d' : '#64748b',
-                        cursor: liIsRunning ? 'not-allowed' : 'pointer',
+                        cursor: 'pointer',
                         display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
                       }}
                     >
@@ -2959,6 +2983,17 @@ export default function Apply() {
                   )}
                 </div>
 
+                {/* Watch Automation: live mirror of the browser the campaign is driving */}
+                {liWatchLive && liCampaign?.id && (
+                  <div style={{ marginTop: '18px' }}>
+                    <LiveAutomationView
+                      campaignId={liCampaign.id}
+                      active={liIsRunning}
+                      company={liCompany}
+                    />
+                  </div>
+                )}
+
                 {/* Live stage progress + activity log for this job's campaign */}
                 <div style={{ marginTop: '18px' }}>
                   <CampaignStatus
@@ -3030,11 +3065,8 @@ export default function Apply() {
       {activeTab === 'tailor' && (
         <div style={{ display: 'flex', flexDirection: 'column', background: '#ffffff', border: '1px solid #e5e5e0', borderRadius: '16px', padding: '28px', boxShadow: '0 4px 16px rgba(0,0,0,0.03)' }}>
           <div style={{ marginBottom: '22px' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#eef2ff', color: '#3730a3', fontSize: '10.5px', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: '20px', marginBottom: '10px' }}>
-              <Sparkles size={12} /> Step 1 · Tailor
-            </span>
             <h2 style={{ fontSize: '18px', fontWeight: '800', color: '#171817', margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Sparkles style={{ color: '#445cf5' }} size={20} /> Tailor Your Resume to This Job
+              <Sparkles style={{ color: '#445cf5' }} size={20} /> Step 1: Tailor Your Resume to This Job
             </h2>
             <p style={{ fontSize: '13.5px', color: '#555852', margin: 0, lineHeight: '1.5' }}>
               Optimize your resume keywords for ATS scanners and align it with the exact requirements of <strong>{job.title}</strong> at <strong>{job.company}</strong>. Your tailored resume is used in the next steps.
@@ -3045,19 +3077,20 @@ export default function Apply() {
               sees job match first, then the resume/cover-letter controls. */}
           <div style={{ order: 2 }}>
           {!tailorResult ? (
-            <div className="tailor-cta">
-              <span className="tailor-cta-icon"><Sparkles size={22} /></span>
-              <div className="tailor-cta-copy">
-                <h3>Tailor resume for {job.title}</h3>
-                <p>Re-align your resume highlights with this job description and cover more of its keywords. Takes a few seconds.</p>
+            <div className="tailor-start">
+              <span className="tailor-start-icon"><Sparkles size={18} /></span>
+              <div className="tailor-start-copy">
+                <h3>Tailor resume for this role</h3>
+                <p>Re-align your resume highlights with the job description and cover more of its keywords. Takes a few seconds.</p>
               </div>
               <button
-                className="btn-accent tailor-cta-btn"
+                type="button"
+                className="btn-accent tailor-start-btn"
                 onClick={handleTailorResume}
                 disabled={isTailoring}
               >
-                {isTailoring ? <RefreshCw size={16} className="spin" /> : <Sparkles size={16} />}
-                {isTailoring ? 'Optimizing Resume...' : 'Tailor Resume Now'}
+                {isTailoring ? <RefreshCw size={15} className="spin" /> : <Sparkles size={15} />}
+                {isTailoring ? 'Optimizing…' : 'Tailor Resume Now'}
               </button>
             </div>
           ) : (
@@ -3094,7 +3127,7 @@ export default function Apply() {
                     <button className="btn-ghost" onClick={() => setEditorState({ formatId, format: chosenFormat })} style={tailorActionBtn}>
                       <Pencil size={15} /> Edit
                     </button>
-                    <button className="btn-ghost" onClick={handleTailorResume} disabled={isTailoring} style={tailorRowEndBtn}>
+                    <button className="btn-ghost" onClick={() => handleTailorResume({ force: true })} disabled={isTailoring} style={tailorRowEndBtn}>
                       {isTailoring ? <RefreshCw size={15} className="spin" /> : <Sparkles size={15} />}
                       {isTailoring ? 'Re-tailoring...' : 'Re-tailor'}
                     </button>
