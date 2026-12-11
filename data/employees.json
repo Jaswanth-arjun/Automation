@@ -1,5 +1,187 @@
 [
   {
+    "id": "e5466bc8-49c1-483a-97f7-3d2eadc5b43c",
+    "sno": 2164,
+    "name": "Stripe People Operations",
+    "company": "Stripe",
+    "role": "People Operations & Human Resources at Stripe",
+    "email": "hr@stripe.com",
+    "details": "Verified Inbound (Google Workspace)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "40c31e4d-52d8-46b0-9d2a-a8a234167041",
+    "sno": 2163,
+    "name": "Stripe Careers",
+    "company": "Stripe",
+    "role": "Hiring & Referrals Team at Stripe",
+    "email": "careers@stripe.com",
+    "details": "Verified Inbound (Google Workspace)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "a7074651-4445-4090-9621-80190a0e49ab",
+    "sno": 2162,
+    "name": "Stripe Talent Team",
+    "company": "Stripe",
+    "role": "Technical Recruiting & Talent Acquisition at Stripe",
+    "email": "recruiting@stripe.com",
+    "details": "Verified Inbound (Google Workspace)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "9ee85a14-b548-4cb0-ab02-f795c0d6ac26",
+    "sno": 2161,
+    "name": "Marissa Griffin",
+    "company": "Stripe",
+    "role": "Marketing Operations Manager",
+    "email": "marissa@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "fcff8569-9733-42bf-a6dc-9f235f87b9a9",
+    "sno": 2160,
+    "name": "Dana Hoffmann",
+    "company": "Stripe",
+    "role": "Finance Director",
+    "email": "dana@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "0c7b1a16-135d-4ec6-b300-85cf1a90d3ca",
+    "sno": 2159,
+    "name": "Humberto Reboredo",
+    "company": "Stripe",
+    "role": "Policy Executive Director",
+    "email": "humberto@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "a62eaa9c-de65-421a-859b-75358a35d918",
+    "sno": 2158,
+    "name": "David Singleton",
+    "company": "Stripe",
+    "role": "CTO",
+    "email": "david.singleton@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "ffd94e57-9ea9-4c49-b10d-6e50149ec7ec",
+    "sno": 2157,
+    "name": "Katie Dill",
+    "company": "Stripe",
+    "role": "Head Of Design",
+    "email": "katiedill@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "dd0f8be7-530e-429c-903a-31e4a3abb6dc",
+    "sno": 2156,
+    "name": "Oscar Carreno",
+    "company": "Stripe",
+    "role": "Independent Contractor",
+    "email": "oscar@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "fa638d00-5f41-4bbe-921a-9ff2f4e6012f",
+    "sno": 2155,
+    "name": "Jonas Lim",
+    "company": "Stripe",
+    "role": "Director of Solutions Architecture",
+    "email": "jonas@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "1b112215-527d-4d93-bc60-58565f0ceaee",
+    "sno": 2154,
+    "name": "Jeff Titterton",
+    "company": "Stripe",
+    "role": "CMO",
+    "email": "jtitterton@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "639bc7d3-17da-41ce-8a1c-3005302c874d",
+    "sno": 2153,
+    "name": "Eileen O’mara",
+    "company": "Stripe",
+    "role": "CRO",
+    "email": "eileen.omara@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
+    "id": "82b84124-e1e8-4a23-bc03-4ec06269b55b",
+    "sno": 2152,
+    "name": "Jane Underwood",
+    "company": "Stripe",
+    "role": "Managing Director",
+    "email": "jane@stripe.com",
+    "details": "Hunter.io API (Verified)",
+    "source": "auto-discovery",
+    "companies": [
+      "Stripe"
+    ],
+    "createdAt": "2026-12-11T04:12:12.768Z"
+  },
+  {
     "id": "fcd2e57a-af03-4a0c-809e-65d96be07d6d",
     "sno": 2151,
     "name": "Thales People Operations",

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Radio, RefreshCw } from 'lucide-react';
+import { Radio, RefreshCw, X } from 'lucide-react';
 import { api } from '../lib/api';
 import './LiveAutomationView.css';
 
@@ -18,7 +18,7 @@ function shortUrl(url) {
  * Frames are only requested while this component is mounted, which is why the
  * dashboard shows nothing at all while watch mode is off.
  */
-export default function LiveAutomationView({ campaignId = '', active = false, company = '' }) {
+export default function LiveAutomationView({ campaignId = '', active = false, company = '', onDisable = null }) {
   const [meta, setMeta] = useState(null);
   const [frameSrc, setFrameSrc] = useState('');
   const [seenFrame, setSeenFrame] = useState(false);
@@ -73,10 +73,23 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
     <div className="lv">
       <div className="lv-head">
         <span className="lv-title"><Radio size={13} /> Live automation</span>
-        <span className={`lv-state ${active && live ? 'is-live' : ''}`}>
-          <i />
-          {stateLabel}
-        </span>
+        <div className="lv-head-actions">
+          <span className={`lv-state ${active && live ? 'is-live' : ''}`}>
+            <i />
+            {stateLabel}
+          </span>
+          {onDisable ? (
+            <button
+              type="button"
+              className="lv-disable"
+              onClick={onDisable}
+              aria-label="Disable browser mirroring"
+              title="Disable browser mirroring (the campaign keeps running in the background)"
+            >
+              <X size={12} /> Disable mirror
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="lv-window">

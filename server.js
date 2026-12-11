@@ -5602,7 +5602,10 @@ app.get('/api/campaigns/:id/live/frame', async (req, res) => {
 });
 
 app.get('/api/campaigns', (req, res) => {
-  res.json({ campaigns: campaignStore.list(), active: campaignStore.findActive() });
+  // Stopped campaigns keep their saved progress for a later resume, but they are
+  // not history the dashboard should keep showing.
+  const campaigns = campaignStore.list().filter((campaign) => campaign.status !== 'stopped');
+  res.json({ campaigns, active: campaignStore.findActive() });
 });
 
 app.get('/api/campaigns/active', (req, res) => {
@@ -5683,7 +5686,7 @@ app.post('/api/campaigns', async (req, res) => {
     // the same job: resume it instead of starting a duplicate that would message
     // the same people twice.
     const resumable = campaignStore.list().find((item) => (
-      ['paused', 'needs_attention'].includes(item.status)
+      ['paused', 'stopped', 'needs_attention'].includes(item.status)
       && sameCampaignTarget(item.company, company)
       && sameCampaignTarget(item.role, role)
     ));
@@ -5810,7 +5813,7 @@ app.post('/api/campaigns/:id/stop', async (req, res) => {
     await activeCampaignEngine.stop();
     activeCampaignEngine = null;
   } else {
-    campaignStore.update(campaign.id, { status: 'paused', lastActivity: 'Stopped by user.' });
+    campaignStore.update(campaign.id, { status: 'stopped', lastActivity: 'Stopped by user.' });
   }
   const updated = campaignStore.get(campaign.id);
   broadcastCampaign(updated);

@@ -19,6 +19,7 @@ const STATUS_META = {
   queued: { label: 'Queued', tone: 'warn' },
   running: { label: 'Running', tone: 'warn' },
   paused: { label: 'Paused', tone: 'neutral' },
+  stopped: { label: 'Stopped', tone: 'neutral' },
   waiting: { label: 'Waiting', tone: 'accent' },
   needs_attention: { label: 'Needs Attention', tone: 'danger' },
   completed: { label: 'Campaign Completed', tone: 'success' },
@@ -107,6 +108,9 @@ export default function CampaignStatus({
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [logOpen, setLogOpen] = useState(Boolean(defaultOpenLog));
+  // The card body (progress, counts, stages, activity log) folds away behind the
+  // chevron at the top-right, so a long finished campaign can be tucked up.
+  const [expanded, setExpanded] = useState(true);
   const socketRef = useRef(null);
   const campaignRef = useRef(null);
   const onChangeRef = useRef(onChange);
@@ -155,7 +159,10 @@ export default function CampaignStatus({
       // whichever campaign happens to be newest.
       if (boundRef.current) {
         const res = await api.getCampaign(boundRef.current);
-        setCampaign(res?.campaign || null);
+        const next = res?.campaign || null;
+        // A stopped campaign is intentionally hidden until the user starts the
+        // same job again; its saved progress stays in the backend.
+        setCampaign(next && next.status !== 'stopped' ? next : null);
         setError('');
         errorCountRef.current = 0; // Reset error count on success
         return;
@@ -166,7 +173,7 @@ export default function CampaignStatus({
 
       const res = await api.getActiveCampaign();
       const active = res?.active || null;
-      if (active && sameCompany(active)) {
+      if (active && active.status !== 'stopped' && sameCompany(active)) {
         setCampaign(active);
         setError('');
         errorCountRef.current = 0; // Reset error count on success
@@ -174,7 +181,9 @@ export default function CampaignStatus({
       }
 
       const list = await api.listCampaigns();
-      const campaigns = (list?.campaigns || []).filter(sameCompany);
+      const campaigns = (list?.campaigns || [])
+        .filter((item) => item.status !== 'stopped')
+        .filter(sameCompany);
       setCampaign(campaigns[0] || null);
       setError('');
       errorCountRef.current = 0; // Reset error count on success
@@ -218,6 +227,10 @@ export default function CampaignStatus({
         // Never let another campaign overwrite a card that is bound to one job.
         if (boundRef.current && incoming.id !== boundRef.current) return;
         if (filterByCompany && company && String(incoming.company || '').toLowerCase() !== String(company).toLowerCase()) return;
+        if (incoming.status === 'stopped') {
+          setCampaign((current) => (current && current.id === incoming.id ? null : current));
+          return;
+        }
         setCampaign((current) => (message.type === 'init' && current ? current : incoming));
       };
       socket.onclose = () => {
@@ -352,6 +365,10 @@ export default function CampaignStatus({
     return [...list].reverse();
   }, [campaign]);
 
+  // A stopped campaign is hidden everywhere; it stays saved in the backend so
+  // starting the same company + role picks it up from where it stopped.
+  if (campaign && campaign.status === 'stopped') return null;
+
   if (loading) {
     return (
       <div className={`cst cst-${variant}`}>
@@ -374,102 +391,136 @@ export default function CampaignStatus({
 
   return (
     <div className={`cst cst-${variant}`}>
-      <div className="cst-head">
-        <div className="cst-title">
-          <span className="cst-name">{campaign.name}</span>
-          <span className={`cst-pill is-${meta.tone}`}>{meta.label}</span>
-        </div>
-        <div className="cst-targets">
-          <span><b>{campaign.company}</b> · {campaign.role || 'role not set'}</span>
-        </div>
-      </div>
-
-      <div className="cst-stage-row">
-        <span className="cst-stage">
-          <Clock size={12} />
-          {stageLabel(campaign.stage) || 'Preparing'}
-        </span>
-        <span className="cst-pct">{progressPct}%</span>
-      </div>
-      <div className="cst-progress"><span style={{ width: `${progressPct}%` }} /></div>
-
-      <div className="cst-counts">
-        <div className="cst-count"><b>{total}</b><span>Eligible</span></div>
-        <div className="cst-count"><b>{processed}</b><span>Processed</span></div>
-        <div className="cst-count"><b>{stats.messagesSent || 0}</b><span>Messages</span></div>
-        <div className="cst-count"><b>{stats.invitesSent || 0}</b><span>Invites</span></div>
-        <div className="cst-count"><b>{stats.skipped || 0}</b><span>Skipped</span></div>
-        <div className="cst-count"><b>{stats.failed || 0}</b><span>Failed</span></div>
-        <div className="cst-count"><b>{remaining}</b><span>Remaining</span></div>
-      </div>
-
-      {(stage1 || stage2) && (
-        <div className="cst-two-stage">
-          {stage1 && (
-            <div className="cst-stage-block">
-              <div className="cst-stage-block-head">
-                <span>Messages to Network (Existing Connections)</span>
-                <span className={`cst-pill is-${(STAGE_STATUS[stage1.status] || STAGE_STATUS.pending).tone}`}>
-                  {(STAGE_STATUS[stage1.status] || STAGE_STATUS.pending).label}
-                </span>
-              </div>
-              <div className="cst-stage-block-sub">
-                {campaign.company} · existing 1st-degree connections · no role filter
-              </div>
-              <div className="cst-counts">
-                <div className="cst-count"><b>{stage1.target}</b><span>Target</span></div>
-                <div className="cst-count"><b>{stage1.matched}</b><span>1st-Degree</span></div>
-                <div className="cst-count"><b>{stage1.eligible}</b><span>Eligible</span></div>
-                <div className="cst-count"><b>{stage1.sent}</b><span>Referrals</span></div>
-                <div className="cst-count"><b>{stage1.failed}</b><span>Failed</span></div>
-                <div className="cst-count"><b>{stage1.skipped}</b><span>Skipped</span></div>
-                <div className="cst-count"><b>{stage1.remaining}</b><span>Remaining</span></div>
-              </div>
-            </div>
-          )}
-
-          {stage2 && stage2.roles.length > 0 && (
-            <div className="cst-stage-block">
-              <div className="cst-stage-block-head">
-                <span>New Connection Requests (Per Role)</span>
-                <span className={`cst-pill is-${(STAGE_STATUS[stage2.status] || STAGE_STATUS.pending).tone}`}>
-                  {(STAGE_STATUS[stage2.status] || STAGE_STATUS.pending).label}
-                </span>
-              </div>
-              <div className="cst-roles">
-                <div className="cst-roles-head">
-                  <span>Role</span>
-                  <span>Target</span>
-                  <span>Sent</span>
-                  <span>Failed</span>
-                  <span>Status</span>
-                </div>
-                {stage2.roles.map((row) => (
-                  <div key={row.role} className="cst-role-row">
-                    <span className="cst-role-name">{row.role}</span>
-                    <span>{row.target}</span>
-                    <span>{row.sent}</span>
-                    <span className={row.failed ? 'is-bad' : ''}>{row.failed}</span>
-                    <span className={`cst-role-status is-${(STAGE_STATUS[row.status] || STAGE_STATUS.pending).tone}`}>
-                      {(STAGE_STATUS[row.status] || STAGE_STATUS.pending).label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="cst-stage-block cst-overall">
-            <div className="cst-stage-block-head"><span>Overall campaign summary</span></div>
-            <div className="cst-counts is-five">
-              <div className="cst-count"><b>{stats.messagesSent || 0}</b><span>Referral Msgs</span></div>
-              <div className="cst-count"><b>{stats.invitesSent || 0}</b><span>Conn Requests</span></div>
-              <div className="cst-count"><b>{(stats.messagesSent || 0) + (stats.invitesSent || 0)}</b><span>Successful</span></div>
-              <div className="cst-count"><b>{stats.failed || 0}</b><span>Failed</span></div>
-              <div className="cst-count"><b>{stats.skipped || 0}</b><span>Skipped</span></div>
-            </div>
+      <div className="cst-head-row">
+        <div className="cst-head">
+          <div className="cst-title">
+            <span className="cst-name">{campaign.name}</span>
+            <span className={`cst-pill is-${meta.tone}`}>{meta.label}</span>
+          </div>
+          <div className="cst-targets">
+            <span><b>{campaign.company}</b> · {campaign.role || 'role not set'}</span>
           </div>
         </div>
+        <button
+          type="button"
+          className="cst-collapse"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          aria-label={expanded ? 'Hide campaign details' : 'Show campaign details'}
+          title={expanded ? 'Hide campaign details' : 'Show campaign details'}
+        >
+          <ChevronDown size={16} className={expanded ? 'is-open' : ''} />
+        </button>
+      </div>
+
+      {expanded && (
+        <>
+          <div className="cst-stage-row">
+            <span className="cst-stage">
+              <Clock size={12} />
+              {stageLabel(campaign.stage) || 'Preparing'}
+            </span>
+            <span className="cst-pct">{progressPct}%</span>
+          </div>
+          <div className="cst-progress"><span style={{ width: `${progressPct}%` }} /></div>
+
+          <div className="cst-counts">
+            <div className="cst-count"><b>{total}</b><span>Eligible</span></div>
+            <div className="cst-count"><b>{processed}</b><span>Processed</span></div>
+            <div className="cst-count"><b>{stats.messagesSent || 0}</b><span>Messages</span></div>
+            <div className="cst-count"><b>{stats.invitesSent || 0}</b><span>Invites</span></div>
+            <div className="cst-count"><b>{stats.skipped || 0}</b><span>Skipped</span></div>
+            <div className="cst-count"><b>{stats.failed || 0}</b><span>Failed</span></div>
+            <div className="cst-count"><b>{remaining}</b><span>Remaining</span></div>
+          </div>
+
+          {(stage1 || stage2) && (
+            <div className="cst-two-stage">
+              {stage1 && (
+                <div className="cst-stage-block">
+                  <div className="cst-stage-block-head">
+                    <span>Messages to Network (Existing Connections)</span>
+                    <span className={`cst-pill is-${(STAGE_STATUS[stage1.status] || STAGE_STATUS.pending).tone}`}>
+                      {(STAGE_STATUS[stage1.status] || STAGE_STATUS.pending).label}
+                    </span>
+                  </div>
+                  <div className="cst-stage-block-sub">
+                    {campaign.company} · existing 1st-degree connections · no role filter
+                  </div>
+                  <div className="cst-counts">
+                    <div className="cst-count"><b>{stage1.target}</b><span>Target</span></div>
+                    <div className="cst-count"><b>{stage1.matched}</b><span>1st-Degree</span></div>
+                    <div className="cst-count"><b>{stage1.eligible}</b><span>Eligible</span></div>
+                    <div className="cst-count"><b>{stage1.sent}</b><span>Referrals</span></div>
+                    <div className="cst-count"><b>{stage1.failed}</b><span>Failed</span></div>
+                    <div className="cst-count"><b>{stage1.skipped}</b><span>Skipped</span></div>
+                    <div className="cst-count"><b>{stage1.remaining}</b><span>Remaining</span></div>
+                  </div>
+                </div>
+              )}
+
+              {stage2 && stage2.roles.length > 0 && (
+                <div className="cst-stage-block">
+                  <div className="cst-stage-block-head">
+                    <span>New Connection Requests (Per Role)</span>
+                    <span className={`cst-pill is-${(STAGE_STATUS[stage2.status] || STAGE_STATUS.pending).tone}`}>
+                      {(STAGE_STATUS[stage2.status] || STAGE_STATUS.pending).label}
+                    </span>
+                  </div>
+                  <div className="cst-roles">
+                    <div className="cst-roles-head">
+                      <span>Role</span>
+                      <span>Target</span>
+                      <span>Sent</span>
+                      <span>Failed</span>
+                      <span>Status</span>
+                    </div>
+                    {stage2.roles.map((row) => (
+                      <div key={row.role} className="cst-role-row">
+                        <span className="cst-role-name">{row.role}</span>
+                        <span>{row.target}</span>
+                        <span>{row.sent}</span>
+                        <span className={row.failed ? 'is-bad' : ''}>{row.failed}</span>
+                        <span className={`cst-role-status is-${(STAGE_STATUS[row.status] || STAGE_STATUS.pending).tone}`}>
+                          {(STAGE_STATUS[row.status] || STAGE_STATUS.pending).label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="cst-stage-block cst-overall">
+                <div className="cst-stage-block-head"><span>Overall campaign summary</span></div>
+                <div className="cst-counts is-five">
+                  <div className="cst-count"><b>{stats.messagesSent || 0}</b><span>Referral Msgs</span></div>
+                  <div className="cst-count"><b>{stats.invitesSent || 0}</b><span>Conn Requests</span></div>
+                  <div className="cst-count"><b>{(stats.messagesSent || 0) + (stats.invitesSent || 0)}</b><span>Successful</span></div>
+                  <div className="cst-count"><b>{stats.failed || 0}</b><span>Failed</span></div>
+                  <div className="cst-count"><b>{stats.skipped || 0}</b><span>Skipped</span></div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {campaign.status === 'completed' && (
+            <div className="cst-done">
+              <CheckCircle2 size={14} />
+              <span>
+                Campaign completed — {stats.messagesSent || 0} people messaged, {stats.invitesSent || 0} connection requests sent,
+                {' '}{stats.skipped || 0} skipped, {stats.failed || 0} failed.
+              </span>
+            </div>
+          )}
+
+          {campaign.status !== 'completed' && (
+            <div className="cst-last">
+              <Hourglass size={12} />
+              <span>{campaign.lastActivity || 'No activity recorded yet.'}</span>
+              {campaign.finishedAt && <em>Finished {formatWhen(campaign.finishedAt)}</em>}
+            </div>
+          )}
+        </>
       )}
 
       {(campaign.error || error) && (
@@ -484,24 +535,6 @@ export default function CampaignStatus({
             <span>{error || campaign.error}</span>
             {campaign.errorStage && <em>While running: {stageLabel(campaign.errorStage)}</em>}
           </div>
-        </div>
-      )}
-
-      {campaign.status === 'completed' && (
-        <div className="cst-done">
-          <CheckCircle2 size={14} />
-          <span>
-            Campaign completed — {stats.messagesSent || 0} people messaged, {stats.invitesSent || 0} connection requests sent,
-            {' '}{stats.skipped || 0} skipped, {stats.failed || 0} failed.
-          </span>
-        </div>
-      )}
-
-      {campaign.status !== 'completed' && (
-        <div className="cst-last">
-          <Hourglass size={12} />
-          <span>{campaign.lastActivity || 'No activity recorded yet.'}</span>
-          {campaign.finishedAt && <em>Finished {formatWhen(campaign.finishedAt)}</em>}
         </div>
       )}
 
@@ -527,14 +560,22 @@ export default function CampaignStatus({
           </button>
         )}
         {showLog && people.length > 0 && (
-          <button type="button" className="cst-btn spend-ghost cst-log-toggle" onClick={() => { logTouchedRef.current = true; setLogOpen((v) => !v); }}>
+          <button
+            type="button"
+            className="cst-btn spend-ghost cst-log-toggle"
+            onClick={() => {
+              logTouchedRef.current = true;
+              setExpanded(true);
+              setLogOpen((v) => !v);
+            }}
+          >
             <ChevronDown size={13} className={logOpen ? 'is-open' : ''} />
             {logOpen ? 'Hide' : 'View'} activity ({people.filter((p) => p.result).length})
           </button>
         )}
       </div>
 
-      {logOpen && showLog && (
+      {expanded && logOpen && showLog && (
         <div className="cst-log">
           <div className="cst-log-head">
             <span>Person</span>

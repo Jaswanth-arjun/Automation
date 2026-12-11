@@ -458,6 +458,23 @@ export const applyProgressStore = {
     window.dispatchEvent(new Event('apply_progress_updated'));
     return all[key];
   },
+  unmark(jobId, stage) {
+    if (!jobId || !stage) return {};
+    const all = this.getAll();
+    const key = String(jobId);
+    const current = all[key];
+    if (!current) return {};
+    const next = { ...current };
+    delete next[stage];
+    if (Object.keys(next).length) {
+      all[key] = next;
+    } else {
+      delete all[key];
+    }
+    localStorage.setItem(APPLY_PROGRESS_KEY, JSON.stringify(all));
+    window.dispatchEvent(new Event('apply_progress_updated'));
+    return next;
+  },
   clear(jobId) {
     if (!jobId) return;
     const all = this.getAll();

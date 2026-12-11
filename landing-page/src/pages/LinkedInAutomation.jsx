@@ -425,7 +425,13 @@ export default function LinkedInAutomation() {
             setLiAccount(mine);
             setConnectPending(mine.status === 'pending_login');
           }
-          if (data.campaign) setCampaign((current) => current || data.campaign);
+          if (data.campaign) {
+            if (data.campaign.status === 'stopped') {
+              setCampaign((current) => (current && current.id === data.campaign.id ? null : current));
+            } else {
+              setCampaign((current) => current || data.campaign);
+            }
+          }
         } else if (type === 'linkedin_account') {
           if (data.userId === userId) {
             setLiAccount(data.account);
@@ -452,7 +458,13 @@ export default function LinkedInAutomation() {
           if (Array.isArray(data.connections)) setConnections(data.connections);
           if (data.analytics) setAnalytics(data.analytics);
         } else if (type === 'campaign_update') {
-          if (data) setCampaign(data);
+          if (data) {
+            if (data.status === 'stopped') {
+              setCampaign((current) => (current && current.id === data.id ? null : current));
+            } else {
+              setCampaign(data);
+            }
+          }
         }
       };
 
@@ -812,9 +824,12 @@ export default function LinkedInAutomation() {
   const handleStop = async () => {
     try {
       if (campaign && ['queued', 'running', 'waiting', 'paused', 'needs_attention'].includes(campaign.status)) {
-        const res = await api.stopCampaign(campaign.id);
-        if (res?.campaign) setCampaign(res.campaign);
-        flash('ok', 'Campaign stopped. Resume it any time from the campaign card.');
+        await api.stopCampaign(campaign.id);
+        // A stopped campaign is hidden; its saved progress is resumed the next
+        // time this company + role is started.
+        setCampaign(null);
+        setStatusInfo((current) => ({ ...(current || {}), status: 'idle' }));
+        flash('ok', 'Campaign stopped and hidden. Start the same company and role again to continue from here.');
         return;
       }
       await api.stopLinkedIn();
