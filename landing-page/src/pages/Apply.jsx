@@ -4,7 +4,7 @@ import {
   ArrowLeft, ArrowRight, Mail, FileText, Sparkles,
   Copy, Check, Send, Download, CheckCircle2,
   AlertCircle, RefreshCw,
-  Upload, Eye, EyeOff, ChevronRight, UserCheck, Target, X, Plus, Play, Square, Loader, Zap, Monitor, Pencil,
+  Upload, Eye, EyeOff, ChevronRight, ChevronDown, UserCheck, Target, X, Plus, Play, Square, Loader, Zap, Monitor, Pencil,
   Lock, Gem
 } from 'lucide-react';
 import { DEMO_JOBS } from '../lib/mockData';
@@ -520,7 +520,8 @@ export default function Apply() {
       } else {
         await api.stopLinkedIn();
       }
-      liFlash('Campaign stopped. You can resume it from the campaign card.', 'ok');
+      liFlash('Campaign stopped and hidden. Start this job again to continue from where it stopped.', 'ok');
+      applyProgressStore.unmark(jobId || job?.id, 'linkedin');
       setLiIsRunning(false);
     } catch (err) {
       liFlash(err.message || 'Failed to stop', 'err');
@@ -531,6 +532,8 @@ export default function Apply() {
   const [employeesLoading, setEmployeesLoading] = useState(false);
   // Counts come from the backend so the UI never invents locked contacts.
   const [contactAccess, setContactAccess] = useState(null);
+  // The contact list folds away behind the chevron in the card header.
+  const [employeesOpen, setEmployeesOpen] = useState(true);
 
   useEffect(() => {
     if (!job?.company) {
@@ -2221,28 +2224,59 @@ export default function Apply() {
               <h3 style={{ fontSize: '15px', fontWeight: '800', color: '#1a202c', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <UserCheck size={18} style={{ color: '#059669' }} /> Target Employee Outreach Contacts ({selectedEmployees.length} selected)
               </h3>
-              <button
-                onClick={handleDiscoverContacts}
-                disabled={isDiscovering || employeesLoading}
-                style={{
-                  background: isDiscovering ? '#f1f5f9' : '#ecfdf5',
-                  color: isDiscovering ? '#64748b' : '#059669',
-                  border: '1px solid #a7f3d0',
-                  borderRadius: '20px',
-                  padding: '6px 14px',
-                  fontSize: '12px',
-                  fontWeight: '700',
-                  cursor: isDiscovering ? 'not-allowed' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  transition: 'all 0.15s'
-                }}
-              >
-                <Sparkles size={13} />
-                {isDiscovering ? 'Discovering Contacts...' : 'Auto-Discover Contacts'}
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  onClick={handleDiscoverContacts}
+                  disabled={isDiscovering || employeesLoading}
+                  style={{
+                    background: isDiscovering ? '#f1f5f9' : '#ecfdf5',
+                    color: isDiscovering ? '#64748b' : '#059669',
+                    border: '1px solid #a7f3d0',
+                    borderRadius: '20px',
+                    padding: '6px 14px',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    cursor: isDiscovering ? 'not-allowed' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    transition: 'all 0.15s'
+                  }}
+                >
+                  <Sparkles size={13} />
+                  {isDiscovering ? 'Discovering Contacts...' : 'Auto-Discover Contacts'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEmployeesOpen((value) => !value)}
+                  aria-expanded={employeesOpen}
+                  aria-label={employeesOpen ? 'Hide outreach contacts' : 'Show outreach contacts'}
+                  title={employeesOpen ? 'Hide outreach contacts' : 'Show outreach contacts'}
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    padding: 0,
+                    borderRadius: '50%',
+                    border: '1px solid #e2e8f0',
+                    background: '#ffffff',
+                    color: '#475569',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                    transition: 'all 0.15s'
+                  }}
+                >
+                  <ChevronDown
+                    size={16}
+                    style={{ transform: employeesOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.18s ease' }}
+                  />
+                </button>
+              </div>
             </div>
+            {employeesOpen && (
+              <>
             <p style={{ fontSize: '12.5px', color: '#718096', margin: '0 0 16px' }}>
               Extracted from verified employee records for <strong>{job.company}</strong>. Each employee will receive a personalized version of your referral request.
             </p>
@@ -2423,6 +2457,8 @@ export default function Apply() {
                 </div>
               )}
             </div>
+              </>
+            )}
           </div>
 
           {/* HAMZOOH Agent Banner & Configuration Box */}
@@ -2779,6 +2815,26 @@ export default function Apply() {
                   </span>
                 </div>
 
+                {liWatchLive && liCampaign?.id && ['queued', 'running', 'waiting', 'paused', 'needs_attention'].includes(liCampaign.status) ? (
+                  /* Watch mode: the launcher form is disabled and the mirror takes
+                     its place. The disable button at the mirror's top-right brings
+                     the form back and stops mirroring; the campaign keeps running. */
+                  <div style={{
+                    padding: '10px',
+                    border: '2px solid #dc2626',
+                    borderRadius: '16px',
+                    background: '#fff5f5',
+                    boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.08)'
+                  }}>
+                    <LiveAutomationView
+                      campaignId={liCampaign.id}
+                      active={liIsRunning}
+                      company={liCompany}
+                      onDisable={() => setLiWatchLive(false)}
+                    />
+                  </div>
+                ) : (
+                  <>
                 {/* Target Company */}
                 <div style={{ marginBottom: '16px' }}>
                   <label style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '6px' }}>
@@ -2938,6 +2994,8 @@ export default function Apply() {
                     }}
                   />
                 </div>
+                  </>
+                )}
 
                 {/* Campaign Message */}
                 {liCampaignMsg && (
@@ -2983,34 +3041,29 @@ export default function Apply() {
                   )}
                 </div>
 
-                {/* Watch Automation: live mirror of the browser the campaign is driving */}
-                {liWatchLive && liCampaign?.id && (
+                {/* Live stage progress + activity log for this job's campaign.
+                    A stopped campaign is hidden; pressing Start again resumes it. */}
+                {liCampaign?.status !== 'stopped' && (
                   <div style={{ marginTop: '18px' }}>
-                    <LiveAutomationView
-                      campaignId={liCampaign.id}
-                      active={liIsRunning}
-                      company={liCompany}
+                    <CampaignStatus
+                      variant="full"
+                      showLog
+                      defaultOpenLog
+                      campaignId={liCampaign?.id || ''}
+                      company={job?.company || liCompany}
+                      filterByCompany
+                      watchLive={liWatchLive}
+                      onChange={(next) => {
+                        setLiCampaign(next);
+                        const live = next && ['running', 'queued', 'waiting'].includes(next.status);
+                        setLiIsRunning(Boolean(live));
+                        if (next?.status === 'stopped') {
+                          applyProgressStore.unmark(jobId || job?.id, 'linkedin');
+                        }
+                      }}
                     />
                   </div>
                 )}
-
-                {/* Live stage progress + activity log for this job's campaign */}
-                <div style={{ marginTop: '18px' }}>
-                  <CampaignStatus
-                    variant="full"
-                    showLog
-                    defaultOpenLog
-                    campaignId={liCampaign?.id || ''}
-                    company={job?.company || liCompany}
-                    filterByCompany
-                    watchLive={liWatchLive}
-                    onChange={(next) => {
-                      setLiCampaign(next);
-                      const live = next && ['running', 'queued', 'waiting'].includes(next.status);
-                      setLiIsRunning(Boolean(live));
-                    }}
-                  />
-                </div>
               </div>
             </div>
           )}
