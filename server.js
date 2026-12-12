@@ -37,9 +37,9 @@ import puppeteer from 'puppeteer-core';
 import { registerAdminAccess, hasAdminSession } from './lib/admin-access.js';
 import { getDocumentProxy } from 'unpdf';
 import XLSX from 'xlsx';
-import { fillPageGaps, fitResumeToOnePage, modernResumeHtml, renderFittedResumePdf, resumePlainText } from './lib/resume-pdf.js';
+import { fillPageGaps, fillEntryLines, fitResumeToOnePage, modernResumeHtml, renderFittedResumePdf, resumePlainText } from './lib/resume-pdf.js';
 import { renderCoverLetterPdf } from './lib/cover-letter-pdf.js';
-import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, keywordMatches, parseModelJson, validateTailoredResume } from './lib/job-analysis.js';
+import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, keywordMatches, parseModelJson, validateTailoredResume, filterSkillsToJobRequirements } from './lib/job-analysis.js';
 import { calculateAtsScore, analyzeJobRequirements, SKILL_CATALOG } from './landing-page/src/lib/atsScore.js';
 import { buildJobDraft, cleanJobDescriptionText, structureJobDescription } from './lib/job-import.js';
 import { remember, hashKey } from './lib/job-cache.js';
@@ -2713,14 +2713,14 @@ async function fetchJobTextUncached(url) {
     try {
       const page = await browser.newPage();
       await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
-      await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 });
+      await page.goto(url, { waitUntil: 'networkidle2', timeout: 45000 }).catch(() => {});
       // Some career sites (notably IBM) first return an AWS WAF shell and
       // populate the actual posting asynchronously after the challenge is
       // solved. Do not treat that short shell as a usable job description.
       await page.waitForFunction(() => {
         const text = document.body?.innerText?.trim() || '';
         return text.length >= 600 && /responsibilities|required technical|preferred technical|qualifications|about the role|your role|job description/i.test(text);
-      }, { timeout: 30000 }).catch(() => {});
+      }, { timeout: 45000 }).catch(() => {});
       const dom = await page.evaluate(() => {
         const pick = (selectors) => {
           for (const selector of selectors) {
@@ -3182,7 +3182,14 @@ async function fetchJobTextUncached(url) {
       signal: AbortSignal.timeout(15000),
     });
     const html = await res.text();
-    if (res.ok && !isJobErrorPage(res.url || url, html)) return parse({ html, finalUrl: res.url || url });
+    if (res.ok && !isJobErrorPage(res.url || url, html)) {
+      const parsed = parse({ html, finalUrl: res.url || url });
+      // A WAF/cookie shell (notably careers.ibm.com) can be long enough to pass
+      // the length check while carrying no posting at all. Accept the static
+      // read only when it has real job prose; otherwise render it in Chrome
+      // below, which waits for the posting to load.
+      if (proseScore(parsed.text) >= 5 || parsed.text.length >= 2500) return parsed;
+    }
     fetchError = new Error('The job page was blocked or did not contain a usable posting.');
   } catch (error) {
     fetchError = error;
@@ -3951,8 +3958,8 @@ PROFESSIONAL SUMMARY (90-130 words, 3-5 lines — never longer)
 TECHNICAL SKILLS
 - Group into clear categories (Languages, Backend, Frontend, Databases, Cloud & DevOps, AI/ML, Tools, CS Fundamentals).
 - Put JD-matching skills the candidate genuinely has first, using exact JD names.
-- Keep every real skill; remove only clearly irrelevant ones.
-- Never add a skill just to raise keyword density.
+- Keep only skills the JD names plus universal foundations (languages, databases, Git, REST, testing). Drop niche tools (message brokers, observability stacks) the JD never mentions.
+- Never add a skill just to raise keyword density, and never list a soft skill inside TECHNICAL SKILLS.
 
 EXPERIENCE / INTERNSHIPS
 - Rewrite each real entry with strong action verbs.
@@ -3962,6 +3969,7 @@ EXPERIENCE / INTERNSHIPS
 - Exactly 3 bullets per entry, never more or fewer: one focused sentence each, 10-15 words, which prints as one or two lines of a 10pt A4 resume. No trailing filler clauses ("...workflows", "...practices", "...principles").
 - Each of the three bullets covers a different aspect: what was built and with which technology, how it works (APIs, data, integration, workflows), and the verified purpose or outcome.
 - Every bullet names at least one technology or practice keyword from the JD (for example testing, debugging, code quality, APIs, deployment, collaboration).
+- Never repeat the same technology list in two bullets; each bullet must add new evidence.
 - No invented metrics.
 
 PROJECTS
@@ -4132,6 +4140,16 @@ ${jobText.slice(0, 16000)}`;
       sourceResume,
       userId: resolveUser(req)?.id || '',
       cacheKey: `tailor:${resolveUser(req)?.id || ''}:${hashKey(`${sourceResume}:${jobText}:${retailor || ''}`)}`,
+    });
+    // Drop skills this JD never asks for. The candidate keeps them in their
+    // master profile; the tailored page only spends space on what the role and
+    // the ATS actually look for, so an unused broker/framework cannot crowd
+    // out a required skill.
+    atsSafeFitted = filterSkillsToJobRequirements(atsSafeFitted, jobText, sourceKeywords);
+    // Still blank at the bottom? Give each internship and project one more
+    // JD-relevant tool line instead of leaving the page half empty.
+    atsSafeFitted = await fillEntryLines(atsSafeFitted, sourceKeywords, {
+      sourceText: `${sourceResume}\n${profileEvidence}`,
     });
     const formatDefs = [
       { id: 'recommended', name: 'Classic (Default)', style: 'recommended' },
@@ -5086,6 +5104,76 @@ app.post('/api/send-email', async (req, res) => {
   }
 });
 
+// AI-powered referral email rewrite grounded in the job description + candidate details
+app.post('/api/referral/rewrite', async (req, res) => {
+  try {
+    const { profile = {}, job = {}, currentDraft = '', style = 'detailed', hasResume = false, resumeName = '' } = req.body || {};
+    const jobTitle = String(job.title || job.role || 'this role').trim();
+    const company = String(job.company || 'your company').trim();
+    const jdText = String(job.description || job.summary || job.about || '').slice(0, 2500);
+    const reqSkills = Array.isArray(job.requiredSkills) ? job.requiredSkills.join(', ') : '';
+    const prefSkills = Array.isArray(job.preferredSkills) ? job.preferredSkills.join(', ') : '';
+    const candidateName = String(profile.fullName || '').trim() || 'Candidate';
+    const candidateSkills = Array.isArray(profile.skills) ? profile.skills.slice(0, 25).join(', ') : '';
+    const projects = (Array.isArray(profile.projects) ? profile.projects : [])
+      .slice(0, 5)
+      .map((p) => `- ${p.title || 'Project'} (${p.technologies || ''}): ${p.description || ''}`)
+      .join('\n');
+    const experience = (Array.isArray(profile.experience) ? profile.experience : [])
+      .slice(0, 4)
+      .map((e) => `- ${String(e.title || e.role || '').replace(/\s*[-–—|•]\s*Certificate.*$/i, '').trim()} at ${e.company || ''}: ${e.description || ''}`)
+      .join('\n');
+
+    const detailsMatch = String(currentDraft || '').match(/Here are my details for your reference:[\s\S]*$/i);
+    const detailsFooter = detailsMatch ? detailsMatch[0].trim() : '';
+
+    const styleInstruction = style === 'concise'
+      ? 'Keep it ultra-concise (3-4 crisp sentences in the body) so an employee can skim it in 10 seconds.'
+      : style === 'impact'
+        ? 'Lead with problem-solving impact and how the candidate’s strongest matching project/experience directly maps to this team’s goals.'
+        : 'Write a warm, natural 2-3 short-paragraph note that connects the candidate’s most relevant project and experience to this specific role.';
+
+    const prompt = `You are helping a candidate write a genuine, human referral request email to an employee at ${company}.
+
+JOB DETAILS:
+- Title: ${jobTitle}
+- Company: ${company}
+- Required Skills: ${reqSkills || 'See description'}
+- Preferred Skills: ${prefSkills || 'None listed'}
+- Job Description:
+${jdText || 'Not provided'}
+
+CANDIDATE DETAILS (ONLY use facts from here; NEVER invent skills, companies, metrics, or projects):
+- Name: ${candidateName}
+- Skills: ${candidateSkills || 'Not listed'}
+- Projects:
+${projects || 'None listed'}
+- Experience:
+${experience || 'None listed'}
+- Resume attached: ${hasResume ? `Yes (${resumeName || 'resume.pdf'})` : 'No'}
+
+REQUIREMENTS:
+1. Start with exactly: Hi {{outreachEmployeeName}},
+2. ${styleInstruction}
+3. Make it sound like a real, thoughtful person—warm, respectful, confident, never robotic or template-y. If the job title has requisition noise (like "Job Requisition for Executive Referrals only"), refer to it naturally (e.g. "the open role at ${company}") instead of repeating awkward words.
+4. Strip any "– Certificate" artifact from internship titles and ensure clean grammar.
+5. End with a polite, low-pressure referral ask, followed by the exact details block and sign-off below.
+${detailsFooter ? `\nEXACT FOOTER TO KEEP AT THE END:\n${detailsFooter}` : `\nSign off as:\nThanks so much for your time!\n\nBest regards,\n${candidateName}`}
+
+Return ONLY the plain-text email body. No markdown fences, no commentary.`;
+
+    const aiRaw = await askModel(prompt, { role: 'primary', maxTokens: 700, temperature: 0.65 });
+    const text = String(aiRaw || '').replace(/^```[\w]*\n?|\n?```$/g, '').trim();
+    if (!text || text.length < 60 || !text.includes('{{outreachEmployeeName}}')) {
+      return res.json({ success: false, fallback: true });
+    }
+    return res.json({ success: true, body: text });
+  } catch (err) {
+    console.warn('Referral rewrite fallback:', err.message);
+    return res.json({ success: false, fallback: true });
+  }
+});
+
 // Application State
 let activeBotInstance = null;
 let activeTrackerInstance = null;
@@ -5621,7 +5709,7 @@ app.get('/api/campaigns/:id', (req, res) => {
 
 app.post('/api/campaigns', async (req, res) => {
   try {
-    const { userId, company, role, roles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, headless } = req.body || {};
+    const { userId, company, role, roles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, headless, jobId } = req.body || {};
     if (!company || !String(company).trim()) {
       return res.status(400).json({ error: 'A target company is required.' });
     }
@@ -5742,6 +5830,8 @@ app.post('/api/campaigns', async (req, res) => {
         sendInvites: sendInvites !== false,
         useAINotes: useAINotes !== false,
         connectionNote: connectionNote || '',
+        // Job board id shown in the connection note (e.g. "Job ID: 4512").
+        jobId: jobId ? String(jobId) : '',
         userProfile: userProfile || {},
         sessionDir,
         headless: headless !== false,

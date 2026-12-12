@@ -207,3 +207,52 @@ test('subject uses the real role and company', () => {
     'Application Referral Request: Frontend Engineer - Internship at Certa',
   );
 });
+
+test('cleans certificate suffix, plural article grammar, hyphen spacing, and requisition title noise', () => {
+  const messyProfile = {
+    fullName: 'Nelluru Jaswanth',
+    skills: ['Java', 'Redis', 'REST APIs', 'React', 'CI/CD'],
+    projects: [
+      {
+        title: 'Food Safety & Hygiene Monitoring',
+        technologies: 'Java, Redis, REST APIs',
+        description: 'distributed backend services with REST APIs, Redis caching, and CI/CD- based deployments.',
+      },
+      {
+        title: 'Portfolio Studio',
+        technologies: 'React, Tailwind CSS',
+        description: 'an interactive UI builder for frontend teams.',
+      },
+    ],
+    experience: [
+      {
+        title: 'Full Stack Web Development Intern – Certificate',
+        company: 'Acme Tech',
+        description: 'scalable backend services using REST APIs and CI/CD pipelines.',
+      },
+    ],
+  };
+  const ibmJob = {
+    title: 'Job Requisition for Executive Referrals only',
+    company: 'IBM',
+    description: 'Looking for engineers experienced in distributed backend services, Java, Redis, and REST APIs.',
+    requiredSkills: ['Java', 'Redis'],
+  };
+  const mail = buildReferralEmail({ profile: messyProfile, job: ibmJob, hasResume: true });
+  assert.doesNotMatch(mail, /– Certificate/);
+  assert.doesNotMatch(mail, /a distributed backend services/i);
+  assert.doesNotMatch(mail, /CI\/CD-\s+based/);
+  assert.doesNotMatch(mail, /as a Job Requisition for Executive Referrals only/);
+  assert.match(mail, /I built Food Safety & Hygiene Monitoring, distributed backend services with REST APIs, Redis caching, and CI\/CD-based deployments\./);
+  assert.match(mail, /I was also a Full Stack Web Development Intern at Acme Tech/);
+
+  const frontendJob = {
+    title: 'Frontend Engineer',
+    company: 'Stripe',
+    description: 'Build interactive React user interfaces and UI components.',
+    requiredSkills: ['React'],
+  };
+  const frontendMail = buildReferralEmail({ profile: messyProfile, job: frontendJob, hasResume: true });
+  assert.match(frontendMail, /I built Portfolio Studio/);
+  assert.notEqual(mail, frontendMail);
+});

@@ -152,6 +152,32 @@ function jdFocusPhrases(job) {
 }
 
 const LEADING_VERB_RE = /^(?:i\s+)?(?:built|build|created|create|developed|develop|designed|design|made|make|worked on|working on)\b[\s,:–—-]*/i;
+const CERT_SUFFIX_RE = /\s*(?:[-–—|•]\s*certificate\b.*|\(\s*certificate\s*\)|\bcertificate\s*)$/i;
+const PLURAL_HEAD_EXCEPTIONS = new Set(['aws', 'ios', 'macos', 'redis', 'nextjs', 'nodejs', 'reactjs', 'vuejs', 'expressjs', 'kubernetes', 'postgres', 'graphql', 'devops', 'mlops']);
+const UNCOUNTABLE_HEADS = new Set(['software', 'backend', 'frontend', 'infrastructure', 'architecture', 'analytics', 'automation', 'data', 'security', 'cloud', 'tooling', 'monitoring', 'observability']);
+const JD_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'you', 'will', 'are', 'our', 'your', 'team', 'work', 'working',
+  'role', 'experience', 'skills', 'ability', 'strong', 'using', 'have', 'from', 'this', 'that',
+  'into', 'more', 'than', 'years', 'year', 'plus', 'preferred', 'required', 'responsibilities',
+  'qualifications', 'about', 'company', 'intern', 'internship', 'engineer', 'developer', 'build',
+  'building', 'design', 'develop', 'looking', 'seeking', 'candidate', 'good', 'great', 'best',
+  'knowledge', 'understanding', 'familiarity', 'including', 'across', 'such', 'well', 'both',
+]);
+
+function cleanProseText(value) {
+  return String(value || '')
+    .replace(/([A-Za-z0-9/])-\s+([a-z])/g, '$1-$2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanRoleTitle(value) {
+  return cleanProseText(value).replace(CERT_SUFFIX_RE, '').trim();
+}
+
+function isMetaRequisitionTitle(title) {
+  return /^(?:job\s+)?requisition\b/i.test(title) || /\breferrals?\s+only\b/i.test(title);
+}
 
 function articleFor(value) {
   return /^[aeiou]/i.test(String(value || '').trim()) ? 'an' : 'a';
@@ -160,7 +186,7 @@ function articleFor(value) {
 // One short, readable clause from free text the candidate wrote: no leading
 // "Built a…", no trailing full stop, never cut mid-word.
 function shortClause(value, limit = 150) {
-  let text = String(value || '').replace(/\s+/g, ' ').trim();
+  let text = cleanProseText(value);
   if (!text) return '';
   text = text.replace(LEADING_VERB_RE, '').trim();
   if (text.length > limit) {
@@ -171,8 +197,18 @@ function shortClause(value, limit = 150) {
   return text.replace(/[\s.;,]+$/, '').trim();
 }
 
+function isPluralOrUncountableHead(clause) {
+  const head = clause.split(/\s+(?:with|for|using|that|which|in|on|of|to|from|by|and)\b|,/i)[0].trim();
+  const lastWord = (head.split(/\s+/).pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!lastWord) return false;
+  if (UNCOUNTABLE_HEADS.has(lastWord)) return true;
+  if (PLURAL_HEAD_EXCEPTIONS.has(lastWord)) return false;
+  return lastWord.length > 3 && lastWord.endsWith('s') && !/(?:ss|us|is|ics|as|os)$/.test(lastWord);
+}
+
 // "an AI-powered health platform" — the description often arrives as a bare
-// noun phrase, so give it the article a person would say out loud.
+// noun phrase, so give it the article a person would say out loud, unless it is
+// already plural/uncountable or starts with a gerund.
 function asNounClause(value) {
   const clause = shortClause(value);
   if (!clause) return '';
@@ -180,12 +216,25 @@ function asNounClause(value) {
   // own sentence reads mid-sentence here, so lower-case it.
   if (/^(a|an|the)\b/i.test(clause)) return clause.replace(/^(a|an|the)\b/i, (word) => word.toLowerCase());
   if (/^(my|our|this|its|it)\b/i.test(clause)) return clause;
+  if (/^[a-z]+ing\b/i.test(clause)) return `focused on ${clause.charAt(0).toLowerCase()}${clause.slice(1)}`;
+  if (isPluralOrUncountableHead(clause)) return clause;
   return `${articleFor(clause)} ${clause}`;
 }
 
-// How the posting asks for a skill decides its weight. Only skills the job
-// actually lists are scored, so a generic JD cannot be matched by a stray
-// letter or a filler word.
+function jdTerms(job) {
+  const raw = `${job?.title || ''} ${job?.role || ''} ${jobDescription(job)}`;
+  return uniqueTexts(
+    raw
+      .toLowerCase()
+      .split(/[^a-z0-9+#./-]+/)
+      .map((token) => token.replace(/^[-./]+|[-./]+$/g, ''))
+      .filter((token) => token.length >= 3 && !JD_STOP_WORDS.has(token)),
+  ).slice(0, 40);
+}
+
+// How the posting asks for a skill decides its weight. Checks listed skills,
+// JD focus areas, and actual JD/title terms so different roles pick the most
+// relevant project and experience.
 function highlightScore(entry, job) {
   const blob = [entry.title, entry.role, entry.company, entry.technologies, entry.description]
     .map((value) => String(value || '').toLowerCase())
@@ -201,14 +250,17 @@ function highlightScore(entry, job) {
     const head = phrase.split(/\s+/)[0];
     return head.length >= 4 && blob.includes(head) ? score + 1 : score;
   }, 0);
-  return listed(job?.requiredSkills, 3) + listed(job?.preferredSkills, 2)
-    + listed(job?.skills, 2) + focusScore;
+  const descScore = jdTerms(job).reduce((score, term) => (
+    new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(blob) ? score + 1 : score
+  ), 0);
+  return listed(job?.requiredSkills, 4) + listed(job?.preferredSkills, 3)
+    + listed(job?.skills, 3) + focusScore + Math.min(descScore, 6);
 }
 
 /**
  * The project/internship lines the mail leads with: whichever entries on the
  * profile overlap most with this posting's own language. Ties keep profile
- * order, and entries with no overlap are only used when nothing else exists.
+ * order, and entries with no overlap fall back to the first saved entry.
  */
 export function pickHighlights(profile, job, limit = 2) {
   const projects = (Array.isArray(profile?.projects) ? profile.projects : [])
@@ -218,12 +270,12 @@ export function pickHighlights(profile, job, limit = 2) {
     .filter((item) => String(item?.title || item?.role || '').trim() || String(item?.company || '').trim())
     .map((item, index) => ({ kind: 'experience', entry: item, index, score: highlightScore(item, job) }));
 
-  // A posting only steers the choice when it really names one of the
-  // candidate's skills; otherwise the first entry they saved leads.
+  // A posting steers the choice whenever it overlaps with a saved entry;
+  // completely unrelated postings keep the first entry they saved.
   const best = (items) => {
     if (!items.length) return null;
     const top = [...items].sort((a, b) => b.score - a.score || a.index - b.index)[0];
-    return top.score >= 3 ? top : items[0];
+    return top.score >= 1 ? top : items[0];
   };
 
   const project = best(projects);
@@ -238,8 +290,8 @@ export function pickHighlights(profile, job, limit = 2) {
   }
 
   return chosen.slice(0, Math.max(1, limit)).map(({ kind, entry }) => (kind === 'project'
-    ? { kind, title: String(entry.title || '').trim(), technologies: entry.technologies, description: entry.description }
-    : { kind, title: String(entry.title || entry.role || '').trim(), company: entry.company, description: entry.description }));
+    ? { kind, title: cleanProseText(entry.title), technologies: entry.technologies, description: entry.description }
+    : { kind, title: cleanRoleTitle(entry.title || entry.role), company: cleanProseText(entry.company), description: entry.description }));
 }
 
 function projectLine(highlight) {
@@ -314,8 +366,23 @@ export function buildReferralEmail({ profile = {}, job = {}, hasResume = false, 
   // published for it), not to a hiring post that asked for applicants, so the
   // note opens with where the candidate is applying rather than "saw you were
   // hiring".
-  const opening = `I'm applying for the ${jobTitle} role at ${company} and wanted to reach out to you directly.`;
-  const ask = `I'd love to join ${company} as ${articleFor(jobTitle)} ${jobTitle}. Would you be open to referring me?`;
+  const metaTitle = isMetaRequisitionTitle(jobTitle);
+  const opening = metaTitle
+    ? `I'm reaching out regarding the open role at ${company} (${jobTitle}) and wanted to connect with you directly.`
+    : `I'm applying for the ${jobTitle} role at ${company} and wanted to reach out to you directly.`;
+
+  const matchedSkillList = relevant.slice(0, 4);
+  const fitLine = style !== 'concise' && evidence.length && (matchedSkillList.length >= 2 || focusText)
+    ? (matchedSkillList.length >= 2 && focusText
+      ? `With hands-on experience in ${naturalList(matchedSkillList)}, I'm excited about ${company}'s work on ${focusText}.`
+      : matchedSkillList.length >= 2
+        ? `My background in ${naturalList(matchedSkillList)} aligns closely with what your team is looking for.`
+        : `I'm especially excited about ${company}'s focus on ${focusText}.`)
+    : '';
+
+  const ask = metaTitle
+    ? `I'd love the chance to contribute to ${company}'s engineering team. Would you be open to referring me?`
+    : `I'd love to join ${company} as ${articleFor(jobTitle)} ${jobTitle}. Would you be open to referring me?`;
 
   // Details are emitted only when the candidate actually saved them.
   const links = profileLinkEntries(profile);
@@ -333,6 +400,7 @@ export function buildReferralEmail({ profile = {}, job = {}, hasResume = false, 
     'Hi {{outreachEmployeeName}},',
     opening,
     ...(evidence.length ? evidence : fallback),
+    fitLine,
     ask,
     details.length ? `Here are my details for your reference:\n\n${details.join('\n')}` : '',
     'Thanks so much for your time!',

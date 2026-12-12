@@ -24,6 +24,7 @@ import MatchScore from '../components/MatchScore';
 import AutoApplyTaskPanel, { AutoApplyActivityFeed } from '../components/AutoApplyTaskPanel';
 import { AUTOMATION_PHASES } from '../lib/autoApplyNarrative';
 import { buildReferralEmail, referralSubject, referralResumeFileName } from '../lib/referralEmail';
+import { DEFAULT_CONNECTION_NOTE, resolveConnectionNote } from '../lib/connectionNote';
 
 const Linkedin = ({ size = 16, style = {} }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={style}>
@@ -32,6 +33,14 @@ const Linkedin = ({ size = 16, style = {} }) => (
     <circle cx="4" cy="4" r="2" />
   </svg>
 );
+
+// LinkedIn posting id from a job link: the number at the end of
+// /jobs/view/<slug>-<id>/ (or /jobs/collections/...). Tracking params are ignored.
+const LINKEDIN_JOB_ID_RE = /linkedin\.com\/jobs\/(?:view|collections|job-posting)\/(?:[^/?#]*-)?(\d{6,})(?:[/?#]|$)/i;
+function linkedInJobId(value) {
+  const match = String(value || '').match(LINKEDIN_JOB_ID_RE);
+  return match ? match[1] : '';
+}
 
 function pdfObjectUrl(base64) {
   if (!base64) return '';
@@ -328,7 +337,7 @@ export default function Apply() {
   const [liReferralTarget, setLiReferralTarget] = useState(5);
   const [liUseAI, setLiUseAI] = useState(true);
   const [liWatchLive, setLiWatchLive] = useState(false);
-  const [liNote, setLiNote] = useState('');
+  const [liNote, setLiNote] = useState(DEFAULT_CONNECTION_NOTE);
   const [liStarting, setLiStarting] = useState(false);
   const [liCampaignMsg, setLiCampaignMsg] = useState(null);
   const [liIsRunning, setLiIsRunning] = useState(false);
@@ -428,7 +437,7 @@ export default function Apply() {
     if (typeof prefs.perRole === 'number' && prefs.perRole > 0) setLiPerRole(prefs.perRole);
     if (typeof prefs.referralTarget === 'number' && prefs.referralTarget > 0) setLiReferralTarget(prefs.referralTarget);
     if (typeof prefs.useAI === 'boolean') setLiUseAI(prefs.useAI);
-    if (typeof prefs.note === 'string') setLiNote(prefs.note);
+    if (typeof prefs.note === 'string') setLiNote(resolveConnectionNote(prefs.note));
   }, []);
 
   // Mirror the live campaign's own settings so re-opening a job shows exactly
@@ -441,7 +450,7 @@ export default function Apply() {
     if (typeof config.referralTarget === 'number' && config.referralTarget > 0) setLiReferralTarget(config.referralTarget);
     if (typeof config.useAINotes === 'boolean') setLiUseAI(config.useAINotes);
     if (typeof config.headless === 'boolean') setLiWatchLive(config.headless === false);
-    if (typeof config.connectionNote === 'string') setLiNote(config.connectionNote);
+    if (typeof config.connectionNote === 'string') setLiNote(resolveConnectionNote(config.connectionNote));
   }, [liCampaign?.id]);
 
   const liAddRole = () => {
@@ -485,6 +494,13 @@ export default function Apply() {
         useAINotes: liUseAI,
         headless: !liWatchLive,
         connectionNote: liNote.trim(),
+        // The note shows the real LinkedIn posting number, so read it from the
+        // job link. Internal ids are used only when they are numeric — a UUID in
+        // the note would look wrong, and the backend drops the (Job ID: …) part.
+        jobId: linkedInJobId(job?.applyLink || job?.url || job?.sourceUrl)
+          || String(jobId || '').match(/^\d{6,}$/)?.[0]
+          || String(job?.id || '').match(/^\d{6,}$/)?.[0]
+          || '',
         userProfile: {
           ...profile,
           resume: {
@@ -673,16 +689,32 @@ export default function Apply() {
     }
   }, [job?.id, job?.title, job?.company, hasAttachedResume, hasTailoredResumeForJob]);
 
-  // Rewrite Message handler (tone switcher)
-  const handleRewriteMessage = () => {
+  // Rewrite Message handler (AI-personalized rewrite with local style fallback)
+  const handleRewriteMessage = async () => {
     setIsRewriting(true);
-    setTimeout(() => {
-      const STYLES = ['detailed', 'concise'];
-      const nextIndex = (toneIndexRef.current + 1) % STYLES.length;
-      toneIndexRef.current = nextIndex;
-      setEmailBody(generateInitialDraft(STYLES[nextIndex]));
+    const STYLES = ['detailed', 'concise', 'impact'];
+    const nextIndex = (toneIndexRef.current + 1) % STYLES.length;
+    toneIndexRef.current = nextIndex;
+    const nextStyle = STYLES[nextIndex];
+    try {
+      const res = await api.rewriteReferralEmail({
+        profile,
+        job,
+        currentDraft: emailBody,
+        style: nextStyle,
+        hasResume: hasAttachedResume,
+        resumeName: resumeNameForEmail,
+      });
+      if (res?.success && res?.body) {
+        setEmailBody(res.body);
+      } else {
+        setEmailBody(generateInitialDraft(nextStyle));
+      }
+    } catch {
+      setEmailBody(generateInitialDraft(nextStyle));
+    } finally {
       setIsRewriting(false);
-    }, 450);
+    }
   };
 
   // Handle Confirm & Send to selected employees (Real Email Dispatch via Gmail OAuth)
@@ -2976,16 +3008,16 @@ export default function Apply() {
                   </div>
                 </div>
 
-                {/* Custom Note Template */}
+                {/* Connection request note template */}
                 <div style={{ marginBottom: '20px' }}>
                   <label style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '6px' }}>
-                    Custom Note Template <em style={{ fontWeight: '400', textTransform: 'none' }}>({liUseAI ? 'optional — used as fallback' : 'used for everyone'})</em>
+                    Connection Request Note <em style={{ fontWeight: '400', textTransform: 'none' }}>(sent with every invite)</em>
                   </label>
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={liNote}
                     onChange={(e) => setLiNote(e.target.value)}
-                    placeholder={`Hi {name}, I'd love to connect and learn more about opportunities at your company!`}
+                    placeholder={DEFAULT_CONNECTION_NOTE}
                     disabled={liIsRunning}
                     style={{
                       width: '100%', padding: '12px 16px', border: '1px solid #e2e8f0',
@@ -2993,6 +3025,10 @@ export default function Apply() {
                       outline: 'none', fontFamily: 'inherit', resize: 'vertical'
                     }}
                   />
+                  <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '6px', lineHeight: 1.5 }}>
+                    Placeholders: [Name], [Job Role], [Company Name], [Job ID] — filled automatically for each person.
+                    Clear this box to let AI write the note instead.
+                  </div>
                 </div>
                   </>
                 )}

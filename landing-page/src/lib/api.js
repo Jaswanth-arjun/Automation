@@ -131,6 +131,7 @@ export const api = {
   getGmailConfig: () => apiFetch('', '/api/config/gmail'),
   saveGmailConfig: (payload) => apiFetch('', '/api/config/gmail', { method: 'POST', body: JSON.stringify(payload) }),
   sendReferralEmail: (payload) => apiFetch('', '/api/send-email', { method: 'POST', body: JSON.stringify(payload) }),
+  rewriteReferralEmail: (payload) => apiFetch('', '/api/referral/rewrite', { method: 'POST', body: JSON.stringify(payload) }),
   getEmployees: (company = '') => apiFetch('', `/api/employees${company ? `?company=${encodeURIComponent(company)}` : ''}`),
   discoverEmployees: (payload) => apiFetch('', '/api/employees/discover', { method: 'POST', body: JSON.stringify(payload) }),
   addEmployee: (payload) => apiFetch('', '/api/employees', { method: 'POST', body: JSON.stringify(payload) }),
