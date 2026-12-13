@@ -753,18 +753,44 @@ export default function LinkedInAutomation() {
     }
     let alive = true;
     let timer = null;
-    const tick = () => {
+    let lastBlobUrl = '';
+    const tick = async () => {
       if (!alive) return;
-      setLoginFrameSrc(`${api.linkedInLoginFrameUrl(userId)}&t=${Date.now()}`);
-      timer = setTimeout(tick, 700);
+      try {
+        const res = await fetch(`${api.linkedInLoginFrameUrl(userId)}&t=${Date.now()}`, {
+          cache: 'no-store',
+        });
+        if (!alive) return;
+        if (res.status === 200) {
+          const blob = await res.blob();
+          if (!alive) return;
+          const nextUrl = URL.createObjectURL(blob);
+          if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+          lastBlobUrl = nextUrl;
+          setLoginFrameSrc(nextUrl);
+        }
+      } catch { /* retry next tick */ }
+      if (alive) timer = setTimeout(tick, 650);
     };
     tick();
-    return () => { alive = false; if (timer) clearTimeout(timer); };
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+    };
   }, [pending, isRemoteHost, userId]);
 
-  const refreshLoginFrameNow = () => {
+  const refreshLoginFrameNow = async () => {
     if (!userId) return;
-    setTimeout(() => setLoginFrameSrc(`${api.linkedInLoginFrameUrl(userId)}&t=${Date.now()}`), 180);
+    setTimeout(async () => {
+      try {
+        const res = await fetch(`${api.linkedInLoginFrameUrl(userId)}&t=${Date.now()}`, { cache: 'no-store' });
+        if (res.status === 200) {
+          const blob = await res.blob();
+          setLoginFrameSrc(URL.createObjectURL(blob));
+        }
+      } catch { /* ignore */ }
+    }, 180);
   };
 
   const handleLoginFrameClick = async (event) => {
