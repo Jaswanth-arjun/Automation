@@ -28,7 +28,8 @@
     "alarms",
     "debugger",
     "unlimitedStorage",
-    "activeTab"
+    "activeTab",
+    "cookies"
   ],
   "background": {
     "service_worker": "background.js"
@@ -55,7 +56,10 @@
         "http://127.0.0.1:5173/*",
         "http://localhost:5174/*",
         "http://127.0.0.1:5174/*",
-        "http://localhost:3000/*"
+        "http://localhost:3000/*",
+        "https://hamzooh.com/*",
+        "https://*.hamzooh.com/*",
+        "http://hamzooh.com/*"
       ],
       "js": [
         "bridge.js"
@@ -72,7 +76,10 @@
         "http://127.0.0.1:5173/*",
         "http://localhost:5174/*",
         "http://127.0.0.1:5174/*",
-        "http://localhost:3000/*"
+        "http://localhost:3000/*",
+        "https://hamzooh.com/*",
+        "https://*.hamzooh.com/*",
+        "http://hamzooh.com/*"
       ],
       "js": [
         "agent.js",

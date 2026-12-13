@@ -240,6 +240,18 @@
       return;
     }
 
+    if (data.type === 'HAMZOOH_GET_LINKEDIN_COOKIE') {
+      chrome.runtime.sendMessage({ type: 'HAMZOOH_GET_LINKEDIN_COOKIE' }, (result) => {
+        reply('HAMZOOH_LINKEDIN_COOKIE_RESULT', {
+          requestId: data.requestId || '',
+          ok: Boolean(result?.ok) && !chrome.runtime.lastError,
+          liAt: result?.liAt || '',
+          error: chrome.runtime.lastError?.message || result?.error || '',
+        });
+      });
+      return;
+    }
+
     if (data.type === 'HAMZOOH_LIST_RUNS') {
       chrome.runtime.sendMessage({ type: 'HAMZOOH_LIST_RUNS' }, (result) => {
         reply('HAMZOOH_RUN_LIST', { runs: result?.runs || [] });

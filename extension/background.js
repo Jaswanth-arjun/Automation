@@ -13,6 +13,9 @@ const LOCAL_TABS = [
   'http://127.0.0.1:5174/*',
   'http://localhost:3000/*',
   'http://127.0.0.1:3000/*',
+  'https://hamzooh.com/*',
+  'https://*.hamzooh.com/*',
+  'http://hamzooh.com/*',
 ];
 const APPLY_HOSTS = /greenhouse\.io$|lever\.co$|myworkdayjobs\.com$|ashbyhq\.com$|smartrecruiters\.com$|icims\.com$|workable\.com$|jobvite\.com$|taleo\.net$|successfactors\.com$|oraclecloud\.com$|linkedin\.com$|indeed\.com$|google\.com$|amazon\.jobs$/i;
 const API_BASE = 'http://localhost:3000';
@@ -907,6 +910,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     scanOpenTabsForSubmissions()
       .then((items) => sendResponse({ ok: true, items }))
       .catch((err) => sendResponse({ ok: false, error: err?.message || 'submission scan failed', items: [] }));
+    return true;
+  }
+
+  if (message?.type === 'HAMZOOH_GET_LINKEDIN_COOKIE') {
+    (async () => {
+      try {
+        if (!chrome.cookies?.get) {
+          sendResponse({ ok: false, error: 'Cookies permission unavailable.' });
+          return;
+        }
+        const cookie = await chrome.cookies.get({ url: 'https://www.linkedin.com', name: 'li_at' });
+        if (cookie?.value) {
+          sendResponse({ ok: true, liAt: cookie.value });
+        } else {
+          sendResponse({ ok: false, error: 'No active LinkedIn session cookie found in this browser.' });
+        }
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || 'Failed to read LinkedIn cookie.' });
+      }
+    })();
     return true;
   }
 

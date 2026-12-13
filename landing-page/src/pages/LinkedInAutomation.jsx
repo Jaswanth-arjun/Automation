@@ -693,8 +693,77 @@ export default function LinkedInAutomation() {
   const accountLoading = !accountLoaded && !accountError;
 
   const flash = (type, text) => notify(type, text);
+  const isRemoteHost = typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+
+  const readLinkedInCookieFromExtension = () => new Promise((resolve) => {
+    if (typeof window === 'undefined') {
+      resolve({ ok: false, installed: false });
+      return;
+    }
+    const requestId = `li-cookie-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    let done = false;
+    const finish = (payload) => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('message', onMessage);
+      clearTimeout(timer);
+      resolve(payload);
+    };
+    const onMessage = (event) => {
+      if (event.source !== window || event.data?.source !== 'hamzooh-extension') return;
+      if (event.data?.type === 'HAMZOOH_LINKEDIN_COOKIE_RESULT' && event.data?.requestId === requestId) {
+        finish({ ok: Boolean(event.data.ok), installed: true, liAt: event.data.liAt || '', error: event.data.error || '' });
+      }
+    };
+    const timer = setTimeout(() => {
+      const installed = document.documentElement?.dataset?.hamzoohExtension === '1';
+      finish({ ok: false, installed, error: installed ? 'Extension timed out.' : 'Extension not detected.' });
+    }, 1500);
+    window.addEventListener('message', onMessage);
+    window.postMessage({ source: 'hamzooh-apply', type: 'HAMZOOH_GET_LINKEDIN_COOKIE', requestId }, '*');
+  });
+
+  const connectWithCookieValue = async (cookieValue) => {
+    const result = await api.connectLinkedInCookie(userId, cookieValue);
+    setLiAccount(result.account);
+    setConnectPending(false);
+    setCookieMode(false);
+    setLiAt('');
+    setStatusInfo((current) => (
+      current && (current.status === 'requires_login' || current.status === 'expired')
+        ? { ...current, status: 'idle' }
+        : current
+    ));
+    flash('ok', `LinkedIn connected as ${result.account?.memberName || 'LinkedIn Member'}.`);
+  };
 
   const handleConnect = async () => {
+    // On a deployed server (hamzooh.com), a server-side Chrome window cannot appear
+    // on the user's laptop. Sync the user's own browser session via the Hamzooh
+    // extension first, or guide them into the li_at cookie panel.
+    if (isRemoteHost) {
+      setCookieBusy(true);
+      try {
+        const ext = await readLinkedInCookieFromExtension();
+        if (ext.ok && ext.liAt) {
+          await connectWithCookieValue(ext.liAt);
+          return;
+        }
+        setCookieMode(true);
+        if (ext.installed) {
+          flash('info', 'Sign in to linkedin.com in this browser first, then click Connect again — or paste your li_at cookie below.');
+        } else {
+          flash('info', 'Paste your LinkedIn li_at cookie below (or install the Hamzooh extension for 1-click sync).');
+        }
+      } catch (err) {
+        setCookieMode(true);
+        flash('err', err.message || 'Could not sync LinkedIn session. Paste your li_at cookie below.');
+      } finally {
+        setCookieBusy(false);
+      }
+      return;
+    }
+
     try {
       const result = await api.connectLinkedIn(userId);
       if (result.status === 'connected') {
@@ -713,19 +782,15 @@ export default function LinkedInAutomation() {
   // A stale session still looks "connected" to the account file, so the login
   // flow would short-circuit. Clear the saved profile first, then open a fresh one.
   const handleReconnect = async () => {
-    if (!window.confirm('Reconnect LinkedIn? This clears the saved session for this profile and opens a fresh login window.')) return;
+    const promptMsg = isRemoteHost
+      ? 'Reconnect LinkedIn? This clears the saved session and syncs a fresh session from your browser.'
+      : 'Reconnect LinkedIn? This clears the saved session for this profile and opens a fresh login window.';
+    if (!window.confirm(promptMsg)) return;
     try {
       await api.disconnectLinkedIn(userId);
       setLiAccount(null);
       setConnectPending(false);
-      const result = await api.connectLinkedIn(userId);
-      if (result.status === 'connected') {
-        setLiAccount(result.account);
-        flash('ok', `LinkedIn connected as ${result.account?.memberName || 'LinkedIn Member'}.`);
-      } else {
-        setConnectPending(true);
-        flash('info', 'LinkedIn login window opened. Sign in with your own account — 2FA is supported.');
-      }
+      await handleConnect();
     } catch (err) {
       flash('err', err.message || 'Could not reconnect LinkedIn.');
       await loadAccount();
@@ -760,17 +825,7 @@ export default function LinkedInAutomation() {
     }
     setCookieBusy(true);
     try {
-      const result = await api.connectLinkedInCookie(userId, cookie);
-      setLiAccount(result.account);
-      setConnectPending(false);
-      setCookieMode(false);
-      setLiAt('');
-      setStatusInfo((current) => (
-        current && (current.status === 'requires_login' || current.status === 'expired')
-          ? { ...current, status: 'idle' }
-          : current
-      ));
-      flash('ok', `LinkedIn connected as ${result.account?.memberName || 'LinkedIn Member'}.`);
+      await connectWithCookieValue(cookie);
     } catch (err) {
       flash('err', err.message || 'The li_at cookie was rejected by LinkedIn.');
     } finally {
@@ -1109,9 +1164,15 @@ export default function LinkedInAutomation() {
                   <span className="liq-pill tone-warn">
                     <Loader2 className="spin" size={11} /> Signing in…
                   </span>
-                  <button type="button" className="liq-btn" onClick={handleConnect}>
-                    <ExternalLink size={13} /> Reopen window
-                  </button>
+                  {isRemoteHost ? (
+                    <button type="button" className="liq-btn primary" onClick={() => { handleCancelConnect(); setCookieMode(true); }}>
+                      <KeyRound size={13} /> Use li_at cookie
+                    </button>
+                  ) : (
+                    <button type="button" className="liq-btn" onClick={handleConnect}>
+                      <ExternalLink size={13} /> Reopen window
+                    </button>
+                  )}
                   <button type="button" className="liq-btn subtle" onClick={handleCancelConnect}>
                     Cancel
                   </button>
@@ -1119,8 +1180,9 @@ export default function LinkedInAutomation() {
               ) : (
                 <>
                   <span className="liq-pill tone-neutral">Not connected</span>
-                  <button type="button" className="liq-btn primary" onClick={handleConnect}>
-                    <Link2 size={13} /> Connect LinkedIn
+                  <button type="button" className="liq-btn primary" onClick={handleConnect} disabled={cookieBusy}>
+                    {cookieBusy ? <Loader2 className="spin" size={13} /> : <Link2 size={13} />}
+                    {cookieBusy ? 'Syncing…' : 'Connect LinkedIn'}
                   </button>
                   <button type="button" className="liq-btn" onClick={() => setCookieMode((value) => !value)}>
                     <KeyRound size={13} /> li_at cookie
