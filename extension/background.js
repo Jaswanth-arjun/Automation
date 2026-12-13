@@ -933,6 +933,57 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === 'HAMZOOH_WATCH_LINKEDIN_LOGIN') {
+    const sourceTabId = sender.tab?.id;
+    (async () => {
+      try {
+        if (!chrome.cookies?.get) {
+          sendResponse({ ok: false, error: 'Cookies permission unavailable.' });
+          return;
+        }
+        const existing = await chrome.cookies.get({ url: 'https://www.linkedin.com', name: 'li_at' });
+        if (existing?.value) {
+          sendResponse({ ok: true, liAt: existing.value, immediate: true });
+          return;
+        }
+        const loginTab = await chrome.tabs.create({ url: 'https://www.linkedin.com/login', active: true });
+        sendResponse({ ok: true, started: true, tabId: loginTab.id });
+
+        const deadline = Date.now() + 5 * 60 * 1000;
+        const poll = setInterval(async () => {
+          try {
+            if (Date.now() > deadline) {
+              clearInterval(poll);
+              return;
+            }
+            const tab = await chrome.tabs.get(loginTab.id).catch(() => null);
+            const cookie = await chrome.cookies.get({ url: 'https://www.linkedin.com', name: 'li_at' });
+            if (cookie?.value) {
+              clearInterval(poll);
+              if (tab) chrome.tabs.remove(loginTab.id).catch(() => {});
+              if (sourceTabId) {
+                chrome.tabs.update(sourceTabId, { active: true }).catch(() => {});
+                chrome.tabs.sendMessage(sourceTabId, {
+                  source: 'hamzooh-extension',
+                  type: 'HAMZOOH_LINKEDIN_COOKIE_RESULT',
+                  ok: true,
+                  liAt: cookie.value,
+                }).catch(() => {});
+              }
+            } else if (!tab) {
+              clearInterval(poll);
+            }
+          } catch {
+            clearInterval(poll);
+          }
+        }, 1500);
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || 'Could not open LinkedIn login tab.' });
+      }
+    })();
+    return true;
+  }
+
   if (message?.type === 'HAMZOOH_PROXY_FETCH') {
     const { path, method, body } = message;
     fetch(`${API_BASE}${path}`, {

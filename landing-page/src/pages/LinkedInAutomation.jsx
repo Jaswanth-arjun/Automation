@@ -712,7 +712,62 @@ export default function LinkedInAutomation() {
     flash('ok', `LinkedIn connected as ${result.account?.memberName || 'LinkedIn Member'}.`);
   };
 
+  const startExtensionLinkedInLogin = () => new Promise((resolve) => {
+    if (typeof window === 'undefined') {
+      resolve({ ok: false, installed: false });
+      return;
+    }
+    const requestId = `li-watch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    let done = false;
+    const finish = (payload) => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('message', onAck);
+      clearTimeout(timer);
+      resolve(payload);
+    };
+    const onAck = (event) => {
+      if (event.source !== window || event.data?.source !== 'hamzooh-extension') return;
+      if (event.data?.type === 'HAMZOOH_LINKEDIN_WATCH_STARTED' && event.data?.requestId === requestId) {
+        finish({ ok: Boolean(event.data.ok), installed: true, immediate: Boolean(event.data.immediate), liAt: event.data.liAt || '' });
+      }
+    };
+    const timer = setTimeout(() => finish({ ok: false, installed: document.documentElement?.dataset?.hamzoohExtension === '1' }), 900);
+    window.addEventListener('message', onAck);
+    window.postMessage({ source: 'hamzooh-apply', type: 'HAMZOOH_WATCH_LINKEDIN_LOGIN', requestId }, '*');
+  });
+
+  useEffect(() => {
+    if (!isRemoteHost) return undefined;
+    const onCookieSync = async (event) => {
+      if (event.source !== window || event.data?.source !== 'hamzooh-extension') return;
+      if (event.data?.type === 'HAMZOOH_LINKEDIN_COOKIE_RESULT' && event.data?.ok && event.data?.liAt && !event.data?.requestId) {
+        try {
+          await connectWithCookieValue(event.data.liAt);
+        } catch (err) {
+          flash('err', err.message || 'Could not connect LinkedIn from browser tab.');
+        }
+      }
+    };
+    window.addEventListener('message', onCookieSync);
+    return () => window.removeEventListener('message', onCookieSync);
+  }, [isRemoteHost, userId]);
+
   const handleConnect = async () => {
+    if (isRemoteHost) {
+      const ext = await startExtensionLinkedInLogin();
+      if (ext.ok && ext.immediate && ext.liAt) {
+        try {
+          await connectWithCookieValue(ext.liAt);
+          return;
+        } catch { /* fall back to interactive browser */ }
+      }
+      if (ext.ok && !ext.immediate) {
+        flash('info', 'LinkedIn login opened in a new Chrome tab. Sign in there — Hamzooh will connect automatically.');
+        return;
+      }
+    }
+
     try {
       const result = await api.connectLinkedIn(userId);
       if (result.status === 'connected') {
@@ -1216,53 +1271,88 @@ export default function LinkedInAutomation() {
           </section>
 
           {pending && isRemoteHost && (
-            <section className="liq-cookie" style={{ marginTop: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <label style={{ margin: 0 }}>Interactive LinkedIn Sign-In Browser (click any field below, then type)</label>
-                <button type="button" className="liq-btn subtle" onClick={refreshLoginFrameNow}>
-                  <RefreshCw size={12} /> Refresh screen
-                </button>
-              </div>
-              <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid #e2e8f0', background: '#0f172a', minHeight: 260, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {loginFrameSrc ? (
-                  <img
-                    src={loginFrameSrc}
-                    alt="Interactive LinkedIn login browser"
-                    onClick={handleLoginFrameClick}
-                    style={{ width: '100%', maxHeight: 540, objectFit: 'contain', display: 'block', cursor: 'pointer' }}
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="LinkedIn Sign-In Browser"
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 9999,
+                background: 'rgba(15, 23, 42, 0.65)',
+                backdropFilter: 'blur(4px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 20,
+              }}
+            >
+              <section
+                className="liq-cookie"
+                style={{
+                  width: '100%',
+                  maxWidth: 880,
+                  margin: 0,
+                  background: '#ffffff',
+                  borderRadius: 16,
+                  padding: 18,
+                  boxShadow: '0 24px 64px rgba(15, 23, 42, 0.35)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12 }}>
+                  <label style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>
+                    Sign in to LinkedIn (click any field below, then type)
+                  </label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="liq-btn subtle" onClick={refreshLoginFrameNow}>
+                      <RefreshCw size={12} /> Refresh
+                    </button>
+                    <button type="button" className="liq-btn subtle" onClick={handleCancelConnect} aria-label="Close LinkedIn login">
+                      <X size={14} /> Close
+                    </button>
+                  </div>
+                </div>
+                <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid #e2e8f0', background: '#0f172a', minHeight: 320, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {loginFrameSrc ? (
+                    <img
+                      src={loginFrameSrc}
+                      alt="Interactive LinkedIn login browser"
+                      onClick={handleLoginFrameClick}
+                      style={{ width: '100%', maxHeight: 540, objectFit: 'contain', display: 'block', cursor: 'pointer' }}
+                    />
+                  ) : (
+                    <div style={{ color: '#cbd5e1', fontSize: 13, padding: 24 }}>Starting Chrome LinkedIn login window…</div>
+                  )}
+                </div>
+                <div className="liq-cookie-row" style={{ marginTop: 10 }}>
+                  <input
+                    value={loginTypeText}
+                    onChange={(event) => setLoginTypeText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        handleSendLoginText(true);
+                      }
+                    }}
+                    placeholder="Click a field above, then type email / password / 2FA code here and press Enter…"
+                    disabled={loginInputBusy}
+                    autoComplete="off"
                   />
-                ) : (
-                  <div style={{ color: '#cbd5e1', fontSize: 13, padding: 24 }}>Starting Chrome LinkedIn login window…</div>
-                )}
-              </div>
-              <div className="liq-cookie-row" style={{ marginTop: 10 }}>
-                <input
-                  value={loginTypeText}
-                  onChange={(event) => setLoginTypeText(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      handleSendLoginText(true);
-                    }
-                  }}
-                  placeholder="Click a field above, then type email / password / 2FA code here and press Enter…"
-                  disabled={loginInputBusy}
-                  autoComplete="off"
-                />
-                <button type="button" className="liq-btn primary" onClick={() => handleSendLoginText(false)} disabled={loginInputBusy || !loginTypeText}>
-                  Type
-                </button>
-                <button type="button" className="liq-btn" onClick={() => handleSendLoginKey('Enter')}>
-                  Enter
-                </button>
-                <button type="button" className="liq-btn subtle" onClick={() => handleSendLoginKey('Tab')}>
-                  Tab
-                </button>
-                <button type="button" className="liq-btn subtle" onClick={() => handleSendLoginKey('Backspace')}>
-                  Backspace
-                </button>
-              </div>
-            </section>
+                  <button type="button" className="liq-btn primary" onClick={() => handleSendLoginText(false)} disabled={loginInputBusy || !loginTypeText}>
+                    Type
+                  </button>
+                  <button type="button" className="liq-btn" onClick={() => handleSendLoginKey('Enter')}>
+                    Enter
+                  </button>
+                  <button type="button" className="liq-btn subtle" onClick={() => handleSendLoginKey('Tab')}>
+                    Tab
+                  </button>
+                  <button type="button" className="liq-btn subtle" onClick={() => handleSendLoginKey('Backspace')}>
+                    Backspace
+                  </button>
+                </div>
+              </section>
+            </div>
           )}
 
           {cookieMode && (

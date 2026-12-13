@@ -97,6 +97,15 @@
           run: message.run || null,
         }, '*');
       }
+      if (message.type === 'HAMZOOH_LINKEDIN_COOKIE_RESULT') {
+        window.postMessage({
+          source: 'hamzooh-extension',
+          type: 'HAMZOOH_LINKEDIN_COOKIE_RESULT',
+          ok: Boolean(message.ok),
+          liAt: message.liAt || '',
+          error: message.error || '',
+        }, '*');
+      }
     });
   }
 
@@ -245,6 +254,19 @@
         reply('HAMZOOH_LINKEDIN_COOKIE_RESULT', {
           requestId: data.requestId || '',
           ok: Boolean(result?.ok) && !chrome.runtime.lastError,
+          liAt: result?.liAt || '',
+          error: chrome.runtime.lastError?.message || result?.error || '',
+        });
+      });
+      return;
+    }
+
+    if (data.type === 'HAMZOOH_WATCH_LINKEDIN_LOGIN') {
+      chrome.runtime.sendMessage({ type: 'HAMZOOH_WATCH_LINKEDIN_LOGIN' }, (result) => {
+        reply('HAMZOOH_LINKEDIN_WATCH_STARTED', {
+          requestId: data.requestId || '',
+          ok: Boolean(result?.ok) && !chrome.runtime.lastError,
+          immediate: Boolean(result?.immediate),
           liAt: result?.liAt || '',
           error: chrome.runtime.lastError?.message || result?.error || '',
         });
