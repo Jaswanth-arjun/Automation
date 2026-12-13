@@ -365,8 +365,17 @@ test('router keeps Auto Apply on the paid OpenAI lane and everything else on the
     freeProvider: process.env.AI_FREE_PROVIDER,
     freeModel: process.env.AI_FREE_MODEL,
     openaiEnabled: process.env.OPENAI_ENABLED,
+    naraPrimary: process.env.AI_MODEL_PRIMARY_NARA,
+    naraFast: process.env.AI_MODEL_FAST_NARA,
+    naraVision: process.env.AI_MODEL_VISION_NARA,
+    naraReasoning: process.env.AI_MODEL_REASONING_NARA,
   };
   try {
+    // The real .env pins per-role Nara models; clear them so the free-lane
+    // model is exactly what this test sets.
+    for (const key of ['AI_MODEL_PRIMARY_NARA', 'AI_MODEL_FAST_NARA', 'AI_MODEL_VISION_NARA', 'AI_MODEL_REASONING_NARA']) {
+      delete process.env[key];
+    }
     process.env.OPENAI_ENABLED = 'true';
     process.env.OPENAI_API_KEY = 'test-openai-key';
     process.env.BYNARA_API_KEY = 'test-nara-key';
@@ -402,6 +411,10 @@ test('router keeps Auto Apply on the paid OpenAI lane and everything else on the
       AI_FREE_PROVIDER: original.freeProvider,
       AI_FREE_MODEL: original.freeModel,
       OPENAI_ENABLED: original.openaiEnabled,
+      AI_MODEL_PRIMARY_NARA: original.naraPrimary,
+      AI_MODEL_FAST_NARA: original.naraFast,
+      AI_MODEL_VISION_NARA: original.naraVision,
+      AI_MODEL_REASONING_NARA: original.naraReasoning,
     })) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;

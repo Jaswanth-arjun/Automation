@@ -102,6 +102,12 @@ test('two disjoint lanes: nara+gpt-6-luna for the app, OpenAI only for Auto Appl
     OPENAI_API_KEY: 'test-openai-key',
   };
   for (const key of Object.keys(overrides)) previous[key] = process.env[key];
+  // The real .env pins per-role Nara models; clear them so the free-lane model
+  // is exactly what this test sets.
+  for (const key of ['AI_MODEL_PRIMARY_NARA', 'AI_MODEL_FAST_NARA', 'AI_MODEL_VISION_NARA', 'AI_MODEL_REASONING_NARA']) {
+    previous[key] = process.env[key];
+    delete process.env[key];
+  }
   Object.assign(process.env, overrides);
   try {
     // Free lane: every role, one provider, one model, no OpenAI.

@@ -37,14 +37,17 @@ import puppeteer from 'puppeteer-core';
 import { registerAdminAccess, hasAdminSession } from './lib/admin-access.js';
 import { getDocumentProxy } from 'unpdf';
 import XLSX from 'xlsx';
-import { fillPageGaps, fillEntryLines, fitResumeToOnePage, modernResumeHtml, renderFittedResumePdf, resumePlainText } from './lib/resume-pdf.js';
+import { fillPageGaps, fillEntryLines, fitResumeToOnePage, modernResumeHtml, renderFittedResumePdf, resumePlainText, withoutNextSection } from './lib/resume-pdf.js';
+import { completeKeywordCoverage, keywordAuditFor } from './lib/keyword-completion.js';
 import { renderCoverLetterPdf } from './lib/cover-letter-pdf.js';
+import { buildCoverLetterContext, coverLetterPrompt, fallbackCoverLetter, withFullText } from './lib/cover-letter.js';
 import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, keywordMatches, parseModelJson, validateTailoredResume, filterSkillsToJobRequirements } from './lib/job-analysis.js';
 import { calculateAtsScore, analyzeJobRequirements, SKILL_CATALOG } from './landing-page/src/lib/atsScore.js';
 import { buildJobDraft, cleanJobDescriptionText, structureJobDescription } from './lib/job-import.js';
 import { remember, hashKey } from './lib/job-cache.js';
 import { linkedInLinkProblem, normalizeLinkedInJobUrl } from './lib/linkedin-job-link.js';
 import { userApplyLock } from './lib/user-lock.js';
+import { companyDomainFromJob, registrableDomain } from './lib/company-domain.js';
 import { aiMaintenanceMiddleware } from './lib/ai-failure.js';
 import { experienceFromResumeText, extrasFromResumeText, urlsInResumeText } from './lib/resume-sections.js';
 import { discoverCompanyEmployees, verifyEmailAddress } from './lib/email-discovery.js';
@@ -1024,14 +1027,23 @@ function columnValue(row, keys) {
   return '';
 }
 
+// Admin lists often mark a missing value with a dash or "n/a". That is not a
+// name, so it is stored as empty and the email local part is used instead.
+const EMPTY_CELL = /^(?:-+|n\/?a|na|none|nil|null|unknown)$/i;
+function cleanCell(value) {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  return EMPTY_CELL.test(text) ? '' : text;
+}
+
 function parseEmployeesFromSheetRows(rows, fallbackCompany = '') {
   const found = [];
   for (const row of rows) {
-    const email = columnValue(row, ['email', 'emailid', 'mail', 'emailaddress']).toLowerCase();
+    // A copied email sometimes wraps inside the cell: "name@company.co m".
+    const email = columnValue(row, ['email', 'emailid', 'mail', 'emailaddress']).replace(/\s+/g, '').toLowerCase();
     if (!email.includes('@')) continue;
-    const name = columnValue(row, ['name', 'fullname', 'employeename', 'contact']);
-    const role = columnValue(row, ['role', 'title', 'designation', 'position', 'jobtitle']);
-    const company = columnValue(row, ['company', 'companyname', 'organization', 'organisation']) || fallbackCompany;
+    const name = cleanCell(columnValue(row, ['name', 'fullname', 'employeename', 'contact']));
+    const role = cleanCell(columnValue(row, ['role', 'title', 'designation', 'position', 'jobtitle']));
+    const company = cleanCell(columnValue(row, ['company', 'companyname', 'organization', 'organisation'])) || fallbackCompany;
     const used = new Set(['email', 'emailid', 'mail', 'emailaddress', 'name', 'fullname', 'employeename', 'contact', 'role', 'title', 'designation', 'position', 'jobtitle', 'company', 'companyname', 'organization', 'organisation']);
     const details = Object.entries(row)
       .filter(([key, value]) => {
@@ -1113,6 +1125,14 @@ app.get('/api/employees', async (req, res) => {
       console.warn(`[Employee Discovery] Auto-discovery failed for "${company}":`, err.message);
     }
   }
+
+  // Contacts added by hand, from an uploaded company list, or synced from
+  // another environment are real people; auto-discovery rows are best guesses.
+  // Show the real ones first, so the small unlocked set of a free plan is
+  // always the good set, and a referral mail goes to a person we know exists.
+  const SOURCE_PRIORITY = { manual: 0, 'sheet-import': 0, excel: 0, pdf: 0, saved: 0, sync: 0 };
+  const sourceRank = (row) => (Object.hasOwn(SOURCE_PRIORITY, String(row?.source || '')) ? SOURCE_PRIORITY[row.source] : 1);
+  list = [...list].sort((a, b) => sourceRank(a) - sourceRank(b));
 
   // Free users unlock the first N contacts for this company; the rest are
   // returned blurred. Pro users get everyone, and a verified admin session
@@ -1237,15 +1257,17 @@ app.post('/api/employees/bulk', (req, res) => {
     role: String(row.role || '').trim(),
     email: String(row.email || '').trim().toLowerCase(),
     details: String(row.details || '').trim(),
-  })).filter((row) => row.email && row.name);
+  })).filter((row) => row.email.includes('@'));
   saveEmployeeRecords(records, 'saved');
   res.json({ employees: readEmployees() });
 });
 
 app.post('/api/employees', (req, res) => {
   const { name, company, role, email, details } = req.body || {};
-  if (!name || !company || !role || !email) {
-    return res.status(400).json({ error: 'name, company, role, and email are required.' });
+  // A company contact list usually has only company, person and email. The
+  // role is a bonus for personalising the referral mail, not a requirement.
+  if (!name || !company || !email) {
+    return res.status(400).json({ error: 'name, company, and email are required.' });
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
     return res.status(400).json({ error: 'Enter a valid email address.' });
@@ -1253,7 +1275,7 @@ app.post('/api/employees', (req, res) => {
   const saved = saveEmployeeRecords([{
     name: String(name).trim(),
     company: String(company).trim(),
-    role: String(role).trim(),
+    role: String(role || '').trim(),
     email: String(email).trim().toLowerCase(),
     details: String(details || '').trim(),
   }], 'manual');
@@ -3171,6 +3193,7 @@ async function fetchJobTextUncached(url) {
     fetchError = error;
   }
 
+  let staticParsed = null;
   try {
     const res = await fetch(url, {
       headers: {
@@ -3189,6 +3212,8 @@ async function fetchJobTextUncached(url) {
       // read only when it has real job prose; otherwise render it in Chrome
       // below, which waits for the posting to load.
       if (proseScore(parsed.text) >= 5 || parsed.text.length >= 2500) return parsed;
+      // Keep a short-but-valid read as a last resort in case Chrome is missing.
+      if (parsed.text.length >= 800) staticParsed = parsed;
     }
     fetchError = new Error('The job page was blocked or did not contain a usable posting.');
   } catch (error) {
@@ -3198,6 +3223,7 @@ async function fetchJobTextUncached(url) {
   // Career sites such as HackerRank render the actual posting in the browser.
   // Retry those pages with a real headless Chrome before asking the user to paste text.
   try { return parse(await browserJob()); } catch (browserError) {
+    if (staticParsed) return staticParsed;
     if (browserError?.message?.includes('browser is required')) throw browserError;
     throw fetchError?.message?.includes('timeout')
       ? new Error('The job page timed out before its description could be read. Paste the complete job description or try again.')
@@ -3700,13 +3726,16 @@ function editableResumeHtml(profile, resume) {
   const stripInlineLinkLabel = (value, label) => {
     const source = String(value || '').trim();
     const escaped = String(label || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Remove the link label even when only a space joins it ("Full Stack GitHub").
     return source
       .replace(new RegExp(`\\s*(?:—|-|\\|)\\s*${escaped}\\s*$`, 'i'), '')
       .replace(new RegExp(`(?:,|;)\\s*${escaped}\\s*$`, 'i'), '')
+      .replace(new RegExp(`\\s+${escaped}\\s*$`, 'i'), '')
+      .replace(/[\s,;|—-]+$/, '')
       .trim();
   };
-  const internships = (resume.internships || []).map(item => { const label = item.linkLabel || 'Certificate'; return `<article><div class="entry-title"><span><b>${esc(stripInlineLinkLabel(item.title, label))}</b>${item.linkLabel ? ` — ${link(item.linkLabel, item.url)}` : ''}</span>${item.dates ? `<i>${esc(item.dates)}</i>` : ''}</div><p>${esc(item.detail)}</p></article>`; }).join('');
-  const projects = (resume.projects || []).map(item => { const label = item.linkLabel || 'GitHub'; const stack = stripInlineLinkLabel(item.stack, label); return `<article><div class="entry-title"><span><b>${esc(item.name)}${stack ? ` — ${esc(stack)}` : ''}${item.linkLabel ? ` — ${link(item.linkLabel, item.url)}` : ''}</b></span></div><p>${esc(item.detail)}</p></article>`; }).join('');
+  const internships = (resume.internships || []).map(item => { const label = item.linkLabel || 'Certificate'; return `<article><div class="entry-title"><span><b>${esc(stripInlineLinkLabel(item.title, label))}</b>${item.linkLabel ? ` — ${link(item.linkLabel, item.url)}` : ''}</span>${item.dates ? `<i>${esc(item.dates)}</i>` : ''}</div><p>${esc(withoutNextSection(item.detail))}</p></article>`; }).join('');
+  const projects = (resume.projects || []).map(item => { const label = item.linkLabel || 'GitHub'; const stack = stripInlineLinkLabel(item.stack, label); return `<article><div class="entry-title"><span><b>${esc(item.name)}${stack ? ` — ${esc(stack)}` : ''}${item.linkLabel ? ` — ${link(item.linkLabel, item.url)}` : ''}</b></span></div><p>${esc(withoutNextSection(item.detail))}</p></article>`; }).join('');
   const education = (resume.education || []).map(item => `<article><div class="entry-title"><b>${esc(item.degree)}</b>${item.dates ? `<i>${esc(item.dates)}</i>` : ''}</div><p>${esc(item.school)}${item.detail ? ` · ${esc(item.detail)}` : ''}</p></article>`).join('');
   const extras = (resume.extras || []).map(item => `<p><b>${esc(item.label)}:</b> ${esc(item.value)}</p>`).join('');
   return `<div class="resume-page"><header><h1>${esc(resume.name || profile.fullName || 'Candidate')}</h1><div>${esc(resume.location || profile.location)}</div><div>${esc(resume.phone || profile.phone)} · ${esc(resume.email || profile.email)}${link('LinkedIn', resume.linkedin || profile.linkedin || profile.links?.linkedin)}${link('GitHub', resume.github || profile.github || profile.links?.github)}</div></header>${section('PROFESSIONAL SUMMARY', `<p>${esc(resume.summary)}</p>`)}${section('TECHNICAL SKILLS', skills)}${section('INTERNSHIPS', internships)}${section('PROJECTS', projects)}${section('EDUCATION', education)}${section('ACHIEVEMENTS & ADDITIONAL INFORMATION', extras)}</div>`;
@@ -3849,6 +3878,52 @@ app.post('/api/cover-letter/render-pdf', async (req, res) => {
   } catch (err) {
     console.error('Cover letter PDF render failed:', err);
     res.status(500).json({ error: err.message || 'Could not create PDF.' });
+  }
+});
+
+// Auto Apply agent: an application form that marks a cover letter as required
+// gets one written for that job here. Authenticated by the running task token,
+// so the extension never needs the dashboard session.
+app.post('/api/extension/cover-letter', async (req, res) => {
+  try {
+    const {
+      taskId = '', taskToken = '', jobTitle = '', company = '', jobLocation = '',
+      jobDescription = '', profile = {}, resumeText = '',
+    } = req.body || {};
+    if (!taskId || !taskToken) {
+      return res.status(401).json({ ok: false, error: 'Both taskId and taskToken are required.' });
+    }
+    await getTaskExtensionState(taskId, taskToken);
+
+    const ctx = buildCoverLetterContext({ jobTitle, company, jobLocation, jobDescription, profile, resumeText });
+    let letter = fallbackCoverLetter(ctx);
+    try {
+      const task = await getTask(taskId);
+      const result = await executeModel({
+        role: roleForTask('answer_inference'),
+        messages: [{ role: 'user', content: coverLetterPrompt(ctx) }],
+        maxTokens: 1400,
+        temperature: 0.35,
+        json: true,
+        taskId,
+        userId: task?.userId || resolveUser(req)?.id || '',
+        budget: task?.limits || {},
+        paid: true,
+      });
+      const parsed = parseAiJson(result?.text);
+      if (parsed && Array.isArray(parsed.paragraphs) && parsed.paragraphs.length >= 3) {
+        letter = withFullText(parsed, ctx);
+      }
+    } catch (aiErr) {
+      // The deterministic letter is still a complete, sendable cover letter.
+      console.warn('[extension/cover-letter] model unavailable, using template:', aiErr?.message);
+    }
+
+    const pdfBase64 = await renderCoverLetterPdf(letter, company);
+    const safeCompany = String(company || 'Role').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'Role';
+    res.json({ ok: true, coverLetter: letter, pdfBase64, fileName: `Hamzooh-Cover-Letter-${safeCompany}.pdf` });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message || 'Could not write the cover letter.' });
   }
 });
 
@@ -4090,7 +4165,10 @@ ${jobText.slice(0, 16000)}`;
     const contactFallback = { ...(profile?.links || {}), ...(profile || {}) };
     for (const key of ['name', 'location', 'phone', 'email', 'linkedin', 'github']) {
       const value = String(parsed[key] || '').trim();
-      if (!value || (key === 'name' && /@|\d{4,}/.test(value))) parsed[key] = String(contactFallback[key] || '').trim();
+      // "LinkedIn" / "GitHub" are labels, not addresses: a printed label has no
+      // link to open, so the saved profile address replaces it.
+      const isLabel = (key === 'linkedin' || key === 'github') && value && !/[a-z0-9-]\.[a-z]{2,}/i.test(value);
+      if (!value || isLabel || (key === 'name' && /@|\d{4,}/.test(value))) parsed[key] = String(contactFallback[key] || '').trim();
     }
 
     // The submitted resume is the only resume evidence. Profile is contact metadata,
@@ -4151,6 +4229,16 @@ ${jobText.slice(0, 16000)}`;
     atsSafeFitted = await fillEntryLines(atsSafeFitted, sourceKeywords, {
       sourceText: `${sourceResume}\n${profileEvidence}`,
     });
+    // The report lists every requirement the posting states, not only the ones
+    // the scoring catalog knows. Put the remaining Missing and Partial terms
+    // into the resume, so the panel reads 100% and the PDF carries them too.
+    const auditContext = {
+      profile: safeProfile,
+      jobDescription: jobText,
+      jobTitle: cleanTitleText(fetched.posting?.title || parsed.title || title || ''),
+      baseKeywords: sourceKeywords,
+    };
+    atsSafeFitted = completeKeywordCoverage(atsSafeFitted, auditContext);
     const formatDefs = [
       { id: 'recommended', name: 'Classic (Default)', style: 'recommended' },
       { id: 'modern', name: 'Modern', style: 'modern' },
@@ -4165,7 +4253,18 @@ ${jobText.slice(0, 16000)}`;
     for (const format of formats) {
       // Tighten the copy until every section (achievements included) is on the
       // single page, rather than silently dropping the bottom sections.
-      const rendered = await renderFittedResumePdf(safeProfile, atsSafeFitted, format.style);
+      let rendered = await renderFittedResumePdf(safeProfile, atsSafeFitted, format.style);
+      // The one-page fit trims a long page. If a requirement fell out of the
+      // rendered copy, put it back and render once more, so the PDF and the
+      // keyword panel never disagree.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (!keywordAuditFor(rendered.resume, auditContext).gaps.length) break;
+        rendered = await renderFittedResumePdf(
+          safeProfile,
+          completeKeywordCoverage(rendered.resume, auditContext),
+          format.style,
+        );
+      }
       format.pdfBase64 = rendered.base64;
       // Canonical, line-structured text for this fitted copy. The PDF's own
       // text is only a visual echo, and reading it back used to flatten the
@@ -4278,6 +4377,8 @@ ${jobText.slice(0, 16000)}`;
       editableHtml: formats[0]?.editableHtml || editableResumeHtml(safeProfile, atsSafeFitted),
       warnings: [],
       plainText: finalPlainText,
+      // The keyword report compares the tailored text with this source text.
+      originalResumeText: sourceResume,
       formats,
       recommendedId: preferredFormatId,
     });
@@ -5205,6 +5306,45 @@ let currentProgress = {
   totalRoles: 0,
 };
 
+// A running referral campaign is the real source of truth for the dashboard's
+// "Current run" card. `currentProgress` is only written by the legacy
+// single-stage bot, so the multi-stage campaign engine (activeCampaignEngine)
+// would otherwise leave the card stuck on "No campaign in progress". Build an
+// equivalent legacy-shaped snapshot from the campaign's own stats.
+function campaignProgressSnapshot() {
+  if (!activeCampaignEngine || !activeCampaignEngine.isRunning) return null;
+  const campaign = campaignStore.get(activeCampaignEngine.campaignId);
+  if (!campaign) return null;
+  const stats = campaign.stats || {};
+  const config = campaign.config || activeCampaignEngine.config || {};
+  const stage = campaign.stage || activeCampaignEngine.currentStage || '';
+  const roles = Array.isArray(config.roles) ? config.roles.filter(Boolean) : [];
+  return {
+    stats: {
+      sent: Number(stats.processed) || 0,
+      skipped: Number(stats.skipped) || 0,
+      failed: Number(stats.failed) || 0,
+      totalTarget: Number(stats.totalEligible) || 0,
+      messagesSent: Number(stats.messagesSent) || 0,
+      invitesSent: Number(stats.invitesSent) || 0,
+    },
+    currentRole: stage === 'stage2_invites' ? (campaign.role || '') : '',
+    currentRoleSent: Number(stats.invitesSent) || 0,
+    targetPerRole: Number(config.perRole) || 0,
+    totalRoles: roles.length,
+    stage,
+    company: campaign.company || '',
+    roleName: campaign.role || '',
+  };
+}
+
+function liveStatusSnapshot() {
+  const snapshot = campaignProgressSnapshot();
+  if (!snapshot) return { status: currentStatus, progress: currentProgress };
+  const campaign = campaignStore.get(activeCampaignEngine.campaignId);
+  return { status: campaign?.status || 'running', progress: snapshot };
+}
+
 function broadcast(type, data) {
   const payload = JSON.stringify({ type, data });
   wss.clients.forEach((client) => {
@@ -5236,13 +5376,14 @@ sessionManager.on('account_change', ({ userId, account }) => {
 wss.on('connection', (ws) => {
   const allConns = db.getAllConnections();
   const analytics = db.getAnalytics();
+  const live = liveStatusSnapshot();
 
   ws.send(
     JSON.stringify({
       type: 'init',
       data: {
-        status: currentStatus,
-        progress: currentProgress,
+        status: live.status,
+        progress: live.progress,
         logs: logBuffer.slice(-100),
         connections: allConns,
         analytics,
@@ -5255,10 +5396,15 @@ wss.on('connection', (ws) => {
 
 // REST API Endpoints
 app.get('/api/status', (req, res) => {
+  const live = liveStatusSnapshot();
+  const campaignStats = activeCampaignEngine && activeCampaignEngine.isRunning
+    ? (campaignStore.get(activeCampaignEngine.campaignId)?.stats || null)
+    : null;
   res.json({
-    status: currentStatus,
-    progress: currentProgress,
-    stats: activeBotInstance ? activeBotInstance.stats : { sent: 0, skipped: 0, failed: 0, totalTarget: 0 },
+    status: live.status,
+    progress: live.progress,
+    stats: campaignStats || (activeBotInstance ? activeBotInstance.stats : { sent: 0, skipped: 0, failed: 0, totalTarget: 0 }),
+    campaign: campaignStore.findActive(),
     analytics: db.getAnalytics(),
   });
 });
@@ -5613,6 +5759,14 @@ function campaignKey(value) {
     .trim();
 }
 
+// Campaign counts accept 0 (that stage is turned off) and fall back to the
+// default only when the value is missing or not a number.
+function clampCampaignCount(value, fallback) {
+  const parsed = parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(40, Math.max(0, parsed));
+}
+
 function sameCampaignTarget(a, b) {
   const left = campaignKey(a);
   const right = campaignKey(b);
@@ -5651,6 +5805,21 @@ async function releaseLinkedInProfileForCampaign() {
 // request only — when nobody is watching, nothing is captured.
 const liveView = new LiveView();
 
+/**
+ * A step line turned into a plain caption: emoji, bullets and arrows are
+ * dropped, so the mirror reads like a sentence ("Searching people at Edmo for
+ * Software Engineer") instead of a log prefix.
+ */
+function readableCaption(text) {
+  return String(text || '')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{20E3}]/gu, ' ')
+    .replace(/[\u2190-\u21FF\u25A0-\u25FF]/g, ' ')
+    .replace(/^[\s•·\-–—:]+/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
 function liveEngineFor(campaignId) {
   if (!activeCampaignEngine || !campaignId) return null;
   if (activeCampaignEngine.campaignId !== campaignId) return null;
@@ -5661,6 +5830,9 @@ app.get('/api/campaigns/:id/live', async (req, res) => {
   try {
     const engine = liveEngineFor(req.params.id);
     const snapshot = engine ? await liveView.snapshot(engine) : null;
+    const campaign = campaignStore.get(req.params.id);
+    const step = engine && engine.currentStep ? engine.currentStep : null;
+    const caption = readableCaption(step?.message || campaign?.lastActivity || '');
     res.set('Cache-Control', 'no-store');
     res.json({
       available: Boolean(snapshot && snapshot.available),
@@ -5668,6 +5840,11 @@ app.get('/api/campaigns/:id/live', async (req, res) => {
       url: (snapshot && snapshot.url) || '',
       title: (snapshot && snapshot.title) || '',
       at: (snapshot && snapshot.at) || 0,
+      // What the agent is doing right now, in readable words.
+      caption,
+      captionLevel: (step && step.level) || 'info',
+      captionAt: (step && step.at) || 0,
+      status: (campaign && campaign.status) || '',
     });
   } catch (err) {
     res.status(500).json({ available: false, reason: err.message || 'Live view failed.' });
@@ -5709,7 +5886,11 @@ app.get('/api/campaigns/:id', (req, res) => {
 
 app.post('/api/campaigns', async (req, res) => {
   try {
-    const { userId, company, role, roles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, headless, jobId } = req.body || {};
+    const { userId, company, role, roles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, watch, jobId, jobRecordId, jobUrl, companyDomain: bodyCompanyDomain } = req.body || {};
+    // Watch Automation mirrors the run into the dashboard, so a visible Chrome
+    // window is never needed. The browser always runs headless: a second window
+    // that fights the dashboard for focus only made the screen glitch.
+    const watchLive = watch === true;
     if (!company || !String(company).trim()) {
       return res.status(400).json({ error: 'A target company is required.' });
     }
@@ -5742,7 +5923,7 @@ app.post('/api/campaigns', async (req, res) => {
       const { user, access } = accessFromRequest(req);
       if (access.planId !== 'legacy') {
         const roleCount = Array.isArray(roles) && roles.length ? roles.length : 1;
-        const perRoleCount = Math.max(1, Number(perRole) || 10);
+        const perRoleCount = Math.max(0, Number(perRole) || 0);
         const requested = roleCount * perRoleCount;
         const perCampaignCap = access.campaignRequests;
 
@@ -5773,6 +5954,17 @@ app.post('/api/campaigns', async (req, res) => {
     // A paused or recovery-paused campaign for the exact same company + role is
     // the same job: resume it instead of starting a duplicate that would message
     // the same people twice.
+    // The employer's own website, read from the posted job. Two companies can
+    // share a name, so the campaign only uses a LinkedIn company page that lists
+    // this website.
+    const savedJobs = readJobs();
+    const jobLinkKey = jobUrl ? normalizeJobLinkKey(jobUrl) : '';
+    const jobRecord = (jobRecordId ? savedJobs.find((item) => item.id === jobRecordId) : null)
+      || (jobLinkKey ? savedJobs.find((item) => normalizeJobLinkKey(item.applyLink) === jobLinkKey || normalizeJobLinkKey(item.sourceUrl) === jobLinkKey) : null)
+      || (jobId ? savedJobs.find((item) => item.id === jobId) : null)
+      || null;
+    const companyDomain = companyDomainFromJob(jobRecord) || registrableDomain(bodyCompanyDomain);
+
     const resumable = campaignStore.list().find((item) => (
       ['paused', 'stopped', 'needs_attention'].includes(item.status)
       && sameCampaignTarget(item.company, company)
@@ -5786,7 +5978,13 @@ app.post('/api/campaigns', async (req, res) => {
         lastActivity: 'Resuming the existing campaign for this job…',
         config: {
           ...(resumable.config || {}),
-          headless: headless !== false,
+          companyDomain: companyDomain || resumable.config?.companyDomain || '',
+          // People already found for this campaign were picked from a company
+          // page nobody checked against the employer website. Hold them back so
+          // they are not messaged; the confirmed page is re-searched instead.
+          companyDomainWasUnconfirmed: Boolean(companyDomain) && !resumable.config?.companyDomain,
+          headless: true,
+          watch: watchLive || resumable.config?.watch === true,
         },
       });
       activeCampaignEngine = attachCampaignEngine(new ReferralCampaignEngine(resumed));
@@ -5822,11 +6020,15 @@ app.post('/api/campaigns', async (req, res) => {
       userId: userId || null,
       config: {
         roles: Array.isArray(roles) ? roles.filter(Boolean) : [],
-        // Stage 2 quota: one independent count per job role.
-        perRole: parseInt(perRole, 10) || 10,
+        // Stage 2 quota: one independent count per job role. 0 disables Stage 2.
+        perRole: clampCampaignCount(perRole, 10),
         // Stage 1 quota: one company-wide referral-message count. Kept separate
         // from perRole — neither stage reads or adjusts the other's target.
-        referralTarget: Math.max(1, parseInt(referralTarget, 10) || 5),
+        // 0 disables Stage 1.
+        referralTarget: clampCampaignCount(referralTarget, 5),
+        // Employer website from the job posting; the invite bot uses it to pick
+        // the right LinkedIn company page among same-named companies.
+        companyDomain,
         sendInvites: sendInvites !== false,
         useAINotes: useAINotes !== false,
         connectionNote: connectionNote || '',
@@ -5834,7 +6036,9 @@ app.post('/api/campaigns', async (req, res) => {
         jobId: jobId ? String(jobId) : '',
         userProfile: userProfile || {},
         sessionDir,
-        headless: headless !== false,
+        // Always headless: the dashboard mirror is the only view of the run.
+        headless: true,
+        watch: watchLive,
       },
     });
 
@@ -5869,10 +6073,14 @@ app.post('/api/campaigns/:id/resume', async (req, res) => {
   if (['completed'].includes(campaign.status)) {
     return res.status(400).json({ error: 'This campaign already completed. Start a new one instead.' });
   }
-  const hasHeadless = typeof req.body?.headless === 'boolean';
+  // Resuming never opens a visible Chrome window. Watch Automation shows the
+  // run inside the dashboard, so the browser stays headless.
+  const watchLive = req.body?.watch === true;
+  const hasWatch = typeof req.body?.watch === 'boolean';
   if (activeCampaignEngine && activeCampaignEngine.isRunning && activeCampaignEngine.campaignId === campaign.id) {
-    if (hasHeadless && activeCampaignEngine.config) {
-      activeCampaignEngine.config.headless = req.body.headless;
+    if (activeCampaignEngine.config) {
+      activeCampaignEngine.config.headless = true;
+      if (hasWatch) activeCampaignEngine.config.watch = watchLive;
     }
     await activeCampaignEngine.resume();
   } else {
@@ -5885,7 +6093,11 @@ app.post('/api/campaigns/:id/resume', async (req, res) => {
       error: '',
       errorStage: '',
       lastActivity: 'Resuming from saved progress…',
-      ...(hasHeadless ? { config: { ...(campaign.config || {}), headless: req.body.headless } } : {}),
+      config: {
+        ...(campaign.config || {}),
+        headless: true,
+        ...(hasWatch ? { watch: watchLive } : {}),
+      },
     });
     activeCampaignEngine = attachCampaignEngine(new ReferralCampaignEngine(resumed));
     broadcastCampaign(resumed);

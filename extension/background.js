@@ -509,6 +509,30 @@ function loadResumeBlob() {
   return idbReq('readonly', (store) => store.get('resume')).catch(() => null);
 }
 
+// ─── Hamzooh agent art (same hamster as the dashboard copilot) ─────────────
+let agentArtCache = null;
+async function readPackagedDataUrl(path) {
+  const res = await fetch(chrome.runtime.getURL(path));
+  if (!res.ok) throw new Error(`agent art ${path}: ${res.status}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return `data:image/png;base64,${btoa(binary)}`;
+}
+function loadAgentArt() {
+  if (agentArtCache) return Promise.resolve(agentArtCache);
+  return Promise.all([
+    readPackagedDataUrl('agent-assets/mascot.png'),
+    readPackagedDataUrl('agent-assets/head.png'),
+  ]).then(([mascot, head]) => {
+    agentArtCache = { mascot, head };
+    return agentArtCache;
+  });
+}
+
 function storageSet(obj) {
   return new Promise((resolve, reject) => {
     chrome.storage.local.set(obj, () => {
@@ -860,6 +884,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     loadResumeBlob().then((blob) => {
       sendResponse({ ok: Boolean(blob?.base64), resumeBase64: blob?.base64 || '', resumeName: blob?.name || 'hamzooh-resume.pdf' });
     }).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  // The hamster art is packaged with the extension. It is only read when an
+  // apply run mounts the agent widget, so normal browsing pays nothing.
+  if (message?.type === 'HAMZOOH_AGENT_ART') {
+    loadAgentArt()
+      .then((art) => sendResponse({ ok: true, ...art }))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || 'agent art unavailable' }));
     return true;
   }
 

@@ -192,6 +192,18 @@ export default function ActivityDrawer({ row, onClose, onChanged }) {
     setLiForceLive(false);
   }, [selectedContact?.id, row?.role]);
 
+  /* Opening the row counts as reading its replies, so the table's NEW REPLY
+     badge turns off even before the user replies or clicks "Mark as handled".
+     The badge is per row, so every replied contact in it is marked read. */
+  useEffect(() => {
+    if (!row?.id) return;
+    const replyIds = (row.contacts || [])
+      .filter((contact) => (contact.reply || contact.linkedinReply) && !contact.replyHandled)
+      .map((contact) => contact.id)
+      .filter(Boolean);
+    if (replyIds.length) activityStore.markSeen(row.id, replyIds);
+  }, [row?.id]);
+
   /* Load the whole Gmail thread for the selected email contact. */
   useEffect(() => {
     if (isLinkedIn || !selectedContact?.email) {

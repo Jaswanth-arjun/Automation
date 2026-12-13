@@ -158,11 +158,20 @@ export default function Profile() {
   const parseResumeText = (text, current, extractedLinks = []) => {
     const source = String(text || '').replace(/\r/g, '');
     const lines = source.split('\n').map(line => line.replace(/\s*\|\s*/g, ' ').replace(/^[-•▪◦]\s*/, '').trim()).filter(Boolean);
-    const heading = /^(summary|profile|objective|skills?|technical skills|experience|work experience|professional experience|internships?|education|projects?|personal projects|certifications?|achievements?|contact|links?)\s*:?[\s-]*$/i;
+    // A section heading is recognised by its first words, so forms such as
+    // "ACHIEVEMENTS & ADDITIONAL INFORMATION" also end the section above it.
+    // Without this, the whole achievements block was saved as the last
+    // project's description and printed inside PROJECTS.
+    const headingStart = /^(summary|profile|objective|skills?|technical skills|core skills|experience|work experience|professional experience|internships?|education|academics?|projects?|personal projects|certifications?|licenses?|achievements?|awards?|honou?rs?|leadership|publications?|interests?|activities|volunteering|additional information|contact|links?)\b/i;
+    const heading = (line) => {
+      const value = String(line || '').replace(/[*_#]+/g, ' ').trim();
+      if (!value || /[.;,]$/.test(value)) return false;
+      return headingStart.test(value);
+    };
     const email = source.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || current.email || '';
     const phone = source.match(/(?:\+?\d[\d\s().-]{8,}\d)/)?.[0]?.replace(/\s+/g, ' ').trim() || current.phone || '';
     const topLines = lines.slice(0, 12);
-    const nameCandidate = topLines.find(line => /^[A-Za-z][A-Za-z .'-]{2,45}$/.test(line) && !heading.test(line) && !/@|https?:\/\//i.test(line) && !/\d{5,}/.test(line)) || current.fullName;
+    const nameCandidate = topLines.find(line => /^[A-Za-z][A-Za-z .'-]{2,45}$/.test(line) && !heading(line) && !/@|https?:\/\//i.test(line) && !/\d{5,}/.test(line)) || current.fullName;
     const contactLine = lines.find(line => line.includes('@')) || '';
     // The first line after the candidate name is the most reliable location
     // source. Do not use the summary/profile text as a location fallback: old
@@ -170,7 +179,7 @@ export default function Profile() {
     const nameIndex = nameCandidate ? lines.findIndex(line => line === nameCandidate) : -1;
     const locationFromHeader = lines.slice(Math.max(0, nameIndex + 1), Math.min(lines.length, (nameIndex >= 0 ? nameIndex + 5 : 5)))
       .map(line => line.replace(/[⋄|•]/g, ' ').replace(/\s+/g, ' ').trim())
-      .find(line => /[A-Za-z]/.test(line) && /,/.test(line) && !/@|https?:\/\/|linkedin|github|\+?\d[\d\s().-]{7,}/i.test(line) && !heading.test(line));
+      .find(line => /[A-Za-z]/.test(line) && /,/.test(line) && !/@|https?:\/\/|linkedin|github|\+?\d[\d\s().-]{7,}/i.test(line) && !heading(line));
     const locationCandidate = locationFromHeader || contactLine.split(/[|⋄]/).map(part => part.trim()).filter(Boolean).find(part => /[A-Za-z]/.test(part) && !/@|linkedin|github|\d{5,}/i.test(part)) || (String(current.location || '').length < 90 && !/engineer|developer|rest api|database|software|intern/i.test(current.location) ? current.location : '');
     const skillCatalog = ['JavaScript', 'TypeScript', 'Python', 'SQL', 'Java', 'C', 'React', 'HTML5', 'HTML', 'CSS3', 'CSS', 'Node.js', 'RESTful APIs', 'API Integration', 'Microservices', 'Django', 'Flask', 'Spring Boot', 'PostgreSQL', 'MySQL', 'MongoDB', 'SQL & NoSQL', 'Database Design', 'Query Optimization', 'AWS', 'Git', 'GitHub', 'Docker', 'Postman', 'GitHub Actions', 'VS Code', 'Code Reviews', 'Debugging', 'Unit & Integration Testing', 'Data Structures & Algorithms', 'OOP', 'Generative AI', 'AI Agents', 'Prompt Engineering', 'Agile/Scrum', 'Version Control', 'Technical Documentation', 'Performance Optimization', 'Lazy Loading', 'Code Splitting', 'PHP', 'Flutter', 'CI'];
     const skills = skillCatalog.filter(skill => new RegExp(`(^|[^a-z])${skill.replace(/[.+]/g, '\\$&')}(?=$|[^a-z])`, 'i').test(source));
@@ -179,7 +188,7 @@ export default function Profile() {
       if (index < 0) return [];
       const result = [];
       for (let i = index + 1; i < lines.length && result.length < 80; i += 1) {
-        if (heading.test(lines[i])) break;
+        if (heading(lines[i])) break;
         result.push(lines[i]);
       }
       return result;

@@ -272,8 +272,9 @@ export default function CampaignStatus({
         resume: api.resumeCampaign,
         stop: api.stopCampaign,
       }[action];
+      // A resumed run stays headless and is watched in the dashboard mirror.
       const res = action === 'resume' && typeof watchLive === 'boolean'
-        ? await handler(campaign.id, { headless: !watchLive })
+        ? await handler(campaign.id, { headless: true, watch: watchLive })
         : await handler(campaign.id);
       if (res?.campaign) setCampaign(res.campaign);
     } catch (err) {
@@ -293,7 +294,8 @@ export default function CampaignStatus({
     const list = Array.isArray(campaign.people) ? campaign.people : [];
     if (!list.length) return null;
 
-    const target = Math.max(1, parseInt(campaign.config?.referralTarget, 10) || 5);
+    const parsedReferralTarget = parseInt(campaign.config?.referralTarget, 10);
+    const target = Number.isFinite(parsedReferralTarget) ? Math.max(0, parsedReferralTarget) : 5;
     const referralRows = list.filter((person) => !isInviteRow(person) && person.connection === 'connected');
     const sent1 = referralRows.filter((p) => p.action === 'message' && p.result === 'success').length;
     const failed1 = referralRows.filter((p) => p.action === 'message' && p.result === 'failed').length;
@@ -301,7 +303,8 @@ export default function CampaignStatus({
     const attempted1 = referralRows.filter((p) => p.action === 'message').length;
     const eligible1 = referralRows.filter((p) => !p.result && p.eligible !== false).length;
 
-    const perRole = Math.max(1, parseInt(campaign.config?.perRole, 10) || 10);
+    const parsedPerRole = parseInt(campaign.config?.perRole, 10);
+    const perRole = Number.isFinite(parsedPerRole) ? Math.max(0, parsedPerRole) : 10;
     const inviteRows = list.filter(isInviteRow);
     const configuredRoles = Array.isArray(campaign.config?.roles) && campaign.config.roles.length
       ? campaign.config.roles.filter(Boolean)

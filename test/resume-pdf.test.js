@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDocumentProxy } from 'unpdf';
-import { modernResumeHtml, renderFittedResumePdf } from '../lib/resume-pdf.js';
+import { modernResumeHtml, renderFittedResumePdf, fillEntryLines } from '../lib/resume-pdf.js';
 
 const fixture = {
   name: 'NELLURU JASWANTH',
@@ -44,17 +44,23 @@ test('Modern contacts fit the page and preserve full clickable destinations', as
   for (const url of [fixture.linkedin, fixture.github]) {
     assert.ok(result.annotations.some((item) => item.url === url), `Missing link: ${url}`);
   }
-  assert.match(result.text, /github.com\/Jaswanth-arjun\/course-automation/);
+  // The header prints the words "LinkedIn" and "GitHub"; the address itself
+  // stays in the link annotation, so the click opens the profile.
+  assert.match(result.text, /LinkedIn/);
   const summary = result.items.find((item) => item.str === 'PROFESSIONAL SUMMARY');
-  const github = result.items.find((item) => item.str.includes('github.com/Jaswanth-arjun'));
+  const github = result.items.find((item) => item.str === 'GitHub');
+  assert.ok(github, 'header GitHub label is missing');
   assert.ok(summary.transform[5] < github.transform[5] - 15);
 });
 
 test('Modern project links align right, preserve dates, and do not hide long titles or stacks', async () => {
   const result = await inspect(fixture);
-  const projectLinks = result.items.filter((item) => /\bGitHub$/.test(item.str));
+  // Right-aligned project links only; the header also prints "GitHub" but it
+  // sits at the top of the page.
+  const projectLinks = result.items.filter((item) => /\bGitHub$/.test(item.str) && item.transform[5] < 700);
   assert.equal(projectLinks.length, 2);
-  for (const item of projectLinks) assert.ok(Math.abs(item.transform[4] + item.width - 574.4) < 0.1);
+  // The right edge is the Modern template's text margin (30pt left/right).
+  for (const item of projectLinks) assert.ok(Math.abs(item.transform[4] + item.width - 565) < 0.1);
   for (const project of fixture.projects) assert.ok(result.text.includes(project.name));
   assert.ok(result.text.includes('Full Stack, Python'));
   assert.ok(result.text.includes('2025 - 2026'));
@@ -111,4 +117,17 @@ test('Classic and compact rendering still work', async () => {
     assert.equal(result.pageCount, 1);
     assert.ok(result.text.includes('TECHNICAL SKILLS'));
   }
+});
+
+test('fillEntryLines adds a JD-relevant tools line without breaking the one-page fit', async () => {
+  const filled = await fillEntryLines(fixture, ['Java', 'Git', 'Kubernetes'], {
+    sourceText: `${fixture.summary} ${fixture.skills.map((row) => row.value).join(' ')}`,
+  });
+  const details = [...filled.internships, ...filled.projects].map((item) => item.detail).join(' ');
+  // Java/Git are proven in the skills block, Kubernetes is not, so it is never
+  // invented into an entry.
+  assert.match(details, /Tools: [^.]*Java/);
+  assert.doesNotMatch(details, /Kubernetes/);
+  const rendered = await renderFittedResumePdf({}, filled, 'recommended');
+  assert.equal(rendered.pageCount, 1);
 });

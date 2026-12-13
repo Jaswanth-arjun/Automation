@@ -110,7 +110,7 @@ export const SKILL_CATALOG = [
   ['Performance Optimization', ['performance optimization', 'optimization']],
   ['Testing', ['testing', 'software testing', 'unit testing', 'junit', 'jest', 'pytest', 'cypress']],
   ['Problem-Solving', ['problem-solving', 'problem solving']],
-  ['Communication / Teamwork', ['communication', 'teamwork', 'collaboration']],
+  ['Communication / Teamwork', ['communication', 'communicate', 'communicating', 'teamwork', 'team work', 'collaboration', 'collaborate', 'collaborating']],
   ['OAuth / JWT', ['oauth', 'jwt', 'authentication', 'authorization']],
   ['Linux/UNIX', ['linux/unix', 'linux', 'unix']],
   ['IoT', ['iot', 'internet of things']],

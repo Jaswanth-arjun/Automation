@@ -316,7 +316,7 @@ export default function ActivityTable({ jobs = [], matchedCount = 0, onStartOutr
                           />
                           <div className="row-company-text">
                             <strong className="row-company-name" title={row.company}>{row.company}</strong>
-                            {hasReply ? (
+                            {row.hasNewReply ? (
                               <span className="row-reply-tag">
                                 <span className="row-reply-dot" /> NEW REPLY
                               </span>
@@ -436,7 +436,7 @@ export default function ActivityTable({ jobs = [], matchedCount = 0, onStartOutr
                     <span><Clock size={12} /> {timeAgo(row.lastActivityAt)}</span>
                   </div>
 
-                  {row.needsReply && <span className="activity-new-reply">New reply — needs attention</span>}
+                  {row.hasNewReply && <span className="activity-new-reply">New reply — needs attention</span>}
 
                   {open && (
                     <div className="activity-card-detail">

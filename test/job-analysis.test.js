@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractJobPostingJsonLd, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, validateTailoredResume } from '../lib/job-analysis.js';
+import { extractJobPostingJsonLd, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, validateTailoredResume, filterSkillsToJobRequirements } from '../lib/job-analysis.js';
 
 test('JSON-LD @graph JobPosting is preferred and preserves real metadata', () => {
   const html = `<script type="application/ld+json">{"@graph":[{"@type":"Organization","name":"Wrong"},{"@type":"JobPosting","title":"AI/C++ Engineer","hiringOrganization":{"name":"Acme"},"description":"Build production systems with AI, C++, and Go. ${'Requirements and responsibilities '.repeat(5)}"}]}</script>`;
@@ -59,4 +59,39 @@ test('ATS estimate keeps an uncertainty margin and never reports 100%', () => {
 test('invalid model output is rejected instead of fabricated', () => {
   assert.throws(() => validateTailoredResume({ skills: [] }), /invalid resume/);
   assert.throws(() => validateTailoredResume({ summary: 'ok', skills: [], projects: 'fake' }), /invalid projects/);
+});
+
+test('skills are trimmed to the JD when it names concrete technologies', () => {
+  const resume = {
+    skills: [
+      { label: 'Backend', value: 'Java, Spring Boot, Kafka, RabbitMQ' },
+      { label: 'Cloud & DevOps', value: 'Docker, AWS, Azure' },
+    ],
+  };
+  const jd = 'Build backend services with Java and Spring Boot. Deploy containers with Docker on AWS. REST APIs required.';
+  const keywords = ['Java', 'Spring Boot', 'AWS', 'Docker', 'REST APIs'];
+  const out = filterSkillsToJobRequirements(resume, jd, keywords);
+  const text = out.skills.map((row) => row.value).join(', ');
+  assert.match(text, /Java/);
+  assert.match(text, /Spring Boot/);
+  assert.match(text, /Docker/);
+  assert.match(text, /AWS/);
+  assert.doesNotMatch(text, /Kafka|RabbitMQ|Azure/);
+});
+
+test('a generic requisition still drops niche tools but keeps real foundations', () => {
+  const resume = {
+    skills: [
+      { label: 'Backend', value: 'Java, Spring Boot, Kafka, RabbitMQ' },
+      { label: 'Databases', value: 'MySQL, MongoDB' },
+    ],
+  };
+  const jd = 'This requisition screens applicants across IBM units. Exposure to academic programs; understanding of business operations; data analysis and communication.';
+  const keywords = ['AI', 'Data Analysis', 'Communication / Teamwork'];
+  const out = filterSkillsToJobRequirements(resume, jd, keywords);
+  const text = out.skills.map((row) => row.value).join(', ');
+  assert.match(text, /Java/);
+  assert.match(text, /Spring Boot/);
+  assert.match(text, /MySQL/);
+  assert.doesNotMatch(text, /Kafka|RabbitMQ/);
 });

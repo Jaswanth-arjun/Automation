@@ -38,6 +38,7 @@ import {
 import { useSearchParams } from 'react-router-dom';
 import { api, profileStore, resumeStore, campaignPrefsStore } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { DEFAULT_CONNECTION_NOTE, resolveConnectionNote } from '../lib/connectionNote';
 import CampaignStatus from '../components/CampaignStatus';
 import './LinkedInAutomation.css';
 
@@ -235,7 +236,7 @@ export default function LinkedInAutomation() {
   // Stage 1 target: one company-wide referral-message count, independent of perRole.
   const [referralTarget, setReferralTarget] = useState(5);
   const [useAI, setUseAI] = useState(true);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(DEFAULT_CONNECTION_NOTE);
   const [starting, setStarting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [actionMsg, setActionMsg] = useState(null);
@@ -278,6 +279,14 @@ export default function LinkedInAutomation() {
       setLoadError('');
       setStatusInfo(status);
       if (status?.analytics) setAnalytics(status.analytics);
+      if (status?.campaign) {
+        const next = status.campaign;
+        if (next.status === 'stopped') {
+          setCampaign((current) => (current && current.id === next.id ? null : current));
+        } else {
+          setCampaign(next);
+        }
+      }
 
       const [conns, stats] = await Promise.allSettled([
         api.getLinkedInConnections(),
@@ -333,10 +342,10 @@ export default function LinkedInAutomation() {
     } else {
       setRoles(buildDefaultRoles(prefs.role || ''));
     }
-    if (typeof prefs.perRole === 'number' && prefs.perRole > 0) setPerRole(prefs.perRole);
-    if (typeof prefs.referralTarget === 'number' && prefs.referralTarget > 0) setReferralTarget(prefs.referralTarget);
+    if (typeof prefs.perRole === 'number' && prefs.perRole >= 0) setPerRole(prefs.perRole);
+    if (typeof prefs.referralTarget === 'number' && prefs.referralTarget >= 0) setReferralTarget(prefs.referralTarget);
     if (typeof prefs.useAI === 'boolean') setUseAI(prefs.useAI);
-    if (typeof prefs.note === 'string') setNote(prefs.note);
+    if (typeof prefs.note === 'string') setNote(resolveConnectionNote(prefs.note));
   }, []);
 
   // A running campaign is the source of truth for the launcher values.
@@ -346,10 +355,10 @@ export default function LinkedInAutomation() {
     if (campaign.company) setCompany(campaign.company);
     if (campaign.role) setJobRole(campaign.role);
     if (Array.isArray(config.roles) && config.roles.length) setRoles(config.roles);
-    if (typeof config.perRole === 'number' && config.perRole > 0) setPerRole(config.perRole);
-    if (typeof config.referralTarget === 'number' && config.referralTarget > 0) setReferralTarget(config.referralTarget);
+    if (typeof config.perRole === 'number' && config.perRole >= 0) setPerRole(config.perRole);
+    if (typeof config.referralTarget === 'number' && config.referralTarget >= 0) setReferralTarget(config.referralTarget);
     if (typeof config.useAINotes === 'boolean') setUseAI(config.useAINotes);
-    if (typeof config.connectionNote === 'string') setNote(config.connectionNote);
+    if (typeof config.connectionNote === 'string') setNote(resolveConnectionNote(config.connectionNote));
   }, [campaign?.id]);
 
   const loadAccount = useCallback(async () => {
@@ -536,9 +545,43 @@ export default function LinkedInAutomation() {
   const isRunning = campaignRunning || status === 'running' || status === 'syncing';
   const isSyncing = !campaignRunning && status === 'syncing';
   const progress = statusInfo?.progress;
-  const progressTarget = progress?.stats?.totalTarget || 0;
-  const progressSent = progress?.stats?.sent || 0;
+  // The multi-stage campaign engine keeps its counts on the campaign record, so
+  // prefer those while a campaign is active. This keeps the Current run card in
+  // sync on every campaign_update instead of waiting for a legacy progress event.
+  const campaignStats = campaign?.stats || {};
+  const liveCampaignStats = campaignActive
+    && ((Number(campaignStats.totalEligible) || 0) > 0 || (Number(campaignStats.processed) || 0) > 0)
+    ? campaignStats
+    : null;
+  const progressTarget = liveCampaignStats
+    ? (Number(liveCampaignStats.totalEligible) || 0)
+    : (progress?.stats?.totalTarget || 0);
+  const progressSent = liveCampaignStats
+    ? (Number(liveCampaignStats.processed) || 0)
+    : (progress?.stats?.sent || 0);
   const progressPct = progressTarget > 0 ? Math.min(100, Math.round((progressSent / progressTarget) * 100)) : 0;
+  const progressStage = liveCampaignStats ? (campaign?.stage || '') : (progress?.stage || '');
+  const progressCounters = liveCampaignStats
+    ? {
+      sent: Number(liveCampaignStats.invitesSent) || 0,
+      skipped: Number(liveCampaignStats.skipped) || 0,
+      failed: Number(liveCampaignStats.failed) || 0,
+    }
+    : {
+      sent: progress?.stats?.sent || 0,
+      skipped: progress?.stats?.skipped || 0,
+      failed: progress?.stats?.failed || 0,
+    };
+  const progressPerRole = liveCampaignStats
+    ? (Number(campaign?.config?.perRole) || 0)
+    : (progress?.targetPerRole || 0);
+  const progressHeading = liveCampaignStats
+    ? (progressStage === 'stage2_invites'
+      ? 'Sending connection requests'
+      : progressStage === 'stage1_referral'
+        ? 'Messaging network connections'
+        : 'Preparing campaign')
+    : (progress?.currentRole ? `Filtering: ${progress.currentRole}` : 'Sending requests');
 
   const companies = useMemo(() => {
     const map = analytics?.byCompany || {};
@@ -797,6 +840,7 @@ export default function LinkedInAutomation() {
         sendInvites: true,
         useAINotes: useAI,
         connectionNote: note.trim(),
+        jobId: searchParams.get('jobId') || searchParams.get('job') || '',
         userProfile: {
           ...profile,
           resume: {
@@ -1345,23 +1389,27 @@ export default function LinkedInAutomation() {
                       </span>
                     </header>
                     <div className="liq-card-body">
-                      {progressTarget > 0 ? (
+                      {progressTarget > 0 || campaignRunning ? (
                         <div className="liq-run">
                           <div className="liq-run-top">
-                            <h4>{progress?.currentRole ? `Filtering: ${progress.currentRole}` : 'Sending requests'}</h4>
+                            <h4>{progressHeading}</h4>
                             <span className="liq-muted" style={{ fontSize: 10.5, fontWeight: 700 }}>
                               {progressPct}%
                             </span>
                           </div>
                           <div className="liq-progress"><span style={{ width: `${progressPct}%` }} /></div>
                           <div className="liq-run-meta">
-                            <span><b>{progressSent}</b> of {progressTarget} requests</span>
-                            <span>Target {progress?.targetPerRole || 0} per role</span>
+                            <span>
+                              {progressTarget > 0
+                                ? <><b>{progressSent}</b> of {progressTarget} processed</>
+                                : 'Scanning the network…'}
+                            </span>
+                            {progressPerRole > 0 && <span>Target {progressPerRole} per role</span>}
                           </div>
                           <div className="liq-run-counters">
-                            <div className="liq-run-counter"><b>{progress?.stats?.sent || 0}</b><span>Sent</span></div>
-                            <div className="liq-run-counter"><b>{progress?.stats?.skipped || 0}</b><span>Skipped</span></div>
-                            <div className="liq-run-counter"><b>{progress?.stats?.failed || 0}</b><span>Failed</span></div>
+                            <div className="liq-run-counter"><b>{progressCounters.sent}</b><span>Sent</span></div>
+                            <div className="liq-run-counter"><b>{progressCounters.skipped}</b><span>Skipped</span></div>
+                            <div className="liq-run-counter"><b>{progressCounters.failed}</b><span>Failed</span></div>
                           </div>
                           {isRunning && (
                             <button type="button" className="liq-btn danger" onClick={handleStop}>
@@ -1523,12 +1571,12 @@ export default function LinkedInAutomation() {
                       id="liq-referral-target"
                       className="liq-input"
                       type="number"
-                      min="1"
+                      min="0"
                       max="40"
                       value={referralTarget}
                       onChange={(event) => {
-                        const next = Number(event.target.value) || 1;
-                        setReferralTarget(Math.max(1, Math.min(40, next)));
+                        const next = Number(event.target.value) || 0;
+                        setReferralTarget(Math.max(0, Math.min(40, next)));
                       }}
                       disabled={campaignActive}
                     />
@@ -1541,12 +1589,12 @@ export default function LinkedInAutomation() {
                         id="liq-per-role"
                         className="liq-input"
                         type="number"
-                        min="1"
+                        min="0"
                         max="40"
                         value={perRole}
                         onChange={(event) => {
-                          const next = Number(event.target.value) || 1;
-                          setPerRole(Math.max(1, Math.min(40, next)));
+                          const next = Number(event.target.value) || 0;
+                          setPerRole(Math.max(0, Math.min(40, next)));
                         }}
                         disabled={campaignActive}
                       />
@@ -1566,21 +1614,21 @@ export default function LinkedInAutomation() {
 
                   <div className="liq-field">
                     <label className="liq-label" htmlFor="liq-note">
-                      Fallback note template <em>used when AI is unavailable</em>
+                      Connection request note <em>sent with every invite</em>
                     </label>
                     <textarea
                       id="liq-note"
                       className="liq-textarea"
-                      rows={3}
-                      maxLength={200}
+                      rows={4}
+                      maxLength={300}
                       value={note}
                       onChange={(event) => setNote(event.target.value)}
-                      placeholder="Hi {name}, I'd love to connect and learn more about opportunities at your company!"
+                      placeholder={DEFAULT_CONNECTION_NOTE}
                       disabled={campaignActive}
                     />
                     <div className="liq-note-meta">
-                      <span>Supports {'{name}'}. LinkedIn allows up to 200 characters.</span>
-                      <span className={note.length > 190 ? 'is-over' : ''}>{note.length}/200</span>
+                      <span>Supports [Name], [Job Role], [Company Name], [Job ID]. Clear it to let AI write the note.</span>
+                      <span className={note.length > 290 ? 'is-over' : ''}>{note.length}/300</span>
                     </div>
                   </div>
 

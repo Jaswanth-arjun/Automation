@@ -717,24 +717,35 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const contactsSearch = document.getElementById('contactsSearch');
   const CONTACT_RENDER_LIMIT = 150;
+  let contactRenderLimit = CONTACT_RENDER_LIMIT;
   let allContacts = [];
 
+  // Newest first: the highest serial number is the most recently stored email
+  // (manual add, uploaded list, or Application Hunter discovery), so the admin
+  // always sees fresh IDs at the top of the directory.
+  function byNewestContact(a, b) {
+    const as = Number(a?.sno) || 0;
+    const bs = Number(b?.sno) || 0;
+    if (as !== bs) return bs - as;
+    return new Date(b?.createdAt || 0) - new Date(a?.createdAt || 0);
+  }
+
   function renderContacts(contacts) {
-    allContacts = contacts;
+    allContacts = [...contacts].sort(byNewestContact);
     const query = contactsSearch.value.trim().toLowerCase();
     const filtered = query
-      ? contacts.filter((contact) => [contact.name, contact.company, contact.role, contact.email,
+      ? allContacts.filter((contact) => [contact.name, contact.company, contact.role, contact.email,
         String(contact.sno || ''), ...(Array.isArray(contact.companies) ? contact.companies : [])]
         .filter(Boolean).join(' ').toLowerCase().includes(query))
-      : contacts;
-    const visible = filtered.slice(0, CONTACT_RENDER_LIMIT);
+      : allContacts;
+    const visible = filtered.slice(0, contactRenderLimit);
 
     contactsCountBadge.textContent = query
-      ? `${filtered.length} of ${contacts.length} contacts`
-      : `${contacts.length} contact${contacts.length === 1 ? '' : 's'}`;
+      ? `${filtered.length} of ${allContacts.length} contacts`
+      : `${allContacts.length} contact${allContacts.length === 1 ? '' : 's'}`;
 
     if (!filtered.length) {
-      contactsList.innerHTML = contacts.length
+      contactsList.innerHTML = allContacts.length
         ? '<div class="empty-state"><span class="empty-icon">🔍</span><p>No contact matches that search.</p></div>'
         : '<div class="empty-state"><span class="empty-icon">📫</span><p>No employee contacts saved yet.</p></div>';
       return;
@@ -750,8 +761,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         <button class="contact-delete" data-id="${escapeHtml(contact.id)}" title="Remove contact">🗑️</button>
       </div>
     `).join('') + (filtered.length > visible.length
-      ? `<p class="contacts-more">Showing the first ${visible.length} of ${filtered.length} contacts — use the search box to narrow the list.</p>`
+      ? `<button type="button" class="contacts-more contacts-more-btn">Showing ${visible.length} of ${filtered.length} contacts — show next ${Math.min(CONTACT_RENDER_LIMIT, filtered.length - visible.length)}</button>`
       : '');
+
+    const showMoreBtn = contactsList.querySelector('.contacts-more-btn');
+    if (showMoreBtn) {
+      showMoreBtn.addEventListener('click', () => {
+        contactRenderLimit += CONTACT_RENDER_LIMIT;
+        renderContacts(allContacts);
+      });
+    }
 
     contactsList.querySelectorAll('.contact-delete').forEach((btn) => {
       btn.addEventListener('click', async (event) => {
@@ -772,6 +791,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const res = await fetch('/api/employees');
       const rows = await res.json();
+      contactRenderLimit = CONTACT_RENDER_LIMIT;
       renderContacts(Array.isArray(rows) ? rows : []);
     } catch (err) {
       console.warn('Failed to load employee contacts:', err.message);
@@ -786,8 +806,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       email: contactEmail.value.trim(),
     };
 
-    if (!payload.name || !payload.company || !payload.role || !payload.email) {
-      setContactsStatus('Name, company, role and email are all required.', true);
+    if (!payload.name || !payload.company || !payload.email) {
+      setContactsStatus('Name, company and email are required. Role is optional.', true);
       return;
     }
 
@@ -832,7 +852,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  contactsSearch.addEventListener('input', () => renderContacts(allContacts));
+  contactsSearch.addEventListener('input', () => {
+    contactRenderLimit = CONTACT_RENDER_LIMIT;
+    renderContacts(allContacts);
+  });
 
   addContactBtn.addEventListener('click', handleAddContact);
   [contactName, contactCompany, contactRole, contactEmail].forEach((input) => {

@@ -424,11 +424,27 @@ export default function ResumeManager() {
   const handleSetActive = (id) => setResumes(resumeStore.setActive(id));
   const handleRemove = (id) => setResumes(resumeStore.remove(id));
 
-  // The version currently in use is always the first card; the rest keep
-  // their stored order.
+  // Newest version first: the card the user just generated is the one they
+  // look for, so it sits at the top of the list.
+  const timeOf = (item) => {
+    const raw = item?.uploadedAt || item?.createdAt || item?.updatedAt || item?.savedAt || item?.date || 0;
+    const time = new Date(raw).getTime();
+    return Number.isFinite(time) ? time : 0;
+  };
+
+  // The active resume stays at the top, then the newest versions follow.
+  // When the user sets another resume active, it moves to the top.
   const orderedResumes = useMemo(
-    () => [...resumes].sort((a, b) => Number(Boolean(b.isActive)) - Number(Boolean(a.isActive))),
+    () => [...resumes].sort((a, b) => {
+      const activeDiff = (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0);
+      return activeDiff !== 0 ? activeDiff : timeOf(b) - timeOf(a);
+    }),
     [resumes],
+  );
+
+  const orderedCoverLetters = useMemo(
+    () => [...coverLetters].sort((a, b) => timeOf(b) - timeOf(a)),
+    [coverLetters],
   );
 
   return (
@@ -596,7 +612,7 @@ export default function ResumeManager() {
           </p>
         ) : (
           <div className="resume-list">
-            {coverLetters.map((cl) => {
+            {orderedCoverLetters.map((cl) => {
               const fileName = coverLetterFileName(cl, cl.companyName);
               const savedDate = cl.updatedAt || cl.savedAt || cl.date;
               return (

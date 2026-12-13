@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import net from 'node:net';
 import path from 'node:path';
 
 const automationRoot = process.cwd();
@@ -6,6 +7,33 @@ const landingPageDir = path.join(automationRoot, 'landing-page');
 
 const isWindows = process.platform === 'win32';
 const npmCommand = isWindows ? 'npm.cmd' : 'npm';
+
+// A second dev server cannot bind the same ports, so it dies while the first
+// (possibly older, with stale .env values) keeps answering. Detect that here
+// instead of silently serving old AI keys/models.
+function isPortBusy(port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    const done = (busy) => {
+      socket.destroy();
+      resolve(busy);
+    };
+    socket.setTimeout(1200);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+}
+
+const busy = [];
+for (const [port, label] of [[3000, 'backend'], [5173, 'frontend']]) {
+  if (await isPortBusy(port)) busy.push(`${label} port ${port}`);
+}
+if (busy.length) {
+  console.error(`Cannot start HAMZOOH: ${busy.join(' and ')} already in use.`);
+  console.error('Stop the existing dev server first — it may be running with old .env values.');
+  process.exit(1);
+}
 
 console.log('Starting HAMZOOH backend (port 3000) and frontend (port 5173)...');
 

@@ -47,6 +47,9 @@ export const api = {
   // Auth
   getAuthUrl: () => apiFetch(HAMZOOH_API, '/api/gmail/auth-url'),
 
+  // Saved tailoring report (carries the source resume text for the keyword audit)
+  getTailorReport: (jobId) => apiFetch(HAMZOOH_API, `/api/tailor-reports/${encodeURIComponent(jobId)}`),
+
   // Dashboard / User
   getDashboard: () => apiFetch(HAMZOOH_API, '/api/dashboard'),
 

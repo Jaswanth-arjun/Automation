@@ -142,6 +142,9 @@ export async function fetchActivitySources() {
 function decorateRow(row, overlay) {
   const state = overlay?.[row.id] || {};
   const handled = state.handled || {};
+  // A reply stops being "new" once its conversation was opened in the drawer,
+  // even before the user replies to it or marks it handled.
+  const seen = state.seen || {};
   const sentReplies = state.sentReplies || {};
 
   let emailSent = 0;
@@ -152,10 +155,12 @@ function decorateRow(row, overlay) {
   let liReplied = 0;
   let liDeclined = 0;
   let unhandled = 0;
+  let unseen = 0;
   let latestEmailSent = null;
 
   const contacts = row.contacts.map((contact) => {
     const isHandled = Boolean(handled[contact.id]);
+    const isSeen = Boolean(seen[contact.id]);
     const next = { ...contact, replyHandled: isHandled, sentReply: sentReplies[contact.id] || null };
 
     if (next.emails?.length) {
@@ -166,6 +171,7 @@ function decorateRow(row, overlay) {
       if (next.reply) {
         emailReplied += 1;
         if (!isHandled) unhandled += 1;
+        if (!isHandled && !isSeen) unseen += 1;
       }
     }
 
@@ -176,7 +182,10 @@ function decorateRow(row, overlay) {
       if (status === 'seen') liSeen += 1;
       if (status === 'replied') liReplied += 1;
       if (status === 'declined') liDeclined += 1;
-      if (next.linkedinReply && !isHandled) unhandled += 1;
+      if (next.linkedinReply && !isHandled) {
+        unhandled += 1;
+        if (!isSeen) unseen += 1;
+      }
     }
 
     return next;
@@ -220,6 +229,8 @@ function decorateRow(row, overlay) {
     liReplied,
     liDeclined,
     unhandledReplies: unhandled,
+    unseenReplies: unseen,
+    hasNewReply: unseen > 0,
     needsReply: unhandled > 0,
     awaitingReply: (emailSent > 0 || liSent > 0) && emailReplied === 0 && liReplied === 0,
     followUpDue,
@@ -460,6 +471,29 @@ export const activityStore = {
     if (handled) handledMap[contactId] = new Date().toISOString();
     else delete handledMap[contactId];
     row.handled = handledMap;
+    overlay[rowId] = row;
+    writeOverlay(overlay);
+  },
+
+  /**
+   * Opening a reply in the drawer marks it read, so the row's NEW REPLY badge
+   * turns off. Marking handled implies seen; this is a lighter, separate flag
+   * kept in the same overlay.
+   */
+  markSeen(rowId, contactIds = []) {
+    const ids = Array.isArray(contactIds) ? contactIds : [contactIds];
+    if (!rowId || ids.length === 0) return;
+    const overlay = readOverlay();
+    const row = { ...(overlay[rowId] || {}) };
+    const seen = { ...(row.seen || {}) };
+    let changed = false;
+    for (const id of ids) {
+      if (!id || seen[id]) continue;
+      seen[id] = new Date().toISOString();
+      changed = true;
+    }
+    if (!changed) return;
+    row.seen = seen;
     overlay[rowId] = row;
     writeOverlay(overlay);
   },

@@ -627,6 +627,14 @@
   }
 
   function sendProgress(step, message, details = {}) {
+    if (agentTopFrame()) {
+      // Mirror every step into the floating agent so the candidate sees the
+      // same progress on the job tab that the dashboard is reporting.
+      const tone = /fail|error|⚠️|✗|❌/i.test(String(message))
+        ? 'bad'
+        : /question|asking|needs|sign in|password|captcha|review|answer/i.test(`${step} ${message}`) ? 'ask' : 'work';
+      if (step !== 'complete') agentStep(message, tone);
+    }
     if (!extensionAlive()) return;
     try {
       chrome.runtime.sendMessage({
@@ -777,8 +785,11 @@
     }).catch(() => null);
   }
 
-  function showTaskOverlay({ title, subtitle, body, tone = '#009688', actionLabel = '', onAction = null }) {
+  function showTaskOverlay({ title, subtitle, body, tone = 'linear-gradient(120deg,#f97316,#f43f5e 48%,#6366f1)', actionLabel = '', onAction = null }) {
     injectHamzoohStyles();
+    // A task card (CAPTCHA, sign-in, submit) belongs to no field, so it must not
+    // ride along with the last field that was asked about.
+    ACTIVE_FIELD_EL = null;
     const existing = document.getElementById('hamzooh-task-panel');
     if (existing) existing.remove();
     const container = createOverlayContainer();
@@ -787,13 +798,14 @@
     container.innerHTML = `
       <div class="hamzooh-card">
         <div class="hamzooh-header" style="background:${tone}">
-          <div class="hamzooh-logo">AI</div>
-          <div><div class="hamzooh-title">${escapeHtml(title)}</div><div class="hamzooh-subtitle">${escapeHtml(subtitle || 'Hamzooh Apply')}</div></div>
+          ${agentHeadHtml()}
+          <div style="min-width:0"><div class="hamzooh-title">${escapeHtml(title)}</div><div class="hamzooh-subtitle"><i class="hamzooh-live"></i>${escapeHtml(subtitle || 'Hamzooh Apply')}</div></div>
         </div>
         <div class="hamzooh-body"><div class="hamzooh-question">${escapeHtml(body || '')}</div></div>
         ${actionLabel ? `<div class="hamzooh-footer"><button class="hamzooh-btn hamzooh-btn-primary" id="hamzooh-task-action">${escapeHtml(actionLabel)}</button></div>` : ''}
       </div>`;
     document.body.appendChild(container);
+    paintAgentArt();
     if (actionLabel && onAction) {
       container.querySelector('#hamzooh-task-action').addEventListener('click', () => {
         container.remove();
@@ -809,6 +821,8 @@
 
   async function handleTaskQuestion(question) {
     if (!question?.question) return null;
+    // A question from the dashboard has no field on this page.
+    ACTIVE_FIELD_EL = null;
     const answer = await withTimeout(
       askHamzoohQuestion(
         question.question,
@@ -2686,7 +2700,9 @@
             wanted = reported?.answer || '';
           }
           if (!wanted) {
+            ACTIVE_FIELD_EL = getDropdownWidgetFor(widget) || widget;
             const promptResult = await askOrSkip(question, 0, 1, optTexts, 'Choose the option for this question (saved to Vault)', true);
+            ACTIVE_FIELD_EL = null;
             if (promptResult?.answer) {
               wanted = promptResult.answer;
               if (promptResult.remember) await rememberAnswer(answers, question, wanted, optTexts);
@@ -2738,7 +2754,9 @@
             chosen = reported?.answer || '';
           }
           if (!chosen) {
+            ACTIVE_FIELD_EL = getDropdownWidgetFor(widget) || widget;
             const promptResult = await askOrSkip(question, 0, 1, optTexts, `Your saved value "${wanted}" is not an option here — pick one.`, true);
+            ACTIVE_FIELD_EL = null;
             chosen = promptResult?.answer || '';
             if (chosen && promptResult?.remember) await rememberAnswer(answers, question, chosen, optTexts);
           }
@@ -2955,8 +2973,9 @@
     return filledCount;
   }
 
-  function resumeFile(pending) {
-    const base64 = pending?.resumeBase64 || '';
+  // Decode any base64 payload from the backend into a real File, so it can go
+  // into a file input exactly like the resume.
+  function fileFromBase64(base64, name, type = 'application/pdf') {
     if (!base64) return null;
     let raw = String(base64).trim();
     if (raw.includes(',')) raw = raw.split(',')[1];
@@ -2966,11 +2985,15 @@
       const binary = atob(raw);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-      return new File([bytes], pending?.resumeName || 'hamzooh-tailored-resume.pdf', { type: 'application/pdf' });
+      return new File([bytes], name || 'hamzooh-file.pdf', { type });
     } catch (err) {
-      hamzoohLog('error', 'Failed to decode resume', err.message);
+      hamzoohLog('error', 'Failed to decode file', err.message);
       return null;
     }
+  }
+
+  function resumeFile(pending) {
+    return fileFromBase64(pending?.resumeBase64 || '', pending?.resumeName || 'hamzooh-tailored-resume.pdf');
   }
 
   function attachResume(input, file) {
@@ -2998,6 +3021,196 @@
       try { input.dispatchEvent(new Event(type, { bubbles: true, cancelable: true, composed: true })); } catch {}
     });
     return Boolean(input.files && input.files.length);
+  }
+
+  // Cover letter ------------------------------------------------------------
+  // Some forms make a cover letter mandatory (COLO Virtual Fashion, Lever,
+  // Workday tenants). The agent writes a letter for this job, renders the PDF
+  // and puts it in the field, so the candidate never has to. If the letter
+  // cannot be written, the agent stops and asks the candidate to generate one
+  // in HAMZOOH, then retries.
+  const COVER_LETTER_FIELD_RE = /cover[\s_-]*letter|motivation[\s_-]*letter|letter of motivation|anschreiben/i;
+  let COVER_LETTER_ATTACHED = false;
+  let COVER_LETTER_ASKED = false;
+
+  // Many ATS pages (Lever, for one) print the question in a plain div above the
+  // field, not in a <label>. The nearest small block of text around the control
+  // is what the candidate reads, so it is used to name the field.
+  function nearbyBlockText(el, maxLen = 500) {
+    let node = el.parentElement;
+    for (let depth = 0; node && node !== document.body && depth < 6; depth += 1, node = node.parentElement) {
+      const text = String(node.innerText || '').replace(/\s+/g, ' ').trim();
+      if (text && text.length <= maxLen) return text;
+      if (text.length > maxLen) return '';
+    }
+    return '';
+  }
+
+  function findCoverLetterControl() {
+    const nodes = queryAllDeep('input, textarea').filter((el) => {
+      const type = String(el.getAttribute('type') || '').toLowerCase();
+      if (['password', 'hidden', 'checkbox', 'radio', 'submit', 'button', 'search'].includes(type)) return false;
+      if (el.disabled || el.readOnly) return false;
+      const own = `${el.id || ''} ${el.name || ''} ${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''}`;
+      const ownMatch = COVER_LETTER_FIELD_RE.test(own);
+      if (!ownMatch) {
+        // A resume upload inside a form that mentions "cover letter" somewhere
+        // in the container text must stay a resume field.
+        if (/resume|curriculum|\bcv\b/i.test(own)) return false;
+        if (!COVER_LETTER_FIELD_RE.test(labelFor(el))) {
+          const block = nearbyBlockText(el);
+          if (!block || !COVER_LETTER_FIELD_RE.test(block)) return false;
+        }
+      }
+      return visible(el) || type === 'file';
+    });
+    // A file box that already holds the resume is not the cover letter box,
+    // even when both sit under one block of text that names the cover letter.
+    const emptyUploads = nodes.filter((el) => String(el.getAttribute('type') || '').toLowerCase() === 'file'
+      && !(el.files && el.files.length));
+    return emptyUploads[0] || nodes[0] || null;
+  }
+
+  function coverLetterAlreadyDone(input) {
+    if (!input) return false;
+    if (String(input.getAttribute('type') || '').toLowerCase() === 'file') {
+      return Boolean(input.files && input.files.length);
+    }
+    return String(input.value || '').trim().length > 40;
+  }
+
+  async function requestAgentCoverLetter(pending, profile, company) {
+    try {
+      const res = await proxyFetch('/api/extension/cover-letter', {
+        taskId: CURRENT_TASK_ID,
+        taskToken: CURRENT_TASK_TOKEN,
+        jobTitle: pending?.jobTitle || '',
+        company: pending?.company || company || '',
+        jobLocation: pending?.jobLocation || pending?.location || '',
+        jobDescription: pending?.jobDescription || '',
+        profile: profile || {},
+        resumeText: pending?.resumeText || '',
+      });
+      const data = res?.data;
+      if (!data?.ok || !data?.pdfBase64) return null;
+      return {
+        text: String(data.coverLetter?.fullText || '').trim(),
+        base64: data.pdfBase64,
+        name: data.fileName || 'hamzooh-cover-letter.pdf',
+      };
+    } catch (err) {
+      hamzoohLog('warn', 'Cover letter request failed', err.message);
+      return null;
+    }
+  }
+
+  // The agent cannot write the file: ask the candidate to generate it in the
+  // dashboard. The card says what happens next, so nobody is left guessing.
+  // The wait is bounded, so a run never sits on an unanswered card forever.
+  function showCoverLetterHelpOverlay(company, timeoutMs = 180000) {
+    return new Promise((resolve) => {
+      injectHamzoohStyles();
+      removeHamzoohOverlays();
+      const container = createOverlayContainer();
+      container.innerHTML = `
+        <div class="hamzooh-card">
+          <div class="hamzooh-header" style="background:linear-gradient(120deg,#f59e0b,#f97316 55%,#ef4444)">
+            ${agentHeadHtml()}
+            <div style="min-width:0"><div class="hamzooh-title">Cover letter needed</div><div class="hamzooh-subtitle"><i class="hamzooh-live"></i>Hamzooh is paused on this step</div></div>
+          </div>
+          <div class="hamzooh-body"><div class="hamzooh-question">This role marks a cover letter as required and I could not write it here. Generate a cover letter for this job in HAMZOOH, then click Continue — I will put it in the cover letter field of this form.</div></div>
+          <div class="hamzooh-footer">
+            <button class="hamzooh-btn hamzooh-btn-skip" id="hamzooh-cl-skip">Leave empty</button>
+            <button class="hamzooh-btn hamzooh-btn-primary" id="hamzooh-cl-continue">Continue automation</button>
+          </div>
+        </div>`;
+      document.body.appendChild(container);
+      paintAgentArt();
+      setAgentAsking(true);
+      agentStatus('Your cover letter is needed for this form.', 'ask');
+      let settled = false;
+      const settle = (value) => {
+        if (settled) return;
+        settled = true;
+        container.remove();
+        setAgentAsking(false);
+        resolve(value);
+      };
+      container.querySelector('#hamzooh-cl-continue').addEventListener('click', () => settle('retry'));
+      container.querySelector('#hamzooh-cl-skip').addEventListener('click', () => settle('skip'));
+      setTimeout(() => settle('skip'), timeoutMs);
+    });
+  }
+
+  /** Fill a required cover letter field: write it, then attach or paste it. */
+  async function ensureCoverLetterAttached(pending, profile, company) {
+    if (CURRENT_DRY_RUN || COVER_LETTER_ATTACHED) return false;
+    // Some pages draw the cover letter block after the resume upload, so look
+    // again a moment later before saying there is no such field.
+    let input = findCoverLetterControl();
+    for (let attempt = 0; !input && attempt < 3; attempt += 1) {
+      await sleep(700);
+      input = findCoverLetterControl();
+    }
+    if (!input || coverLetterAlreadyDone(input)) return false;
+    try { input.scrollIntoView({ block: 'center' }); } catch {}
+
+    const isUpload = String(input.getAttribute('type') || '').toLowerCase() === 'file';
+    const target = company || pending?.company || 'this role';
+    sendProgress('cover_letter', '✍️ This role asks for a cover letter. Writing one for you…');
+    agentStep(`This form needs a cover letter. I am writing one for ${target} now.`, 'work');
+    agentStage('cover');
+
+    let letter = await requestAgentCoverLetter(pending, profile, company);
+    // A text box can always be answered from the profile, even when the letter
+    // service is unreachable. The candidate still gets a full letter.
+    if (!letter && !isUpload) {
+      const localText = profileValue(profile, 'cover_letter', pending?.jobTitle || '', company || '');
+      if (localText && String(localText).trim().length > 20) letter = { text: String(localText).trim(), base64: '', name: '' };
+    }
+    if (!letter && isUpload) {
+      if (COVER_LETTER_ASKED) {
+        skipped.push({ field: 'cover letter', reason: 'The cover letter could not be generated.' });
+        agentStep('I still could not write the cover letter. Please add it in this form before you submit.', 'bad');
+        return false;
+      }
+      COVER_LETTER_ASKED = true;
+      const choice = await showCoverLetterHelpOverlay(target);
+      if (choice !== 'retry') {
+        skipped.push({ field: 'cover letter', reason: 'Required cover letter was left empty at your request.' });
+        return false;
+      }
+      letter = await requestAgentCoverLetter(pending, profile, company);
+      if (!letter && !isUpload) {
+        const localText = profileValue(profile, 'cover_letter', pending?.jobTitle || '', company || '');
+        if (localText && String(localText).trim().length > 20) letter = { text: String(localText).trim(), base64: '', name: '' };
+      }
+    }
+    if (!letter) {
+      skipped.push({ field: 'cover letter', reason: 'The cover letter could not be generated.' });
+      agentStep('I could not write the cover letter for this form. Please generate it in HAMZOOH.', 'bad');
+      return false;
+    }
+
+    let done = false;
+    if (isUpload) {
+      const file = fileFromBase64(letter.base64, letter.name);
+      done = file ? attachResume(input, file) : false;
+    } else if (letter.text) {
+      done = await setVerified(input, letter.text.slice(0, 6000));
+    }
+
+    if (!done) {
+      skipped.push({ field: 'cover letter', reason: 'The cover letter could not be put in the form.' });
+      agentStep('I wrote the cover letter but could not place it in this form. Please add it yourself before submitting.', 'bad');
+      return false;
+    }
+
+    COVER_LETTER_ATTACHED = true;
+    runEvent('cover_letter_attached', { company: target, upload: isUpload }, 'Wrote a cover letter for this role and put it in the required field.');
+    sendProgress('cover_letter_attached', `✍️ Cover letter written for ${target} and added to the form.`);
+    agentStep(`Cover letter written for ${target} and added to the form.`, 'done');
+    return true;
   }
 
   // Phase 1f: collect visible validation messages so a rejected Next click can
@@ -3325,33 +3538,350 @@
   }
 
   function injectHamzoohStyles() {
+    // Any overlay means an apply run is active: fetch the agent art once.
+    loadAgentArt();
     if (document.getElementById('hamzooh-overlay-styles')) return;
     const style = document.createElement('style');
     style.id = 'hamzooh-overlay-styles';
     style.textContent = `
+      /* Same look as the dashboard copilot: white card, 18px radius, soft
+         shadow and the orange → rose → indigo agent gradient. */
       @keyframes hamzoohSlideIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-      .hamzooh-card { background:#fff; border-radius:16px; box-shadow:0 12px 40px rgba(0,0,0,.18); overflow:hidden; border:1px solid #e0e0e0; }
-      .hamzooh-header { background:linear-gradient(135deg,#00796b,#009688); padding:16px 18px; display:flex; align-items:center; gap:10px; color:#fff; }
-      .hamzooh-logo { width:32px; height:32px; border-radius:8px; background:rgba(255,255,255,.2); display:flex; align-items:center; justify-content:center; font-size:18px; }
-      .hamzooh-title { font-weight:800; font-size:14px; }
-      .hamzooh-subtitle { font-size:11px; opacity:.85; }
-      .hamzooh-body { padding:16px 18px; }
-      .hamzooh-question { font-size:13px; color:#333; font-weight:600; line-height:1.5; margin-bottom:12px; }
-      .hamzooh-input { width:100%; padding:10px 14px; border:1.5px solid #d9d9d2; border-radius:10px; font-size:14px; outline:none; box-sizing:border-box; }
-      .hamzooh-footer { padding:12px 18px; border-top:1px solid #f0f0f0; display:flex; gap:8px; flex-wrap:wrap; }
+      @keyframes hamzoohBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+      .hamzooh-card { background:#fff; border-radius:18px; box-shadow:0 20px 40px rgba(24,24,72,.24); overflow:hidden; border:1px solid #e3e8f2; }
+      .hamzooh-header { background:linear-gradient(120deg,#f97316,#f43f5e 48%,#6366f1 100%); padding:14px 16px; display:flex; align-items:center; gap:10px; color:#fff; }
+      .hamzooh-agent-head { width:44px; height:44px; flex:none; border-radius:50%; background-color:rgba(255,255,255,.24); background-repeat:no-repeat; background-position:50% 50%; background-size:cover; border:1.5px solid rgba(255,255,255,.6); display:grid; place-items:center; font-size:22px; line-height:1; box-shadow:0 4px 12px rgba(20,20,60,.18); }
+      .hamzooh-agent-head-sm { width:34px; height:34px; font-size:18px; }
+      .hamzooh-title { font-weight:800; font-size:14px; line-height:1.2; }
+      .hamzooh-subtitle { font-size:11px; opacity:.9; display:flex; align-items:center; gap:5px; margin-top:2px; }
+      .hamzooh-live { width:6px; height:6px; border-radius:50%; background:#4ade80; box-shadow:0 0 0 3px rgba(74,222,128,.3); flex:none; }
+      .hamzooh-body { padding:16px 18px; max-height:44vh; overflow-y:auto; }
+      .hamzooh-question { font-size:13px; color:#1f2333; font-weight:600; line-height:1.5; margin-bottom:12px; }
+      .hamzooh-input { width:100%; padding:10px 14px; border:1.5px solid #dcdeee; border-radius:11px; font-size:14px; outline:none; box-sizing:border-box; background:#fff; color:#1f2333; }
+      .hamzooh-input:focus { border-color:#818cf8; box-shadow:0 0 0 3px rgba(99,102,241,.14); }
+      .hamzooh-footer { padding:12px 18px; border-top:1px solid #eef1fa; display:flex; gap:8px; flex-wrap:wrap; }
       .hamzooh-btn { flex:1; padding:10px; border-radius:10px; font-weight:700; font-size:13px; cursor:pointer; border:none; }
-      .hamzooh-btn-primary { background:#009688; color:#fff; }
-      .hamzooh-btn-skip { background:#f5f5f5; color:#666; }
-      .hamzooh-progress { font-size:11px; color:#009688; font-weight:600; padding:8px 18px; background:#e0f2f1; }
+      .hamzooh-btn-primary { background:linear-gradient(135deg,#6366f1,#4f46e5); color:#fff; box-shadow:0 6px 14px rgba(79,70,229,.26); }
+      .hamzooh-btn-skip { background:#f4f5fb; color:#5b6076; }
+      .hamzooh-progress { font-size:11px; color:#4338ca; font-weight:700; padding:7px 18px; background:#eef2ff; border-bottom:1px solid #e0e5ff; }
       .hamzooh-confirm-btn { padding:10px 16px; border-radius:10px; font-weight:700; font-size:13px; cursor:pointer; border:none; }
+
+      /* Floating agent — the head sits in the bottom-right corner and its
+         panel, bubble and question cards open above it, so the mascot keeps
+         its place and the talk comes out of the right-side head. */
+      .hamzooh-agent { position:fixed; right:16px; bottom:12px; z-index:2147483646; display:flex; flex-direction:column; align-items:flex-end; font-family:Manrope,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; pointer-events:none; }
+      .hamzooh-agent > * { pointer-events:auto; }
+      .hamzooh-agent-btn { position:relative; order:2; border:0; background:none; padding:0; cursor:pointer; display:flex; flex-direction:column; align-items:flex-end; -webkit-tap-highlight-color:transparent; }
+      .hamzooh-agent-btn:focus-visible { outline:3px solid #6366f1; outline-offset:3px; border-radius:14px; }
+      .hamzooh-agent-img { order:2; width:132px; height:152px; background-repeat:no-repeat; background-position:bottom center; background-size:contain; display:grid; place-items:center; font-size:52px; line-height:1; filter:drop-shadow(0 10px 16px rgba(30,20,10,.2)); animation:hamzoohBob 3.4s ease-in-out infinite; }
+      .hamzooh-agent-bubble { order:1; position:relative; max-width:256px; background:#fff; color:#1f2333; border:1px solid #e3e8f2; border-radius:14px 14px 4px 14px; padding:9px 12px; font-size:12px; line-height:1.45; box-shadow:0 10px 24px rgba(24,24,72,.16); display:flex; gap:7px; align-items:flex-start; margin-bottom:6px; text-align:left; }
+      .hamzooh-agent-bubble i { width:7px; height:7px; border-radius:50%; background:#22c55e; margin-top:4px; flex:none; box-shadow:0 0 0 3px rgba(34,197,94,.16); }
+      .hamzooh-agent[data-tone="ask"] .hamzooh-agent-bubble i { background:#f59e0b; box-shadow:0 0 0 3px rgba(245,158,11,.18); }
+      .hamzooh-agent[data-tone="bad"] .hamzooh-agent-bubble i { background:#ef4444; box-shadow:0 0 0 3px rgba(239,68,68,.18); }
+      .hamzooh-agent[data-asking="1"] .hamzooh-agent-bubble { display:none; }
+      .hamzooh-agent[data-open="1"] .hamzooh-agent-bubble { display:none; }
+      .hamzooh-agent-panel { order:1; width:322px; max-width:calc(100vw - 32px); margin-bottom:10px; border-radius:18px; overflow:hidden; background:#fff; border:1px solid #e3e8f2; box-shadow:0 20px 40px rgba(24,24,72,.24); animation:hamzoohSlideIn .22s ease-out; }
+      .hamzooh-agent-panel-head { display:flex; align-items:center; gap:9px; padding:12px 12px 11px 14px; background:linear-gradient(120deg,#f97316,#f43f5e 48%,#6366f1 100%); color:#fff; }
+      .hamzooh-agent-panel-txt { flex:1; min-width:0; display:flex; flex-direction:column; }
+      .hamzooh-agent-panel-txt strong { font-size:13px; letter-spacing:.01em; }
+      .hamzooh-agent-panel-txt span { font-size:10.5px; opacity:.9; display:flex; align-items:center; gap:5px; margin-top:2px; }
+      .hamzooh-agent-x { all:unset; cursor:pointer; width:26px; height:26px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.18); color:#fff; font-size:14px; line-height:1; }
+      .hamzooh-agent-x:hover { background:rgba(255,255,255,.32); }
+      .hamzooh-agent-log { max-height:230px; overflow-y:auto; padding:12px 14px; display:flex; flex-direction:column; gap:8px; background:linear-gradient(180deg,#fff,#f7f8ff); scrollbar-width:thin; }
+      .hamzooh-agent-line { display:flex; gap:8px; font-size:11.5px; line-height:1.45; color:#3a4156; }
+      .hamzooh-agent-line i { width:7px; height:7px; margin-top:4px; border-radius:50%; background:#6366f1; flex:none; }
+      .hamzooh-agent-line[data-tone="ask"] i { background:#f59e0b; }
+      .hamzooh-agent-line[data-tone="bad"] i { background:#ef4444; }
+      .hamzooh-agent-line[data-tone="done"] i { background:#22c55e; }
+      .hamzooh-agent-note { padding:10px 14px 12px; border-top:1px solid #eef1fa; font-size:10.5px; line-height:1.5; color:#6b7488; background:#fff; }
+      .hamzooh-agent-steps { display:flex; flex-wrap:wrap; gap:5px; padding:9px 12px; background:#f7f8ff; border-bottom:1px solid #eef1fa; }
+      .hamzooh-agent-steps span { font-size:9.5px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; padding:3px 7px; border-radius:99px; border:1px solid #e2e6f7; color:#8b93ab; background:#fff; }
+      .hamzooh-agent-steps span[data-state="active"] { color:#fff; background:linear-gradient(135deg,#6366f1,#4f46e5); border-color:#6366f1; }
+      .hamzooh-agent-steps span[data-state="done"] { color:#15803d; background:#eafaf0; border-color:#bbf7d0; }
     `;
     document.head.appendChild(style);
+  }
+
+  // The Hamzooh agent on the job site -------------------------------------
+  // The dashboard copilot is the hamster that sits bottom-right. During an
+  // apply run the same agent stands in the same corner of the job page so the
+  // candidate always sees who is filling the form, and every question is asked
+  // by that agent (its head sits on top of the question card).
+  const AGENT_ART = { mascot: '', head: '' };
+  let AGENT_ART_REQUESTED = false;
+  let AGENT_STATUS = 'Connecting to this application…';
+  let AGENT_TONE = 'work';
+  const AGENT_LOG = [];
+
+  function agentTopFrame() {
+    try { return window.top === window; } catch { return false; }
+  }
+
+  // Art is fetched from the extension only when a run actually starts, so a
+  // normal page never pays for it.
+  function loadAgentArt() {
+    if (AGENT_ART_REQUESTED) return;
+    AGENT_ART_REQUESTED = true;
+    if (!extensionAlive()) return;
+    try {
+      chrome.runtime.sendMessage({ type: 'HAMZOOH_AGENT_ART' }, (res) => {
+        if (chrome.runtime.lastError || !res?.ok) return;
+        AGENT_ART.mascot = res.mascot || '';
+        AGENT_ART.head = res.head || '';
+        paintAgentArt();
+      });
+    } catch {}
+  }
+
+  function paintAgentArt() {
+    if (!AGENT_ART.head && !AGENT_ART.mascot) return;
+    if (AGENT_ART.head) {
+      document.querySelectorAll('[data-hamzooh-head]').forEach((el) => {
+        el.style.backgroundImage = `url('${AGENT_ART.head}')`;
+        el.textContent = '';
+      });
+    }
+    if (AGENT_ART.mascot) {
+      document.querySelectorAll('[data-hamzooh-mascot]').forEach((el) => {
+        el.style.backgroundImage = `url('${AGENT_ART.mascot}')`;
+        el.textContent = '';
+      });
+    }
+  }
+
+  function agentHeadHtml(extraClass = '') {
+    return `<div class="hamzooh-agent-head ${extraClass}" data-hamzooh-head role="img" aria-label="Hamzooh agent">🐹</div>`;
+  }
+
+  function agentStatus(text, tone = 'work') {
+    AGENT_STATUS = String(text || '').replace(/\s+/g, ' ').trim() || AGENT_STATUS;
+    AGENT_TONE = tone;
+    const bubble = document.getElementById('hamzooh-agent-bubble-text');
+    const widget = document.getElementById('hamzooh-agent-widget');
+    if (bubble) bubble.textContent = AGENT_STATUS;
+    if (widget) widget.dataset.tone = tone;
+  }
+
+  // The four stages of one application, shown as chips at the top of the agent
+  // panel. They tell the candidate where the run is without reading the log.
+  const AGENT_STAGES = ['page', 'details', 'cover', 'review'];
+
+  function agentStage(step) {
+    const index = AGENT_STAGES.indexOf(step);
+    if (index < 0) return;
+    document.querySelectorAll('#hamzooh-agent-steps [data-step]').forEach((el) => {
+      const at = AGENT_STAGES.indexOf(el.getAttribute('data-step'));
+      el.dataset.state = at < index ? 'done' : (at === index ? 'active' : 'todo');
+    });
+  }
+
+  function renderAgentLog() {
+    const log = document.getElementById('hamzooh-agent-log');
+    if (!log) return;
+    log.innerHTML = AGENT_LOG.slice(-6).map((line) =>
+      `<div class="hamzooh-agent-line" data-tone="${escapeHtml(line.tone || 'work')}"><i></i><span>${escapeHtml(line.text)}</span></div>`
+    ).join('');
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function agentStep(text, tone = 'work') {
+    if (!agentTopFrame()) return;
+    const clean = String(text || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      // Progress messages lead with an emoji; the panel already shows a coloured
+      // dot, so the glyph would duplicate it.
+      .replace(/^[^\p{L}\p{N}("']+/u, '');
+    if (!clean) return;
+    const last = AGENT_LOG[AGENT_LOG.length - 1];
+    if (last && last.text === clean) { agentStatus(clean, tone); return; }
+    AGENT_LOG.push({ text: clean.slice(0, 180), tone, at: Date.now() });
+    if (AGENT_LOG.length > 12) AGENT_LOG.splice(0, AGENT_LOG.length - 12);
+    agentStatus(clean.slice(0, 180), tone);
+    renderAgentLog();
+  }
+
+  function ensureAgentWidget(company = '') {
+    if (!agentTopFrame()) return null;
+    injectHamzoohStyles();
+    loadAgentArt();
+    let widget = document.getElementById('hamzooh-agent-widget');
+    if (widget) return widget;
+    widget = document.createElement('div');
+    widget.id = 'hamzooh-agent-widget';
+    widget.className = 'hamzooh-agent';
+    widget.dataset.asking = '0';
+    widget.dataset.tone = AGENT_TONE;
+    widget.innerHTML = `
+      <div class="hamzooh-agent-panel" id="hamzooh-agent-panel" hidden>
+        <div class="hamzooh-agent-panel-head">
+          ${agentHeadHtml('hamzooh-agent-head-sm')}
+          <div class="hamzooh-agent-panel-txt">
+            <strong>Hamzooh Copilot</strong>
+            <span><i class="hamzooh-live"></i> Working on this application</span>
+          </div>
+          <button type="button" class="hamzooh-agent-x" id="hamzooh-agent-close" aria-label="Close agent panel">✕</button>
+        </div>
+        <div class="hamzooh-agent-steps" id="hamzooh-agent-steps">
+          <span data-step="page" data-state="active">Reading page</span>
+          <span data-step="details" data-state="todo">Filling details</span>
+          <span data-step="cover" data-state="todo">Cover letter</span>
+          <span data-step="review" data-state="todo">Review</span>
+        </div>
+        <div class="hamzooh-agent-log" id="hamzooh-agent-log"></div>
+        <div class="hamzooh-agent-note">I fill this page for you and remember every answer you give me, so the next application needs you less. When only your answer can unblock a field, I ask you right here.</div>
+      </div>
+      <button type="button" class="hamzooh-agent-btn" id="hamzooh-agent-btn" aria-label="Hamzooh Copilot" aria-expanded="false">
+        <span class="hamzooh-agent-bubble"><i></i><span id="hamzooh-agent-bubble-text">${escapeHtml(AGENT_STATUS)}</span></span>
+        <span class="hamzooh-agent-img" data-hamzooh-mascot role="img" aria-label="Hamzooh agent">🐹</span>
+      </button>`;
+    document.body.appendChild(widget);
+    paintAgentArt();
+    const panel = widget.querySelector('#hamzooh-agent-panel');
+    const btn = widget.querySelector('#hamzooh-agent-btn');
+    const setOpen = (open) => {
+      widget.dataset.open = open ? '1' : '0';
+      panel.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    btn.addEventListener('click', () => setOpen(widget.dataset.open !== '1'));
+    widget.querySelector('#hamzooh-agent-close').addEventListener('click', () => setOpen(false));
+    if (company) agentStatus(`Working on your ${company} application…`);
+    renderAgentLog();
+    return widget;
+  }
+
+  // While a prompt is open the bubble is hidden, so the card sits just above
+  // the mascot without covering it (or its speech bubble).
+  function setAgentAsking(asking) {
+    const widget = document.getElementById('hamzooh-agent-widget');
+    if (!widget) return;
+    widget.dataset.asking = asking ? '1' : '0';
+    if (asking) {
+      const panel = document.getElementById('hamzooh-agent-panel');
+      if (panel) panel.hidden = true;
+      widget.dataset.open = '0';
+    }
+  }
+
+  function unmountAgentWidget() {
+    document.getElementById('hamzooh-agent-widget')?.remove();
+  }
+
+  function agentFinish(status, message) {
+    if (!agentTopFrame()) return;
+    if (status === 'cancelled') { unmountAgentWidget(); return; }
+    if (status === 'submitted') {
+      agentStep('✅ Application submitted — nice work!', 'done');
+      setTimeout(unmountAgentWidget, 9000);
+      return;
+    }
+    if (status === 'failed') { agentStep(`I stopped here: ${message}`, 'bad'); return; }
+    agentStep(message || 'Waiting for your review in this tab.', 'ask');
+  }
+
+  // The field the agent is asking about. The question card opens next to it so
+  // the candidate sees the highlighted box and the question together.
+  let ACTIVE_FIELD_EL = null;
+
+  function activeFieldEl() {
+    const el = ACTIVE_FIELD_EL;
+    if (!el || !el.isConnected) return null;
+    // A hidden input (file picker, styled checkbox) has no box of its own, so
+    // use the nearest visible wrapper as the place to sit beside.
+    try {
+      let node = el;
+      for (let depth = 0; node && depth < 4; depth += 1, node = node.parentElement) {
+        const rect = node.getBoundingClientRect();
+        if (rect && rect.width > 2 && rect.height > 2) return node;
+      }
+    } catch {}
+    return null;
+  }
+
+  // The mascot head, used to keep the question card off it so the agent stays
+  // visible while it asks.
+  function agentHeadBox() {
+    const head = document.querySelector('#hamzooh-agent-widget .hamzooh-agent-img');
+    if (!head) return null;
+    try {
+      const rect = head.getBoundingClientRect();
+      return rect && rect.width > 2 ? rect : null;
+    } catch { return null; }
+  }
+
+  // Keeps the card level with its field: right of the box when there is room,
+  // otherwise at the right edge of the window. The card follows the field when
+  // the page scrolls, it never goes off screen, and it stops above the mascot.
+  function placeOverlayNearField(container, el) {
+    const width = 380;
+    let attached = false;
+    const apply = () => {
+      if (!container.isConnected && attached) {
+        window.removeEventListener('scroll', apply, true);
+        window.removeEventListener('resize', apply);
+        return;
+      }
+      if (container.isConnected) attached = true;
+      let rect;
+      try { rect = el.getBoundingClientRect(); } catch { return; }
+      if (!rect || !rect.width || !rect.height) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      // Once its field scrolls out of view, the card stays where it is instead
+      // of chasing the field up off the top of the page.
+      if (rect.bottom < 8 || rect.top > vh - 8) return;
+      const cardH = Math.min(container.offsetHeight || 320, vh - 24);
+      // The card starts level with the top of the field, so it clearly sits at
+      // the box the candidate is being asked about, then stays inside the window.
+      let top = Math.round(rect.top - 8);
+      top = Math.max(12, Math.min(top, Math.max(12, vh - 12 - cardH)));
+      let left = Math.round(rect.right + 12);
+      if (left + width > vw - 8) left = Math.max(8, vw - width - 12);
+      const head = agentHeadBox();
+      // When the card and the mascot share the right-hand column, lift the card
+      // so the mascot stands free under it instead of being covered.
+      const sameColumn = head && left + width > head.left - 8 && left < head.right + 8;
+      if (sameColumn && top + cardH > head.top - 8 && head.top - 8 - cardH >= 12) {
+        top = Math.round(head.top - 8 - cardH);
+      }
+      const bottomLimit = sameColumn ? Math.round(head.top - 8) : vh - 12;
+      container.style.top = `${top}px`;
+      container.style.left = `${left}px`;
+      container.style.right = 'auto';
+      container.style.bottom = 'auto';
+      container.style.maxHeight = `${Math.max(180, bottomLimit - top)}px`;
+    };
+    apply();
+    setTimeout(apply, 80);
+    window.addEventListener('scroll', apply, { passive: true, capture: true });
+    window.addEventListener('resize', apply);
+  }
+
+  // Question cards open above the agent head, which lives in the bottom-right
+  // corner, so the card grows up out of the head and the candidate reads one
+  // place without the card covering the mascot.
+  function agentReservedBottom() {
+    const widget = document.getElementById('hamzooh-agent-widget');
+    if (!widget) return 16;
+    try {
+      const rect = widget.getBoundingClientRect();
+      if (rect && rect.height) return Math.max(16, Math.round(window.innerHeight - rect.top + 8));
+    } catch {}
+    return 128;
   }
 
   function createOverlayContainer() {
     const container = document.createElement('div');
     container.className = 'hamzooh-overlay-container';
-    container.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;width:380px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;animation:hamzoohSlideIn .3s ease-out';
+    const field = activeFieldEl();
+    if (field) {
+      container.style.cssText = `position:fixed;top:0;left:0;z-index:2147483647;width:380px;max-width:calc(100vw - 32px);overflow-y:auto;font-family:Manrope,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;animation:hamzoohSlideIn .3s ease-out`;
+      placeOverlayNearField(container, field);
+      return container;
+    }
+    const reserved = agentReservedBottom();
+    container.style.cssText = `position:fixed;right:16px;bottom:${reserved}px;z-index:2147483647;width:380px;max-width:calc(100vw - 32px);max-height:calc(100vh - ${reserved + 16}px);overflow-y:auto;font-family:Manrope,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;animation:hamzoohSlideIn .3s ease-out`;
     return container;
   }
 
@@ -3373,21 +3903,24 @@
       const hasOptions = Array.isArray(options) && options.length > 0;
       const optHtml = hasOptions
         ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;">${options.slice(0, 8).map((opt) =>
-          `<button type="button" class="hamzooh-chip-btn" data-val="${escapeHtml(opt)}" style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;">${escapeHtml(opt)}</button>`
+          `<button type="button" class="hamzooh-chip-btn" data-val="${escapeHtml(opt)}" style="background:#f4f5fb;border:1px solid #cfd6f6;border-radius:9px;padding:7px 12px;font-size:13px;cursor:pointer;color:#3730a3;font-weight:600;">${escapeHtml(opt)}</button>`
         ).join('')}</div>`
         : '';
       container.innerHTML = `
         <div class="hamzooh-card">
+          <div class="hamzooh-header">
+            ${agentHeadHtml()}
+            <div style="min-width:0">
+              <div class="hamzooh-title">Hamzooh needs one detail</div>
+              <div class="hamzooh-subtitle"><i class="hamzooh-live"></i>${escapeHtml(sensitive ? 'Used for this application only — not saved automatically' : (reason || 'Saved to Vault — reused next time'))}</div>
+            </div>
+          </div>
           <div class="hamzooh-progress">${fieldIndex + 1} of ${totalFields} missing fields</div>
-          <div class="hamzooh-header"><div class="hamzooh-logo">AI</div><div>
-            <div class="hamzooh-title">Hamzooh needs one detail</div>
-            <div class="hamzooh-subtitle">${escapeHtml(sensitive ? 'Used for this application only — not saved automatically' : (reason || 'Saved to Vault — reused next time'))}</div>
-          </div></div>
           <div class="hamzooh-body">
             <div class="hamzooh-question">"${escapeHtml(question.length > 140 ? question.slice(0, 137) + '…' : question)}"</div>
             ${optHtml}
             <input class="hamzooh-input" id="hamzooh-answer-input" type="text" placeholder="Your answer…" />
-            <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:#475569;">
+            <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:#5b6076;">
               <input type="checkbox" id="hamzooh-remember-check" ${sensitive ? 'disabled' : 'checked'} /> ${sensitive ? 'Sensitive answer — saving requires consent in the dashboard' : 'Save to Vault (never ask again)'}
             </label>
           </div>
@@ -3397,10 +3930,20 @@
           </div>
         </div>`;
       document.body.appendChild(container);
+      paintAgentArt();
+      setAgentAsking(true);
+      agentStatus('One detail needed — I am asking you above.', 'ask');
       const input = container.querySelector('#hamzooh-answer-input');
       const rememberCheck = container.querySelector('#hamzooh-remember-check');
       const finish = (answer, remember) => {
         container.remove();
+        setAgentAsking(false);
+        if (remember) {
+          agentStatus('Learned. I will use this answer automatically next time.', 'done');
+          agentStep('Saved this answer to your vault. I will fill it without asking next time.', 'done');
+        } else {
+          agentStatus('Answer received — continuing the application…', 'work');
+        }
         if (answer == null) resolve({ skipped: true });
         else resolve({ answer, remember });
       };
@@ -3425,15 +3968,23 @@
       const container = createOverlayContainer();
       container.innerHTML = `
         <div class="hamzooh-card">
-          <div class="hamzooh-header" style="background:linear-gradient(135deg,#f57c00,#ff9800)">
-            <div class="hamzooh-logo">!</div>
-            <div><div class="hamzooh-title">Action required</div><div class="hamzooh-subtitle">Hamzooh is paused</div></div>
+          <div class="hamzooh-header" style="background:linear-gradient(120deg,#f59e0b,#f97316 55%,#ef4444)">
+            ${agentHeadHtml()}
+            <div style="min-width:0"><div class="hamzooh-title">Action required</div><div class="hamzooh-subtitle"><i class="hamzooh-live"></i>Hamzooh is paused on this step</div></div>
           </div>
-          <div class="hamzooh-body"><div class="hamzooh-question">${escapeHtml(type === 'captcha' ? 'Complete the CAPTCHA, then continue.' : 'Complete verification, then continue.')}</div></div>
+          <div class="hamzooh-body"><div class="hamzooh-question">${escapeHtml(type === 'captcha' ? 'Complete the CAPTCHA in this tab, then let me continue.' : 'Complete verification in this tab, then let me continue.')}</div></div>
           <div class="hamzooh-footer"><button class="hamzooh-btn hamzooh-btn-primary" id="hamzooh-captcha-continue">Continue automation</button></div>
         </div>`;
       document.body.appendChild(container);
-      container.querySelector('#hamzooh-captcha-continue').addEventListener('click', () => { container.remove(); resolve(); });
+      paintAgentArt();
+      setAgentAsking(true);
+      agentStatus('A quick check is needed in this tab.', 'ask');
+      container.querySelector('#hamzooh-captcha-continue').addEventListener('click', () => {
+        container.remove();
+        setAgentAsking(false);
+        agentStatus('Thanks — continuing the application…', 'work');
+        resolve();
+      });
     });
   }
 
@@ -3448,24 +3999,33 @@
         : '<p style="font-size:12px;color:#166534;margin:8px 0 0;">Required fields look complete. Resume attachment was verified where the site exposes it.</p>';
       container.innerHTML = `
         <div class="hamzooh-card">
-          <div class="hamzooh-header" style="background:linear-gradient(135deg,#2e7d32,#43a047)">
-            <div class="hamzooh-logo">✅</div>
-            <div><div class="hamzooh-title">Ready for your review</div><div class="hamzooh-subtitle">${filledCount} fields filled</div></div>
+          <div class="hamzooh-header" style="background:linear-gradient(120deg,#16a34a,#22c55e 55%,#6366f1)">
+            ${agentHeadHtml()}
+            <div style="min-width:0"><div class="hamzooh-title">Ready for your review</div><div class="hamzooh-subtitle"><i class="hamzooh-live"></i>${filledCount} fields filled</div></div>
           </div>
           <div class="hamzooh-body">
-            <div class="hamzooh-question">Review the application in the job tab. Hamzooh submits only if you explicitly confirm below.</div>
+            <div class="hamzooh-question">Review the application in the job tab. I submit only if you explicitly confirm below.</div>
             ${skipHtml}
           </div>
           <div class="hamzooh-footer">
-            <button class="hamzooh-confirm-btn" id="hamzooh-do-submit" style="background:#009688;color:#fff;">Submit application</button>
-            <button class="hamzooh-confirm-btn" id="hamzooh-do-review" style="background:#fff;color:#009688;border:1.5px solid #009688;">Review without submitting</button>
-            <button class="hamzooh-confirm-btn" id="hamzooh-do-cancel" style="background:#f5f5f5;color:#666;">Cancel</button>
+            <button class="hamzooh-confirm-btn" id="hamzooh-do-submit" style="background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff;box-shadow:0 6px 14px rgba(79,70,229,.28);">Submit application</button>
+            <button class="hamzooh-confirm-btn" id="hamzooh-do-review" style="background:#fff;color:#4f46e5;border:1.5px solid #6366f1;">Review without submitting</button>
+            <button class="hamzooh-confirm-btn" id="hamzooh-do-cancel" style="background:#f4f5fb;color:#5b6076;">Cancel</button>
           </div>
         </div>`;
       document.body.appendChild(container);
-      container.querySelector('#hamzooh-do-submit').addEventListener('click', () => { container.remove(); resolve('submit'); });
-      container.querySelector('#hamzooh-do-review').addEventListener('click', () => { container.remove(); resolve('review'); });
-      container.querySelector('#hamzooh-do-cancel').addEventListener('click', () => { container.remove(); resolve('cancel'); });
+      paintAgentArt();
+      setAgentAsking(true);
+      agentStatus('Ready for your review in this tab.', 'ask');
+      agentStage('review');
+      const settle = (value) => {
+        container.remove();
+        setAgentAsking(false);
+        resolve(value);
+      };
+      container.querySelector('#hamzooh-do-submit').addEventListener('click', () => settle('submit'));
+      container.querySelector('#hamzooh-do-review').addEventListener('click', () => settle('review'));
+      container.querySelector('#hamzooh-do-cancel').addEventListener('click', () => settle('cancel'));
     });
   }
 
@@ -4481,6 +5041,237 @@
     } catch { return false; }
   }
 
+  // Typeahead fields — location, city, school, company — show a suggestion
+  // list after typing and keep the field empty until one item is picked. Typing
+  // the text alone leaves a required field unanswered, so pick the item that
+  // matches the value instead of asking the candidate for help.
+  const SUGGESTION_NODE_SELECTOR = [
+    '.pac-container .pac-item',
+    '[role="listbox"] [role="option"]',
+    '[role="listbox"] li',
+    '[role="option"]',
+    '[class*="suggestion" i] li',
+    '[class*="suggestions" i] li',
+    '[class*="autocomplete" i] li',
+    '[class*="typeahead" i] li',
+    '[class*="menu" i] li',
+    '[class*="option" i]',
+    '[data-testid*="option" i]',
+    '[data-testid*="suggestion" i]',
+    '[class*="pac-item"]',
+    '[class*="dropdown-location" i]',
+    '[class*="dropdown-results" i] > div',
+  ].join(',');
+  const SUGGESTION_NOISE = /^(loading|searching|please wait|no results?|nothing found|type to search)/i;
+  const SUGGESTION_CONTAINER_SELECTOR = [
+    '.pac-container',
+    '[role="listbox"]',
+    '[class*="suggestion" i]',
+    '[class*="autocomplete" i]',
+    '[class*="typeahead" i]',
+    '.dropdown-container',
+    '.dropdown-results',
+  ].join(',');
+
+  // A visible suggestion box under the field, even when it is still empty or
+  // only shows "Loading". Its presence means rows are on the way.
+  function suggestionContainerNear(input) {
+    let base;
+    try { base = input.getBoundingClientRect(); } catch { return false; }
+    let nodes;
+    try { nodes = document.querySelectorAll(SUGGESTION_CONTAINER_SELECTOR); } catch { return false; }
+    for (const node of nodes) {
+      if (node === input || node.contains(input)) continue;
+      if (!visible(node)) continue;
+      let rect;
+      try { rect = node.getBoundingClientRect(); } catch { continue; }
+      if (!rect.width || !rect.height) continue;
+      if (rect.bottom < base.top - 320 || rect.top > base.bottom + 480) continue;
+      if (rect.right < base.left - 40 || rect.left > base.right + 480) continue;
+      return true;
+    }
+    return false;
+  }
+
+  // Visible suggestion rows that hang under this field, with their text.
+  function suggestionNodes(input) {
+    const out = [];
+    let base;
+    try { base = input.getBoundingClientRect(); } catch { return out; }
+    let nodes;
+    try { nodes = document.querySelectorAll(SUGGESTION_NODE_SELECTOR); } catch { return out; }
+    for (const node of nodes) {
+      if (node === input || node.contains(input)) continue;
+      if (!visible(node)) continue;
+      const text = String(node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text || text.length > 140) continue;
+      let hasNested = false;
+      try { hasNested = Boolean(node.querySelector(SUGGESTION_NODE_SELECTOR)); } catch {}
+      if (hasNested) continue;
+      let rect;
+      try { rect = node.getBoundingClientRect(); } catch { continue; }
+      if (!rect.width || !rect.height) continue;
+      // Only the list that belongs to this field: at its box or below it (a
+      // list flips above the box near the bottom of the screen), same columns.
+      if (rect.bottom < base.top - 320 || rect.top > base.bottom + 480) continue;
+      if (rect.right < base.left - 40 || rect.left > base.right + 480) continue;
+      out.push({ node, text });
+    }
+    return out;
+  }
+
+  // The row that means the typed value. "bangalore" typed into a place field
+  // must pick "Bengaluru, Karnataka, India", and when no text matches, the row
+  // the site ranks first is still the right answer for that box.
+  function pickSuggestion(list, value, skipText = '') {
+    const clean = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const want = clean(value);
+    const head = want.split(' ').filter(Boolean)[0] || '';
+    const skip = clean(skipText);
+    const real = list.filter((item) => !SUGGESTION_NOISE.test(item.text) && clean(item.text) !== skip);
+    if (!real.length) return null;
+    return real.find((item) => clean(item.text) === want)
+      || real.find((item) => want && clean(item.text).startsWith(want))
+      || real.find((item) => want && want.startsWith(clean(item.text)))
+      || real.find((item) => head && clean(item.text).includes(head))
+      || real[0];
+  }
+
+  // The site accepted the row when the list closes, or when the field's hidden
+  // companion input (Lever's selectedLocation) holds a value.
+  function suggestionCommitted(input) {
+    let hidden = null;
+    try { hidden = input.parentElement?.querySelector?.('input[type="hidden"]'); } catch {}
+    if (hidden && String(hidden.value || '').trim()) return true;
+    return !suggestionNodes(input).length && !suggestionContainerNear(input);
+  }
+
+  // Does this box ask the site for suggestions (place, school, company)?
+  function looksLikeTypeahead(input) {
+    try {
+      const hint = [input.className, input.id, input.name,
+        input.getAttribute?.('data-qa'), input.getAttribute?.('autocomplete'),
+        input.getAttribute?.('data-automation-id'), labelFor(input)]
+        .map((part) => String(part || '')).join(' ').toLowerCase();
+      if (/location|place|city|address|school|universit|autocomplete|typeahead|suggest/.test(hint)) return true;
+      // The suggestion box must sit in this field's own wrapper. A page-wide
+      // search would mark every text field as a typeahead (Lever keeps its
+      // location dropdown in the DOM), and typing those fields corrupts them.
+      if (input.parentElement?.querySelector?.('input[type="hidden"], .dropdown-container, .dropdown-results, .pac-container')) return true;
+    } catch {}
+    return false;
+  }
+
+  // Sites like Lever only open their suggestion list for per-character key
+  // events. A value set in one go leaves the list closed and the field empty
+  // at submit, so type it one character at a time, like a person.
+  async function typeLikeHuman(input, value) {
+    const text = String(value == null ? '' : value);
+    if (!text) return false;
+    const setter = (() => {
+      try { return Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set; } catch { return null; }
+    })();
+    const write = (next) => {
+      try {
+        if (setter) setter.call(input, next); else input.value = next;
+      } catch { try { input.value = next; } catch {} }
+    };
+    try { input.focus(); } catch {}
+    try { input.select?.(); } catch {}
+    try {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
+      write('');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
+    } catch {}
+    await sleep(120);
+    // Write each prefix of the text, never "current value + char": a controlled
+    // input can reset between events and that duplication garbles the value.
+    let index = 0;
+    for (const ch of text) {
+      try {
+        index += 1;
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+        write(text.slice(0, index));
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' }));
+        input.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+      } catch {}
+      await sleep(40);
+    }
+    await sleep(220);
+    return true;
+  }
+
+  // A real click, for lists that ignore synthetic mouse events.
+  async function clickNodeWithCdp(node) {
+    if (!CDP_AVAILABLE || !node) return false;
+    try {
+      const rect = node.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + rect.height / 2);
+      return await cdpInput({ action: 'click', x, y });
+    } catch { return false; }
+  }
+
+  async function commitSuggestion(input, value) {
+    if (!input || input.tagName === 'SELECT') return false;
+    const type = String(input.type || 'text').toLowerCase();
+    if (!['text', 'search', ''].includes(type)) return false;
+    const typeahead = looksLikeTypeahead(input);
+    let list = suggestionNodes(input);
+    let box = suggestionContainerNear(input);
+    // No list and no box at all: this is an ordinary text box, leave quickly.
+    if (!list.length && !box) {
+      await sleep(150);
+      list = suggestionNodes(input);
+      box = suggestionContainerNear(input);
+    }
+    let retyped = false;
+    if (!list.length && !box) {
+      if (!typeahead) return false;
+      // A value set in one go does not open the list on some sites: type it.
+      await typeLikeHuman(input, value);
+      retyped = true;
+    }
+    // The list may still be loading ("Loading…"), so keep watching for rows.
+    // A box that never fills means the site ignored the value, so type it once.
+    let match = pickSuggestion(list, value);
+    let waited = 0;
+    while (!match && waited < 4500) {
+      await sleep(200);
+      waited += 200;
+      list = suggestionNodes(input);
+      match = pickSuggestion(list, value);
+      if (!match && !retyped && waited >= 1000) {
+        retyped = true;
+        await typeLikeHuman(input, value);
+      }
+    }
+    if (!match) return false;
+    // Pick the row, then check the site accepted it. Some sites only react to a
+    // trusted click, so fall back to a real CDP click on the same row.
+    let picked = '';
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try { match.node.scrollIntoView({ block: 'nearest' }); } catch {}
+      picked = match.text;
+      clickOptionNode(match.node);
+      await sleep(280);
+      if (!suggestionCommitted(input)) await clickNodeWithCdp(match.node);
+      await sleep(240);
+      runEvent('autocomplete_pick', {
+        name: input.name || input.id || '',
+        value: String(value).slice(0, 60),
+        option: match.text.slice(0, 80),
+      }, `Picked suggestion "${match.text.slice(0, 50)}"`);
+      if (suggestionCommitted(input)) return true;
+      const next = pickSuggestion(suggestionNodes(input), value, picked);
+      if (!next) return true;
+      match = next;
+    }
+    return true;
+  }
+
   async function setVerified(input, value) {
     if (input.tagName === 'SELECT') {
       const wanted = String(value == null ? '' : value).trim();
@@ -4524,9 +5315,13 @@
         return true;
       }
     }
-    if (String(input.value) === String(target)) return true;
+    if (String(input.value) === String(target)) {
+      await commitSuggestion(input, target);
+      return true;
+    }
     const recovered = await typeWithCdp(input, target);
     if (recovered) {
+      await commitSuggestion(input, target);
       runEvent('cdp_type', { tag: input.tagName, name: input.name || '', value: String(target).slice(0, 80) }, 'Recovered a rejected fill with CDP typing');
     } else {
       runEvent('fill_rejected', { tag: input.tagName, name: input.name || '', value: String(target).slice(0, 80) }, 'Field did not keep the typed value');
@@ -4632,6 +5427,8 @@
     await sleep(250);
     const origBorder = input.style.border;
     input.style.border = '2px solid #009688';
+    // The question card opens beside this highlighted box.
+    ACTIVE_FIELD_EL = input;
     let overlaySettled = false;
     const overlayPromise = askOrSkip(question, index, total, options, reason, false).then((value) => {
       overlaySettled = true;
@@ -4645,6 +5442,7 @@
       : Promise.resolve(null);
     const result = await Promise.race([overlayPromise, dashboardPromise]);
     overlaySettled = true;
+    ACTIVE_FIELD_EL = null;
     input.style.border = origBorder;
     if (result?.answer && await applyValue(input, result.answer)) {
       if (taskMode()) {
@@ -4799,6 +5597,7 @@
     }
 
     sendProgress('filling', '📝 Filling known profile fields…');
+    agentStage('details');
     let filledCount = 0;
     for (const input of inputs) {
       const type = (input.getAttribute('type') || '').toLowerCase();
@@ -4871,6 +5670,10 @@
       RESUME_ATTACHED = true;
       filledCount += 1;
     }
+
+    // A required cover letter is the agent's job too: it writes the letter for
+    // this role and puts it in the field.
+    if (await ensureCoverLetterAttached(pending, profile, company)) filledCount += 1;
 
     filledCount += fillChoices(profile, answers, company);
     await fillCustomDropdowns(new Map(), answers, profile, company, pending);
@@ -4949,6 +5752,11 @@
         });
       }
       await showCaptchaPauseOverlay('captcha');
+      // The cover letter block is often below the CAPTCHA. Try it once more
+      // after the candidate clears the check, so the field is never left empty.
+      if (!COVER_LETTER_ATTACHED && !COVER_LETTER_ASKED) {
+        if (await ensureCoverLetterAttached(pending, profile, company)) filledCount += 1;
+      }
     }
 
     return { filledCount, stillEmpty, fieldsDetected };
@@ -5330,6 +6138,11 @@
       if (window.top === window) initTrainModeRecorder(location.hostname, pending || {});
       return;
     }
+
+    // The Hamzooh agent stands on the job page for the whole run — same corner,
+    // art and gradient as the dashboard copilot. Placed here as well so runs
+    // that enter through fillPage (harness, resumed step) still show it.
+    if (!CURRENT_DRY_RUN) ensureAgentWidget(pending?.company || '');
 
     if (taskMode()) {
       const gate = await taskGate();
@@ -5919,6 +6732,7 @@
     };
     runEvent('complete', payload, message);
     sendProgress('complete', message, { ...payload, skipped: uniqueSkipped() });
+    agentFinish(status, message);
     if (taskMode()) {
       finishTaskRun(message, payload).catch(() => null);
     }
@@ -5998,11 +6812,16 @@
 
     if (filling || window.__HAMZOOH_FILLER_BUSY__) return;
     if (!(await shouldRun(pending))) return;
+    // The Hamzooh agent stands on the job page for the whole run: same corner,
+    // same art and same gradient as the dashboard copilot.
+    if (!CURRENT_DRY_RUN) ensureAgentWidget(pending?.company || '');
     await loadSkippedQuestions(pending);
     CURRENT_RUN_ID = pending.runId || pending.sessionId || '';
     CURRENT_DRY_RUN = pending.dryRun === true;
     NEXT_CLICKS = 0;
     RESUME_ATTACHED = false;
+    COVER_LETTER_ATTACHED = false;
+    COVER_LETTER_ASKED = false;
     STEP_COUNT = 0;
     NO_PROGRESS_STEPS = 0;
     LAST_SIGNATURE = '';
@@ -6115,11 +6934,13 @@
         const action = String(message.action || '');
         if (action === 'cancel') {
           removeHamzoohOverlays();
+          unmountAgentWidget();
           finish('✗ Application cancelled from the Hamzooh dashboard.', { status: 'cancelled', reasonCode: 'USER_CANCELLED' });
           return;
         }
         if (action === 'pause') {
           removeHamzoohOverlays();
+          unmountAgentWidget();
           showTaskOverlay({
             title: 'Paused',
             subtitle: 'Hamzooh Apply',
@@ -6188,5 +7009,6 @@
     questionFor, labelFor, sanitizePromptText, isNoisePrompt, fieldLabelFromAutomationId, submissionConfirmationNow, chooseFromProfile, heuristicChoice, applyChoice,
     profileValue, collectInputs, SUCCESS_PATTERNS, VALIDATION_PATTERNS,
     detectValidationErrors, findDescriptionApplyButtons, scoreApplyCandidate,
+    placeOverlayNearField, commitSuggestion, suggestionNodes, typeLikeHuman,
   };
 })();

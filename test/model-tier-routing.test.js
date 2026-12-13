@@ -17,6 +17,13 @@ const ENV_KEYS = [
   'AI_MODEL_FAST_OPENAI',
   'AI_MODEL_VISION_OPENAI',
   'AI_MODEL_REASONING_OPENAI',
+  // The free lane prefers the per-role `<role>_NARA` overrides, which the real
+  // .env sets. Clear them so the test controls the free model via AI_FREE_MODEL.
+  'AI_MODEL_PRIMARY_NARA',
+  'AI_MODEL_FAST_NARA',
+  'AI_MODEL_VISION_NARA',
+  'AI_MODEL_REASONING_NARA',
+  'BYNARA_MODEL',
   'AI_MODEL_FREE_OPENAI',
   'AI_MODEL_FREE_OPENAI_PRIMARY',
   'AI_MODEL_PRIMARY_FREE_OPENAI',

@@ -68,6 +68,10 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
   const waitingText = missingRoute
     ? 'Live view needs the backend restarted before it can stream.'
     : (meta && meta.reason) || error || (active ? 'Waiting for the automation browser…' : 'No automation is running right now.');
+  // Plain sentence for the footer: the step the engine reports, or a fallback.
+  const caption = String((meta && meta.caption) || '').trim();
+  const doingText = caption
+    || (active ? 'Starting the browser and signing in to LinkedIn…' : 'No automation is running right now.');
 
   return (
     <div className="lv">
@@ -119,10 +123,16 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
       </div>
 
       <div className="lv-foot">
-        <span>{company ? `${company} · ` : ''}{active ? 'every step is mirrored from the browser' : 'watching is paused'}</span>
-        {meta?.at ? (
-          <em>{new Date(meta.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</em>
-        ) : null}
+        <div className="lv-doing" role="status" aria-live="polite">
+          <span className="lv-doing-label">Agent is doing</span>
+          <span className="lv-doing-text">{doingText}</span>
+        </div>
+        <div className="lv-meta">
+          <span>{company ? `${company} · live mirror` : 'Live mirror'}</span>
+          {meta?.at ? (
+            <em>{new Date(meta.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</em>
+          ) : null}
+        </div>
       </div>
     </div>
   );

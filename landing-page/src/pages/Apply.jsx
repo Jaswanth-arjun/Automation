@@ -14,6 +14,7 @@ import CoverLetterModal from '../components/CoverLetterModal';
 import { getSelectedTemplateId } from '../lib/resumeTemplates';
 import { downloadCoverLetterPdf, openCoverLetterPdf } from '../lib/coverLetterPdf';
 import { calculateAtsScore } from '../lib/atsScore';
+import { buildKeywordAudit } from '../lib/keyword-audit';
 import { calculateMatchScore } from '../lib/matchScore';
 import { useAuth } from '../lib/auth';
 import CampaignStatus from '../components/CampaignStatus';
@@ -231,6 +232,21 @@ export default function Apply() {
     } catch { }
   }, [fullAutoMode]);
 
+  // Older saved reports did not carry the source resume. The backend copy does,
+  // and the keyword report needs it to tell "already present" from "newly added".
+  const [savedSourceText, setSavedSourceText] = useState('');
+  useEffect(() => {
+    setSavedSourceText('');
+    if (!jobId) return;
+    let alive = true;
+    api.getTailorReport(jobId)
+      .then((data) => {
+        if (alive && data?.report?.originalResumeText) setSavedSourceText(data.report.originalResumeText);
+      })
+      .catch(() => { /* the report falls back to the audit sets */ });
+    return () => { alive = false; };
+  }, [jobId]);
+
   // A tailored resume only belongs to the job it was generated for. If this job
   // was already tailored, restore that report instead of asking for it again.
   useEffect(() => {
@@ -434,8 +450,8 @@ export default function Apply() {
   useEffect(() => {
     const prefs = campaignPrefsStore.get();
     if (!prefs) return;
-    if (typeof prefs.perRole === 'number' && prefs.perRole > 0) setLiPerRole(prefs.perRole);
-    if (typeof prefs.referralTarget === 'number' && prefs.referralTarget > 0) setLiReferralTarget(prefs.referralTarget);
+    if (typeof prefs.perRole === 'number' && prefs.perRole >= 0) setLiPerRole(prefs.perRole);
+    if (typeof prefs.referralTarget === 'number' && prefs.referralTarget >= 0) setLiReferralTarget(prefs.referralTarget);
     if (typeof prefs.useAI === 'boolean') setLiUseAI(prefs.useAI);
     if (typeof prefs.note === 'string') setLiNote(resolveConnectionNote(prefs.note));
   }, []);
@@ -446,10 +462,12 @@ export default function Apply() {
     if (!liCampaign) return;
     const config = liCampaign.config || {};
     if (Array.isArray(config.roles) && config.roles.length) setLiRoles(config.roles);
-    if (typeof config.perRole === 'number' && config.perRole > 0) setLiPerRole(config.perRole);
-    if (typeof config.referralTarget === 'number' && config.referralTarget > 0) setLiReferralTarget(config.referralTarget);
+    if (typeof config.perRole === 'number' && config.perRole >= 0) setLiPerRole(config.perRole);
+    if (typeof config.referralTarget === 'number' && config.referralTarget >= 0) setLiReferralTarget(config.referralTarget);
     if (typeof config.useAINotes === 'boolean') setLiUseAI(config.useAINotes);
-    if (typeof config.headless === 'boolean') setLiWatchLive(config.headless === false);
+    // Watch Automation only picks the mirror. The browser itself is always
+    // headless, so an old config without `watch` means watching is off.
+    if (typeof config.watch === 'boolean') setLiWatchLive(config.watch);
     if (typeof config.connectionNote === 'string') setLiNote(resolveConnectionNote(config.connectionNote));
   }, [liCampaign?.id]);
 
@@ -492,7 +510,11 @@ export default function Apply() {
         referralTarget: liReferralTarget,
         sendInvites: true,
         useAINotes: liUseAI,
-        headless: !liWatchLive,
+        // The run is always headless. A visible Chrome window opened on top of
+        // the dashboard made the mirrored screen glitch, so the mirror in this
+        // panel is the only place the run is shown.
+        headless: true,
+        watch: liWatchLive,
         connectionNote: liNote.trim(),
         // The note shows the real LinkedIn posting number, so read it from the
         // job link. Internal ids are used only when they are numeric — a UUID in
@@ -501,6 +523,11 @@ export default function Apply() {
           || String(jobId || '').match(/^\d{6,}$/)?.[0]
           || String(job?.id || '').match(/^\d{6,}$/)?.[0]
           || '',
+        // The saved job record. Its posting holds the employer's own website,
+        // which the backend needs to pick the right LinkedIn company page when
+        // several companies share one name.
+        jobRecordId: job?.id || jobId || '',
+        jobUrl: job?.applyLink || job?.url || job?.sourceUrl || '',
         userProfile: {
           ...profile,
           resume: {
@@ -1928,45 +1955,42 @@ export default function Apply() {
   const atsScore = atsScoreResult.score;
   const atsImprovement = beforeScore !== null && atsScore !== null ? atsScore - beforeScore : scoreDelta;
 
-  const allReportKeywords = [...new Set([
-    ...(Array.isArray(ats.jobKeywords) ? ats.jobKeywords : []),
-    ...jobSkillKeywords,
-    ...(Array.isArray(atsScoreResult.matchedKeywords) ? atsScoreResult.matchedKeywords : []),
-    ...(Array.isArray(atsScoreResult.partialKeywords) ? atsScoreResult.partialKeywords : []),
-    ...(Array.isArray(atsScoreResult.missingKeywords) ? atsScoreResult.missingKeywords : []),
-    ...(Array.isArray(tailorResult?.addedKeywords) ? tailorResult.addedKeywords : []),
-    ...(Array.isArray(ats.addedKeywords) ? ats.addedKeywords : []),
-  ].filter(Boolean))];
-  const matchedAfterSet = new Set([
-    ...(ats.matchedKeywordsAfter || ats.matchedKeywords || []),
-    ...(atsScoreResult.matchedKeywords || []),
-  ]);
-  const partialAfterSet = new Set([
-    ...(ats.partialKeywordsAfter || []),
-    ...(atsScoreResult.partialKeywords || []),
-  ]);
-  const matchedBeforeSet = new Set(ats.matchedKeywordsBefore || ats.alreadyPresentKeywords || tailorResult?.alreadyPresentKeywords || []);
-  const addedSet = new Set([...(ats.addedKeywords || []), ...(tailorResult?.addedKeywords || [])]);
-
-  const keywordRows = allReportKeywords.map((keyword) => {
-    const exactAfter = matchedAfterSet.has(keyword);
-    const partialAfter = !exactAfter && partialAfterSet.has(keyword);
-    const exactBefore = matchedBeforeSet.has(keyword) && !addedSet.has(keyword);
-    const wasRemoved = exactBefore && !exactAfter && !partialAfter;
-    let status = 'Missing';
-    let tagIcon = '⚠';
-    if (exactAfter && exactBefore) { status = 'Already Present'; tagIcon = '✓'; }
-    else if ((exactAfter && !exactBefore) || addedSet.has(keyword)) { status = 'Newly Added'; tagIcon = '＋'; }
-    else if (wasRemoved) { status = 'Removed'; tagIcon = '✗'; }
-    else if (partialAfter) { status = 'Partial'; tagIcon = '●'; }
-    return { keyword, status, tagIcon };
+  // The report audits every requirement the job description states: the saved
+  // job skills plus the requirement bullets in the posting. Each one is then
+  // checked against the real tailored text, so the tags match what the resume
+  // actually says.
+  const jobDescriptionText = job?.description || tailorResult?.job?.description || '';
+  const keywordAudit = buildKeywordAudit({
+    jobDescription: jobDescriptionText,
+    jobTitle: job?.title || tailorResult?.job?.title || '',
+    baseKeywords: [
+      ...(Array.isArray(ats.jobKeywords) ? ats.jobKeywords : []),
+      ...jobSkillKeywords,
+      ...(Array.isArray(atsScoreResult.matchedKeywords) ? atsScoreResult.matchedKeywords : []),
+      ...(Array.isArray(atsScoreResult.partialKeywords) ? atsScoreResult.partialKeywords : []),
+      ...(Array.isArray(atsScoreResult.missingKeywords) ? atsScoreResult.missingKeywords : []),
+      ...(Array.isArray(tailorResult?.addedKeywords) ? tailorResult.addedKeywords : []),
+      ...(Array.isArray(ats.addedKeywords) ? ats.addedKeywords : []),
+    ].filter(Boolean),
+    tailoredText,
+    originalText: tailorResult?.originalResumeText || savedSourceText || '',
+    beforeKeywords: [
+      ...(ats.matchedKeywordsBefore || []),
+      ...(ats.alreadyPresentKeywords || []),
+      ...(tailorResult?.alreadyPresentKeywords || []),
+    ].filter(Boolean),
+    addedKeywords: [
+      ...(ats.addedKeywords || []),
+      ...(tailorResult?.addedKeywords || []),
+    ].filter(Boolean),
   });
+  const keywordRows = keywordAudit.rows;
+  const totalKeywords = keywordRows.length || null;
   const reportAdded = keywordRows.filter(r => r.status === 'Newly Added');
   const reportPresent = keywordRows.filter(r => r.status === 'Already Present');
   const reportPartial = keywordRows.filter(r => r.status === 'Partial');
   const reportMissing = keywordRows.filter(r => r.status === 'Missing');
   const reportRemoved = keywordRows.filter(r => r.status === 'Removed');
-  const totalKeywords = allReportKeywords.length || null;
   const matchedCount = reportPresent.length + reportAdded.length;
   const resumeChecks = buildResumeChecks({
     text: tailoredText,
@@ -2957,8 +2981,8 @@ export default function Apply() {
                       Existing connections at {job?.company || 'company'}
                     </div>
                     <input
-                      type="number" min="1" max="40" value={liReferralTarget}
-                      onChange={(e) => setLiReferralTarget(Math.max(1, Math.min(40, Number(e.target.value) || 1)))}
+                      type="number" min="0" max="40" value={liReferralTarget}
+                      onChange={(e) => setLiReferralTarget(Math.max(0, Math.min(40, Number(e.target.value) || 0)))}
                       disabled={liIsRunning}
                       style={{
                         width: '100%', padding: '12px 16px', border: '1px solid #e2e8f0',
@@ -2974,8 +2998,8 @@ export default function Apply() {
                       Invites sent per role filter
                     </div>
                     <input
-                      type="number" min="1" max="40" value={liPerRole}
-                      onChange={(e) => setLiPerRole(Number(e.target.value) || 10)}
+                      type="number" min="0" max="40" value={liPerRole}
+                      onChange={(e) => setLiPerRole(Math.max(0, Math.min(40, Number(e.target.value) || 0)))}
                       disabled={liIsRunning}
                       style={{
                         width: '100%', padding: '12px 16px', border: '1px solid #e2e8f0',
@@ -2988,7 +3012,7 @@ export default function Apply() {
                       Watch Automation
                     </label>
                     <div style={{ fontSize: '11px', color: '#94a3b8', marginBottom: '6px', lineHeight: '1.2' }}>
-                      {liWatchLive ? 'Live view mirrors the browser here' : 'Runs silently in background'}
+                      {liWatchLive ? 'Live view shows the run here, no browser window opens' : 'Runs silently in background'}
                     </div>
                     <button
                       onClick={() => setLiWatchLive(!liWatchLive)}
@@ -3401,12 +3425,20 @@ export default function Apply() {
                       Total: <strong>{totalKeywords ?? 'N/A'}</strong>
                     </div>
                   </div>
+                  {/* A report saved before the keyword pass keeps its old text.
+                      Re-tailoring rewrites the resume with every keyword in it. */}
+                  {(reportMissing.length > 0 || reportPartial.length > 0) && (
+                    <p style={{ margin: 0, fontSize: '11.5px', color: '#b45309', lineHeight: 1.45 }}>
+                      This saved report was made before the keyword pass. Press <strong>Re-tailor</strong> below to add
+                      {' '}{reportMissing.length + reportPartial.length} keyword{reportMissing.length + reportPartial.length === 1 ? '' : 's'} to the resume.
+                    </p>
+                  )}
 
                   {/* Keyword analysis */}
                   <div style={{ border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', background: '#fff', minWidth: 0 }}>
                     <h4 style={{ margin: '0 0 6px', fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>Keyword Analysis</h4>
                     <p style={{ margin: '0 0 12px', fontSize: '11.5px', color: '#64748b', lineHeight: 1.45 }}>
-                      Which job-description keywords were already present, newly added, removed, or still missing after tailoring.
+                      Every keyword the job description asks for, checked against your tailored resume: already present, newly added, removed, or still missing.
                     </p>
                     {!keywordRows.length ? (
                       <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>No keyword audit was returned for this job.</p>

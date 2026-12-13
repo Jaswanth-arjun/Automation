@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   CONTACT_REFRESH_MS,
+  companiesMatch,
   companyNeedsDiscovery,
   mergeEmployeeRecords,
 } from '../lib/employee-directory.js';
@@ -68,6 +69,23 @@ test('an explicit refresh and an empty company name are handled', () => {
   }), true);
 
   assert.equal(companyNeedsDiscovery({ company: '', hasContacts: true, now: NOW }), false);
+});
+
+test('a generic company word never matches a real company', () => {
+  // Rows discovered without a company name are stored as "Company"; they must
+  // not appear under every job, or the referral mail goes to the wrong people.
+  assert.equal(companiesMatch('Company', 'Zetwerk Company'), false);
+  assert.equal(companiesMatch('India', 'Infosys India'), false);
+  assert.equal(companiesMatch('gmail', 'Zetwerk'), false);
+
+  // A real name still matches its longer form and its exact writing.
+  assert.equal(companiesMatch('IBM', 'IBM India'), true);
+  assert.equal(companiesMatch('Stackular Hyderabad', 'Stackular'), true);
+  assert.equal(companiesMatch('G10X', '_G10X'), true);
+
+  // A short name must not be found inside an unrelated word.
+  assert.equal(companiesMatch('zte', 'Zzz Test Company'), false);
+  assert.equal(companiesMatch('Getcerta', 'Certa'), true);
 });
 
 test('merging Hunter results never stores the same email twice', () => {

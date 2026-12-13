@@ -348,5 +348,136 @@
       "name": "Nelluru Jaswanth"
     },
     "postedAt": "2026-12-11T04:12:04.905Z"
+  },
+  {
+    "id": "3dfc964b-41e0-46c4-bafa-d3a7c0f024a5",
+    "logo": "https://careers.ibm.com/_cms/4/image/logoHiringOrgJobDetail/1?version=15094658",
+    "role": "Job Requisition for Executive Referrals only",
+    "company": "IBM",
+    "filters": {
+      "experience": "Freshers",
+      "visibility": "Confidential",
+      "workMode": "Bengaluru (Hybrid)",
+      "type": "Internship",
+      "category": "Freshers",
+      "location": "Bengaluru (Hybrid)",
+      "experienceLabel": "0–1 years",
+      "experienceMin": 0,
+      "experienceMax": 1
+    },
+    "mustHaveSkills": [
+      "Communication / Teamwork"
+    ],
+    "goodToHaveSkills": [
+      "Data Analysis",
+      "AI"
+    ],
+    "applyLink": "https://careers.ibm.com/en_US/careers/JobDetail?jobId=140512",
+    "description": "Introduction\n\nThis is a requisition to screen and assess applicants across roles of IBM for different line of business and can be but not limited to the below units.\n\nIT Services & Consulting: Delivers enterprise technology, hybrid cloud solutions, and consulting services. Infrastructure & AI: Focuses on enterprise AI agents, hybrid cloud architecture, and infrastructure innovation\n\n## Your role and responsibilities\n\n• Students completing Engineering Degree ( BE/B.Tech/ME/M.Tech) by May 2027 with Computer Science, Electrical and Electronics Specializations/Branch of Studies only can apply•Only Students with a current aggregate of 6/ 60% or above CGPA / Percentage in the highest degree pursuing can apply.\n\n## Required education\n\nBachelor's Degree\n\n## Required technical and professional expertise\n\n• Exposure to Academic Programs: Currently enrolled at a university or educational institution, or recently completed qualification.\n\n• Understanding of Business Operations: Familiarity with basic business concepts and processes, gained through academic studies or previous internships.\n\n• Basic Administrative Skills: Experience with administrative tasks, such as data entry, record-keeping, or document management.\n\n• Foundational Communication Skills: Ability to effectively communicate ideas and collaborate with colleagues in a team environment.\n\n• Application of Theoretical Knowledge: Exposure to applying theoretical concepts and skills learned in an academic setting to practical problems or projects.\n\nThese are basic call outs and actual required skills may differ.\n\n## Preferred technical and professional experience\n\n• Familiarity with Industry Trends: Exposure to current industry trends and developments in a specific field, gained through academic studies or personal projects, would be beneficial in this role.\n\n• Basic Project Management: Experience working on small projects or contributing to group assignments, demonstrating an understanding of project planning and execution principles.\n\n• Data Analysis Skills: Exposure to data analysis tools and techniques, such as data visualization or statistical analysis, would be advantageous in supporting business operations and projects.\n\n• These are high-level callouts, and the specific skills required may vary based on the role.\n\n## About Business Unit\n\nIBM Corporate Headquarters (CHQ) team represents a variety of functions such as marketing, finance, legal, operations, HR, and more, all working together to solve some of the world's most complex problems, help our clients achieve success and build collaborative work environments for IBMers.\n\n## Your Life @ Ibm\n\nIn a world where technology never stands still, we understand that, dedication to our clients success, innovation that matters, and trust and personal responsibility in all our relationships, lives in what we do as IBMers as we strive to be the catalyst that makes the world work better.\n\nBeing an IBMer means you’ll be able to learn and develop yourself and your career, you’ll be encouraged to be courageous and experiment everyday, all whilst having continuous trust and support in an environment where everyone can thrive whatever their personal or professional background.\n\nOur IBMers are growth minded, always staying curious, open to feedback and learning new information and skills to constantly transform themselves and our company. They are trusted to provide on-going feedback to help other IBMers grow, as well as collaborate with colleagues keeping in mind a team focused approach to include different perspectives to drive exceptional outcomes for our customers. The courage our IBMers have to make critical decisions everyday is essential to IBM becoming the catalyst for progress, always embracing challenges with resources they have to hand, a can-do attitude and always striving for an outcome focused approach within everything that they do.\n\nAre you ready to be an IBMer?\n\n## About Ibm\n\nIBM’s greatest invention is the IBMer. We believe that through the application of intelligence, reason and science, we can improve business, society and the human condition, bringing the power of an open hybrid cloud and AI strategy to life for our clients and partners around the world.\n\nRestlessly reinventing since 1911, we are not only one of the largest corporate organizations in the world, we’re also one of the biggest technology and consulting employers, with many of the Fortune 500 companies relying on the IBM Cloud to run their business.\n\nAt IBM, we pride ourselves on being an early adopter of artificial intelligence, quantum computing and blockchain. Now it’s time for you to join us on our journey to being a responsible technology innovator and a force for good in the world.\n\nIBM is proud to be an equal-opportunity employer. All qualified applicants will receive consideration for employment without regard to race, color, religion, sex, gender, gender identity or expression, sexual orientation, national origin, genetics, pregnancy, disability, neurodivergence, age, or other characteristics protected by the applicable law. IBM is also committed to compliance with all fair employment practices regarding citizenship and immigration status.\n\n## Other Relevant Job Details\n\nWhen applying to jobs of your interest, we recommend that you do so for those that match your experience and expertise. Our recruiters advise that you apply to not more than 3 roles in a year for the best candidate experience. For additional information about location requirements, please discuss with the recruiter following submission of your application.\n\nJob Title\nJob Requisition for Executive Referrals only\nJob ID\n140512\nCity / Township / Village\nSome travel may be required based on business demand\nCompany (0063) IBM India Private Limited\nShift\nGeneral (daytime)\nIs this role a commissionable/sales incentive based position?\nNo",
+    "jobDetails": [
+      {
+        "label": "Experience",
+        "value": "0 - 0"
+      }
+    ],
+    "sourceUrl": "https://careers.ibm.com/en_US/careers/JobDetail?jobId=140512",
+    "postedBy": {
+      "id": "usr_0747de3d0fb30f2d",
+      "email": "nlr.jaswanth2004@gmail.com",
+      "name": "Nelluru Jaswanth"
+    },
+    "postedAt": "2026-12-12T04:22:46.047Z"
+  },
+  {
+    "id": "2a20dbec-4feb-437b-852a-ab2690cc24fe",
+    "logo": "https://logos.hunter.io/edmo.keka.com",
+    "role": "Software Engineer",
+    "company": "Edmo",
+    "filters": {
+      "experience": "Freshers",
+      "visibility": "Confidential",
+      "workMode": "Noida, India",
+      "type": "Full Time",
+      "category": "Freshers",
+      "location": "Noida, India",
+      "experienceLabel": "0–1 years",
+      "experienceMin": 0,
+      "experienceMax": 1
+    },
+    "mustHaveSkills": [
+      "AI",
+      "C++",
+      "Java",
+      "JavaScript",
+      "Python",
+      "Node.js",
+      "Machine Learning",
+      "Object-Oriented Programming (OOP)",
+      "Data Structures and Algorithms (DSA)",
+      "Debugging"
+    ],
+    "goodToHaveSkills": [
+      "Git"
+    ],
+    "applyLink": "https://edmo.keka.com/careers/jobdetails/149434",
+    "description": "0-1 years\nNoida\nFull-Time\n\nDuration: 6 months\nWebsite: www.goedmo.com\n\n## About Us\n\nEDMO is an AI-powered company that provides enrollment-centric solutions to universities, colleges, and higher education institutions. By streamlining repetitive tasks—such as document verification, transcript evaluation, SOP/essay reviews, and applicant matching—EDMO enables its clients to process student applications faster and more accurately. Its intelligent workflows not only reduce administrative workload but also empower admission advisors to focus on personalized guidance and student engagement.\nWith features like AI-powered chatbots, Photo ID verification, GPA calculator, and transfer credit evaluation, EDMO ensures transparency and efficiency across the enrollment journey. Institutions using EDMO services report significant time savings, improved decision-making, and enhanced student satisfaction.\nAt its core, EDMO is built to reimagine & streamline admissions—making them smarter, quicker, and more human-centric.\n\n## Key Responsibilities\n\n• Assist in the design, development, testing, and maintenance of web and mobile applications.\n• Write clean, efficient, and well-documented code following best practices.\n• Participate in code reviews, debugging, and troubleshooting activities.\n• Collaborate with product, design, and engineering teams to develop new features and enhancements.\n• Support software testing, deployment, and performance optimization efforts.\n• Research and implement new technologies and tools to improve development processes.\n• Contribute to technical documentation and project deliverables.\n\n## Requirements\n\n• Pursuing or recently completed a Bachelor's degree in Computer Science, Information Technology, Software Engineering, or a related field.\n• Basic understanding of programming languages such as Python, Node.JS, JavaScript, C++, or similar.\n• Knowledge of data structures, algorithms, and object-oriented programming concepts.\n• Familiarity with web development frameworks, databases, and APIs is a plus.\n• Basic understanding of version control systems such as Git.\n• Strong analytical, problem-solving, and debugging skills.\n• Good communication and teamwork abilities.\n• Eagerness to learn, adapt, and work in a fast-paced environment.\n• What You'll Gain\n• Hands-on experience working on real-world products and projects.\n• Mentorship from experienced software engineers.\n• Exposure to modern development tools, technologies, and best practices.\n• Opportunity to convert into a full-time role based on performance and business requirements.\n\n## Required Skills\n\n• Java python\n• Node.js\n• AI/ML\n• Apply for this job\n• Share with someone awesome\n• View all job openings",
+    "jobDetails": [
+      {
+        "label": "Location",
+        "value": "Noida(Onsite)"
+      },
+      {
+        "label": "Department",
+        "value": "Technology (Web Development)"
+      }
+    ],
+    "sourceUrl": "https://edmo.keka.com/careers/jobdetails/149434",
+    "postedBy": {
+      "id": "usr_0747de3d0fb30f2d",
+      "email": "nlr.jaswanth2004@gmail.com",
+      "name": "Nelluru Jaswanth"
+    },
+    "postedAt": "2026-12-12T08:06:08.034Z"
+  },
+  {
+    "id": "24aa3c0d-7368-4e53-be3a-f3eb930f312b",
+    "logo": "https://lever-client-logos.s3.us-west-2.amazonaws.com/ece180bb-5057-4109-81e5-b90760e69890-1705558610990.png",
+    "role": "Software Development Engineer – Intern",
+    "company": "CLO Virtual Fashion",
+    "filters": {
+      "experience": "Freshers",
+      "visibility": "Confidential",
+      "workMode": "Bengaluru, India",
+      "type": "Internship",
+      "category": "Freshers",
+      "location": "Bengaluru, India",
+      "experienceLabel": "0–1 years",
+      "experienceMin": 0,
+      "experienceMax": 1
+    },
+    "mustHaveSkills": [
+      "Java",
+      "JavaScript",
+      "TypeScript",
+      "Python",
+      "REST",
+      "Testing",
+      "Communication / Teamwork"
+    ],
+    "goodToHaveSkills": [
+      "LLM",
+      "Git",
+      "AI"
+    ],
+    "applyLink": "https://jobs.lever.co/clovirtualfashion",
+    "description": "Bengaluru\nR&D /\nIntern /\nOn-site\nApply for this job\n\n## About the team and project\n\nCLO-SET is CLO Virtual Fashion's platform for 3D fashion collaboration. The core team is fully committed to CLO-SET 2.0, so this track builds AI-native Integration frameworks in parallel. Each framework is designed once and reused across multiple PLM (product lifecycle management) systems, so CLO-SET can connect to different PLMs without rebuilding the integration each time.\n\"AI-native\" means designing around AI from the start: LLM-powered capabilities, agent-friendly interfaces, and workflows where AI tools handle much of the routine coding, testing and documentation.\n\n## Responsibilities\n\n• Design and build reusable, AI-native frameworks that connect CLO-SET to multiple Enterprise applications through one common interface.\n• Define clean abstractions and adapters so a new Enterprise system such as PLM, ERP, eCOM can be supported with minimal / no new code.\n• Prototype LLM-powered capabilities, such as AI-assisted data mapping between PLM schemas and tools that AI agents can call.\n• Use AI coding assistants throughout your workflow and review all generated code for correctness and security.\n• Take part in code reviews, giving and receiving feedback, and follow team standards. Write automated tests, API specs and documentation for every framework you deliver.\n• Track your work in Jira with accurate statuses and give written updates in Slack.\n• You will work in parallel with the core team, owning well-scoped Integration framework components from design to delivery to support.\n• Build frameworks that use AI to generate code, scripts and deployable components for each new PLM integration, with automated validation so the generated output is correct, secure and production-ready.\n• Make every integration robust: handle failures and retries, version and validate generated output, and cover it with automated tests.\n\n## Required qualifications\n\n• Recent graduate or current student in computer science, software engineering or a related engineering field, with a CGPA of 8.0 and above.\n• Solid programming skills in at least one of Python, TypeScript/JavaScript or Java, shown through coursework or personal projects.\n• Daily, hands-on use of AI tools (such as LLM assistants and coding agents) and the judgment to verify their output.\n• Working knowledge of REST APIs, JSON and Git.\n• Clear written English communication, and the habit of asking for help early.\n• Able to commit to the full 12-month term.\n\n## Preferred qualifications\n\n• Experience building with LLM APIs, prompt design, or agent and tool-calling frameworks.\n• Familiarity with framework design and patterns such as adapters, plugins, webhooks or SDKs.\n• Exposure to PLM, 3D graphics, CAD or fashion and apparel software.\n• Experience with Jira, Slack and code review workflows.\n• A public portfolio, GitHub profile or project demo.\n• What you will gain and how to apply\n• Real ownership of production-relevant frameworks, not practice exercises.\n• Mentorship from CLO-SET engineers and regular code review.\n• Experience building AI-native software in a professional setting.\n• A stipend for the 12-month term, as set by company internship policy (amount to be confirmed with HR).\n• Possible conversion to a full-time role for interns who perform exceptionally, based on results at the end of the term.\n• This is a fixed-term internship. It does not guarantee a permanent position.\n• To apply, send your resume and a link to your GitHub or project portfolio, plus a short note (up to 200 words) about how you use AI tools in your work.\n• Application channel and deadline to be confirmed.\n• Apply for this job\n• CLO Virtual Fashion Home Page\n• Jobs powered by",
+    "jobDetails": [],
+    "sourceUrl": "https://jobs.lever.co/clovirtualfashion/bc3b8583-7d1b-45ec-a109-a93517da4fe4",
+    "postedBy": {
+      "id": "usr_0747de3d0fb30f2d",
+      "email": "nlr.jaswanth2004@gmail.com",
+      "name": "Nelluru Jaswanth"
+    },
+    "postedAt": "2026-12-13T06:00:16.163Z"
   }
 ]
