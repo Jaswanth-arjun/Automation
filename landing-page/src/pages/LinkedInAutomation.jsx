@@ -734,7 +734,7 @@ export default function LinkedInAutomation() {
     };
     const timer = setTimeout(() => finish({ ok: false, installed: document.documentElement?.dataset?.hamzoohExtension === '1' }), 900);
     window.addEventListener('message', onAck);
-    window.postMessage({ source: 'hamzooh-apply', type: 'HAMZOOH_WATCH_LINKEDIN_LOGIN', requestId }, '*');
+    window.postMessage({ source: 'hamzooh-app', type: 'HAMZOOH_WATCH_LINKEDIN_LOGIN', requestId }, '*');
   });
 
   useEffect(() => {
