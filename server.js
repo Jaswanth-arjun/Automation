@@ -5466,6 +5466,27 @@ app.post('/api/linkedin/connect', async (req, res) => {
   }
 });
 
+app.get('/api/linkedin/login-frame', async (req, res) => {
+  const userId = String(req.query.userId || '').trim();
+  if (!userId) return res.status(400).end();
+  const frame = await sessionManager.getLoginFrame(userId);
+  if (!frame.ok || !frame.buffer) return res.status(204).end();
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.send(frame.buffer);
+});
+
+app.post('/api/linkedin/login-input', async (req, res) => {
+  const { userId, kind, x, y, text, key } = req.body || {};
+  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  try {
+    const result = await sessionManager.sendLoginInput(userId, { kind, x, y, text, key });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // Method 2: li_at cookie sync (industry-standard method used by Waalaxy/Expandi)
 app.post('/api/linkedin/connect-cookie', async (req, res) => {
   const { userId, liAt } = req.body || {};

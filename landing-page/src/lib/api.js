@@ -123,6 +123,8 @@ export const api = {
   // Per-user LinkedIn account connect
   getLinkedInAccount: (userId) => apiFetch(LINKEDIN_API, `/api/linkedin-account?userId=${encodeURIComponent(userId || 'default')}`),
   connectLinkedIn: (userId) => apiFetch(LINKEDIN_API, '/api/linkedin/connect', { method: 'POST', body: JSON.stringify({ userId }) }),
+  linkedInLoginFrameUrl: (userId) => `${LINKEDIN_API}/api/linkedin/login-frame?userId=${encodeURIComponent(userId)}`,
+  sendLinkedInLoginInput: (payload) => apiFetch(LINKEDIN_API, '/api/linkedin/login-input', { method: 'POST', body: JSON.stringify(payload) }),
   connectLinkedInCookie: (userId, liAt) => apiFetch(LINKEDIN_API, '/api/linkedin/connect-cookie', { method: 'POST', body: JSON.stringify({ userId, liAt }) }),
   disconnectLinkedIn: (userId) => apiFetch(LINKEDIN_API, '/api/linkedin/disconnect', { method: 'POST', body: JSON.stringify({ userId }) }),
   verifyLinkedIn: (userId) => apiFetch(LINKEDIN_API, '/api/linkedin/verify', { method: 'POST', body: JSON.stringify({ userId }) }),
