@@ -1,3 +1,5 @@
+import { readScoped, writeScoped } from './accountStorage';
+
 const HAMZOOH_API = '';
 const LINKEDIN_API = '/linkedin-api';
 
@@ -118,7 +120,8 @@ export const api = {
   stopCampaign: (id) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
   // Watch Automation: a mirror of the page the campaign engine is working in.
   getCampaignLive: (id) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/live`),
-  campaignLiveFrameUrl: (id) => `${LINKEDIN_API}/api/campaigns/${encodeURIComponent(id)}/live/frame`,
+  // Loaded as an <img>, which cannot send an Authorization header.
+  campaignLiveFrameUrl: (id) => `${LINKEDIN_API}/api/campaigns/${encodeURIComponent(id)}/live/frame?token=${encodeURIComponent(getToken() || '')}`,
 
   // Per-user LinkedIn account connect
   // No `'default'` fallback: an empty id must ask the server for "nobody", not
@@ -207,11 +210,11 @@ export const employeeStore = {
 // Profile (localStorage)
 export const profileStore = {
   get() {
-    const raw = localStorage.getItem('wayin_profile');
+    const raw = readScoped('wayin_profile');
     return raw ? JSON.parse(raw) : null;
   },
   save(profile) {
-    localStorage.setItem('wayin_profile', JSON.stringify({ ...profile, updatedAt: new Date().toISOString() }));
+    writeScoped('wayin_profile', JSON.stringify({ ...profile, updatedAt: new Date().toISOString() }));
     window.dispatchEvent(new Event('profile_updated'));
     return profile;
   },
@@ -261,7 +264,7 @@ const CAMPAIGN_PREFS_KEY = 'wayin_linkedin_campaign_prefs';
 export const campaignPrefsStore = {
   get() {
     try {
-      const raw = localStorage.getItem(CAMPAIGN_PREFS_KEY);
+      const raw = readScoped(CAMPAIGN_PREFS_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -269,7 +272,7 @@ export const campaignPrefsStore = {
   },
   save(prefs) {
     const next = { ...(this.get() || {}), ...prefs, updatedAt: new Date().toISOString() };
-    localStorage.setItem(CAMPAIGN_PREFS_KEY, JSON.stringify(next));
+    writeScoped(CAMPAIGN_PREFS_KEY, JSON.stringify(next));
     window.dispatchEvent(new Event('campaign_prefs_updated'));
     return next;
   },
@@ -357,13 +360,13 @@ export function getEmailUsername(user, profile) {
 // Resume (localStorage)
 export const resumeStore = {
   getAll() {
-    const raw = localStorage.getItem('wayin_resumes');
+    const raw = readScoped('wayin_resumes');
     const all = raw ? JSON.parse(raw) : [];
     // An uploaded resume stays the active one until the user picks another,
     // so never leave the list without an active entry.
     if (all.length && !all.some((r) => r.isActive)) {
       all[0] = { ...all[0], isActive: true };
-      localStorage.setItem('wayin_resumes', JSON.stringify(all));
+      writeScoped('wayin_resumes', JSON.stringify(all));
     }
     return all;
   },
@@ -372,20 +375,20 @@ export const resumeStore = {
     const makeActive = Boolean(resume.isActive || resume.makeActive) || all.length === 0;
     const next = makeActive ? all.map((r) => ({ ...r, isActive: false })) : all;
     next.push({ ...resume, id: Date.now().toString(), uploadedAt: new Date().toISOString(), isActive: makeActive });
-    localStorage.setItem('wayin_resumes', JSON.stringify(next));
+    writeScoped('wayin_resumes', JSON.stringify(next));
     window.dispatchEvent(new Event('resumes_updated'));
     return next;
   },
   setActive(id) {
     const all = this.getAll().map(r => ({ ...r, isActive: r.id === id }));
-    localStorage.setItem('wayin_resumes', JSON.stringify(all));
+    writeScoped('wayin_resumes', JSON.stringify(all));
     window.dispatchEvent(new Event('resumes_updated'));
     return all;
   },
   remove(id) {
     let all = this.getAll().filter(r => r.id !== id);
     if (all.length && !all.some(r => r.isActive)) all = all.map((r, i) => ({ ...r, isActive: i === 0 }));
-    localStorage.setItem('wayin_resumes', JSON.stringify(all));
+    writeScoped('wayin_resumes', JSON.stringify(all));
     window.dispatchEvent(new Event('resumes_updated'));
     return all;
   },
@@ -393,14 +396,14 @@ export const resumeStore = {
 
 // Applications (localStorage)
 function saveApplications(all) {
-  localStorage.setItem('wayin_applications', JSON.stringify(all));
+  writeScoped('wayin_applications', JSON.stringify(all));
   window.dispatchEvent(new Event('applications_updated'));
   return all;
 }
 
 export const applicationStore = {
   getAll() {
-    const raw = localStorage.getItem('wayin_applications');
+    const raw = readScoped('wayin_applications');
     return raw ? JSON.parse(raw) : [];
   },
   add(application) {
@@ -436,7 +439,7 @@ const APPLY_PROGRESS_KEY = 'wayin_apply_progress';
 
 function readApplyProgress() {
   try {
-    const raw = localStorage.getItem(APPLY_PROGRESS_KEY);
+    const raw = readScoped(APPLY_PROGRESS_KEY);
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
@@ -462,7 +465,7 @@ export const applyProgressStore = {
       ...(meta || {}),
       [stage]: new Date().toISOString(),
     };
-    localStorage.setItem(APPLY_PROGRESS_KEY, JSON.stringify(all));
+    writeScoped(APPLY_PROGRESS_KEY, JSON.stringify(all));
     window.dispatchEvent(new Event('apply_progress_updated'));
     return all[key];
   },
@@ -479,7 +482,7 @@ export const applyProgressStore = {
     } else {
       delete all[key];
     }
-    localStorage.setItem(APPLY_PROGRESS_KEY, JSON.stringify(all));
+    writeScoped(APPLY_PROGRESS_KEY, JSON.stringify(all));
     window.dispatchEvent(new Event('apply_progress_updated'));
     return next;
   },
@@ -487,7 +490,7 @@ export const applyProgressStore = {
     if (!jobId) return;
     const all = this.getAll();
     delete all[String(jobId)];
-    localStorage.setItem(APPLY_PROGRESS_KEY, JSON.stringify(all));
+    writeScoped(APPLY_PROGRESS_KEY, JSON.stringify(all));
     window.dispatchEvent(new Event('apply_progress_updated'));
   },
 };

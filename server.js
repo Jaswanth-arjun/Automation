@@ -12,7 +12,7 @@ import multer from 'multer';
 import { LinkedInBotEngine } from './lib/bot-engine.js';
 import { LinkedInTrackerEngine, setLiveSearchSessionDir, readLinkedInThread, sendLinkedInMessage } from './lib/tracker-engine.js';
 import { LinkedInSessionManager } from './lib/session-manager.js';
-import { db } from './lib/db.js';
+import { db, setConnectionsOwner, setLegacyConnectionsOwner } from './lib/db.js';
 import { handleRagChat } from './lib/rag-assistant.js';
 import { ragEngine, buildSystemPrompt } from './lib/rag-assistant-engine.js';
 
@@ -57,7 +57,7 @@ import { registerBillingRoutes } from './lib/billing/routes.js';
 import { accessForUser, accessFromRequest, applyContactAccess, consumeFeature, guardFeature, refundFeature, resolveUser, upgradePayload } from './lib/billing/entitlements.js';
 import { FEATURE_KEYS } from './lib/billing/plans.js';
 import { createSession, listUsers, upsertUser, userForToken } from './lib/billing/store.js';
-import { campaignStore } from './lib/campaign-store.js';
+import { campaignStore, setLegacyCampaignOwner } from './lib/campaign-store.js';
 import { ReferralCampaignEngine } from './lib/referral-campaign-engine.js';
 import { LiveView } from './lib/live-view.js';
 import { connectMongo, isMongoActive, CandidateModel } from './lib/mongodb.js';
@@ -133,6 +133,12 @@ function readSentEmails() {
 }
 function writeSentEmails(records) {
   fs.writeFileSync(sentEmailsFilePath, JSON.stringify(records, null, 2), 'utf8');
+}
+
+// Outreach is personal: a signed-in account only sees the emails it sent.
+function sentEmailsFor(ownerId) {
+  const owner = String(ownerId || '');
+  return readSentEmails().filter((record) => String(record.ownerUserId || '') === owner);
 }
 
 // ─── Candidates + batch broadcast data helpers ───
@@ -4951,7 +4957,7 @@ app.post('/api/config/gmail', (req, res) => {
 });
 
 app.get('/api/sent-emails', (req, res) => {
-  res.json(readSentEmails());
+  res.json(sentEmailsFor(linkedInUserId(req, req.query.userId)));
 });
 
 // ─── Candidate database (profile sync) ───
@@ -5240,6 +5246,7 @@ app.post('/api/send-email', async (req, res) => {
     const results = [];
     const failures = [];
     const allSent = readSentEmails();
+    const outreachOwner = linkedInUserId(req, (req.body || {}).userId);
 
     for (const recipient of recipients) {
       const recipientName = recipient.name || 'Hiring Manager';
@@ -5299,6 +5306,7 @@ app.post('/api/send-email', async (req, res) => {
           company: company || '',
           sentAt: new Date().toISOString(),
           status: 'Sent',
+          ownerUserId: outreachOwner,
         };
 
         results.push(sentRecord);
@@ -5488,6 +5496,26 @@ function broadcast(type, data) {
   });
 }
 
+// Each dashboard socket carries the signed-in account, so per-account data
+// (connections, analytics, campaigns) only goes to that account's sockets.
+function broadcastToUser(userId, type, data) {
+  const owner = String(userId || '');
+  const payload = JSON.stringify({ type, data });
+  wss.clients.forEach((client) => {
+    if (client.readyState !== WebSocket.OPEN) return;
+    if (String(client.hamzoohUserId || '') !== owner) return;
+    client.send(payload);
+  });
+}
+
+function broadcastConnections(userId = db.currentOwner()) {
+  const owner = userId || '';
+  broadcastToUser(owner, 'connections_updated', {
+    connections: db.getAllConnections({ userId: owner }),
+    analytics: db.getAnalytics('all', owner),
+  });
+}
+
 function pushLog(logObj) {
   logBuffer.push(logObj);
   if (logBuffer.length > 500) logBuffer.shift();
@@ -5508,8 +5536,6 @@ sessionManager.on('account_change', ({ userId, account }) => {
 
 // WebSocket Connection handler
 wss.on('connection', (ws, req) => {
-  const allConns = db.getAllConnections();
-  const analytics = db.getAnalytics();
   const live = liveStatusSnapshot();
 
   // The socket carries the page's session token, so a dashboard never receives
@@ -5523,6 +5549,10 @@ wss.on('connection', (ws, req) => {
     socketUser = null;
   }
 
+  // Remembered so per-account updates never reach another account's page.
+  ws.hamzoohUserId = socketUser?.id || '';
+  const ownerId = ws.hamzoohUserId;
+
   ws.send(
     JSON.stringify({
       type: 'init',
@@ -5530,10 +5560,10 @@ wss.on('connection', (ws, req) => {
         status: live.status,
         progress: live.progress,
         logs: logBuffer.slice(-100),
-        connections: allConns,
-        analytics,
+        connections: ownerId ? db.getAllConnections({ userId: ownerId }) : [],
+        analytics: ownerId ? db.getAnalytics('all', ownerId) : db.getAnalytics('all', ''),
         accounts: socketUser ? [sessionManager.getAccount(socketUser.id)] : [],
-        campaign: campaignStore.findActive(),
+        campaign: campaignStore.findActive(ownerId),
       },
     })
   );
@@ -5545,27 +5575,32 @@ app.get('/api/status', (req, res) => {
   const campaignStats = activeCampaignEngine && activeCampaignEngine.isRunning
     ? (campaignStore.get(activeCampaignEngine.campaignId)?.stats || null)
     : null;
+  const ownerId = linkedInUserId(req, req.query.userId);
   res.json({
     status: live.status,
     progress: live.progress,
     stats: campaignStats || (activeBotInstance ? activeBotInstance.stats : { sent: 0, skipped: 0, failed: 0, totalTarget: 0 }),
-    campaign: campaignStore.findActive(),
-    analytics: db.getAnalytics(),
+    campaign: campaignStore.findActive(ownerId),
+    analytics: db.getAnalytics('all', ownerId),
   });
 });
 
 app.get('/api/connections', (req, res) => {
+  const ownerId = linkedInUserId(req, req.query.userId);
+  if (!ownerId) return res.json([]);
   const filter = {
     company: req.query.company || 'all',
     status: req.query.status || 'all',
     search: req.query.search || '',
+    userId: ownerId,
   };
   res.json(db.getAllConnections(filter));
 });
 
 app.get('/api/analytics', (req, res) => {
+  const ownerId = linkedInUserId(req, req.query.userId);
   const company = req.query.company || 'all';
-  res.json(db.getAnalytics(company));
+  res.json(db.getAnalytics(company, ownerId));
 });
 
 app.post('/api/chat', async (req, res) => {
@@ -5577,7 +5612,7 @@ app.post('/api/chat', async (req, res) => {
   try {
     const existingBrowser = (activeTrackerInstance && activeTrackerInstance.browser) ? activeTrackerInstance.browser :
       (activeBotInstance && activeBotInstance.browser) ? activeBotInstance.browser : null;
-    const reply = await handleRagChat(message, geminiApiKey, existingBrowser);
+    const reply = await handleRagChat(message, geminiApiKey, existingBrowser, linkedInUserId(req, (req.body || {}).userId));
     res.json({ reply });
   } catch (err) {
     res.status(500).json({ error: err.message || 'Failed to process RAG chat request' });
@@ -5599,7 +5634,10 @@ const SHARED_LINKEDIN_IDS = new Set([
 ]);
 
 function linkedInUserId(req, provided) {
-  const sessionUser = resolveUser(req);
+  const sessionUser = resolveUser(req)
+    // An <img>/frame request cannot send an Authorization header, so the same
+    // page passes its token as ?token=.
+    || userForToken(String(req?.query?.token || '').trim());
   if (sessionUser?.id) return sessionUser.id;
   const clean = String(provided || '').trim();
   if (SHARED_LINKEDIN_IDS.has(clean.toLowerCase())) return '';
@@ -5738,6 +5776,8 @@ async function triggerStatusSync(isAuto = false) {
   // though the user's saved session is perfectly valid.
   const activeUserId = sessionManager.resolveActiveUser();
   if (activeUserId) {
+    // Connections written by this sync belong to this account only.
+    setConnectionsOwner(activeUserId);
     setLiveSearchSessionDir(sessionManager.getSessionDir(activeUserId));
   }
   const activeSessionDir = activeUserId ? sessionManager.getSessionDir(activeUserId) : null;
@@ -5776,7 +5816,7 @@ async function triggerStatusSync(isAuto = false) {
         currentStatus = 'idle';
         broadcast('status_change', { status: 'idle' });
       }
-      broadcast('connections_updated', { connections: db.getAllConnections(), analytics: db.getAnalytics() });
+      broadcastConnections(activeUserId);
       return;
     }
 
@@ -5785,7 +5825,7 @@ async function triggerStatusSync(isAuto = false) {
       currentStatus = status;
       broadcast('status_change', { status, error });
     }
-    broadcast('connections_updated', { connections: db.getAllConnections(), analytics: db.getAnalytics() });
+    broadcastConnections(activeUserId);
   });
 
   pushLog({
@@ -5871,6 +5911,7 @@ app.post('/api/start', async (req, res) => {
       return res.status(400).json({ error: 'Complete or cancel the pending LinkedIn login window first.' });
     }
     sessionManager.setActiveUser(userId);
+    setConnectionsOwner(userId);
     setLiveSearchSessionDir(sessionManager.getSessionDir(userId));
     rawConfig.sessionDir = sessionManager.getSessionDir(userId);
     rawConfig.accountName = account.memberName;
@@ -5907,7 +5948,7 @@ app.post('/api/start', async (req, res) => {
 
   activeBotInstance.on('sent', (sentRecord) => {
     broadcast('sent', sentRecord);
-    broadcast('connections_updated', { connections: db.getAllConnections(), analytics: db.getAnalytics() });
+    broadcastConnections(activeUserId);
   });
 
   activeBotInstance.on('status_change', ({ status, error }) => {
@@ -5950,7 +5991,8 @@ let activeCampaignEngine = null;
 
 function broadcastCampaign(campaign) {
   if (!campaign) return;
-  broadcast('campaign_update', campaign);
+  // Only the account that started the campaign sees it.
+  broadcastToUser(campaignStore.ownerOf(campaign), 'campaign_update', campaign);
 }
 
 // Company/role matching has to survive encoding noise (– vs —, curly quotes,
@@ -5980,6 +6022,9 @@ function sameCampaignTarget(a, b) {
 }
 
 function attachCampaignEngine(engine) {
+  // Everything the engine records (connections, messages) belongs to the
+  // account that started this campaign.
+  setConnectionsOwner(engine.config?.userId || '');
   engine.on('log', (entry) => pushLog(entry));
   engine.on('update', (campaign) => broadcastCampaign(campaign));
   engine.on('status_change', ({ status }) => {
@@ -6037,6 +6082,10 @@ app.get('/api/campaigns/:id/live', async (req, res) => {
     const engine = liveEngineFor(req.params.id);
     const snapshot = engine ? await liveView.snapshot(engine) : null;
     const campaign = campaignStore.get(req.params.id);
+    const owner = linkedInUserId(req, req.query.userId);
+    if (campaign && campaignStore.ownerOf(campaign) !== owner) {
+      return res.status(404).json({ available: false, reason: 'Campaign not found.' });
+    }
     const step = engine && engine.currentStep ? engine.currentStep : null;
     const caption = readableCaption(step?.message || campaign?.lastActivity || '');
     res.set('Cache-Control', 'no-store');
@@ -6059,6 +6108,12 @@ app.get('/api/campaigns/:id/live', async (req, res) => {
 
 app.get('/api/campaigns/:id/live/frame', async (req, res) => {
   try {
+    // Loaded as an <img>, so the session token arrives as ?token=.
+    const owner = linkedInUserId(req, req.query.userId);
+    const frameCampaign = campaignStore.get(req.params.id);
+    if (frameCampaign && campaignStore.ownerOf(frameCampaign) !== owner) {
+      return res.status(404).json({ available: false, reason: 'Campaign not found.' });
+    }
     const engine = liveEngineFor(req.params.id);
     const snapshot = engine ? await liveView.snapshot(engine) : null;
     res.set('Cache-Control', 'no-store');
@@ -6072,20 +6127,32 @@ app.get('/api/campaigns/:id/live/frame', async (req, res) => {
   }
 });
 
+// A campaign belongs to the account that started it. Another account reads a
+// 404, exactly as if the campaign did not exist.
+function ownedCampaign(req, res) {
+  const campaign = campaignStore.get(req.params.id);
+  if (!campaign) return null;
+  const owner = linkedInUserId(req, req.query.userId);
+  if (campaignStore.ownerOf(campaign) !== owner) return null;
+  return campaign;
+}
+
 app.get('/api/campaigns', (req, res) => {
   // Stopped campaigns keep their saved progress for a later resume, but they are
   // not history the dashboard should keep showing.
-  const campaigns = campaignStore.list().filter((campaign) => campaign.status !== 'stopped');
-  res.json({ campaigns, active: campaignStore.findActive() });
+  const owner = linkedInUserId(req, req.query.userId);
+  const campaigns = campaignStore.list(owner).filter((campaign) => campaign.status !== 'stopped');
+  res.json({ campaigns, active: campaignStore.findActive(owner) });
 });
 
 app.get('/api/campaigns/active', (req, res) => {
-  const active = campaignStore.findActive();
+  const owner = linkedInUserId(req, req.query.userId);
+  const active = campaignStore.findActive(owner);
   res.json({ active, running: Boolean(activeCampaignEngine && activeCampaignEngine.isRunning) });
 });
 
 app.get('/api/campaigns/:id', (req, res) => {
-  const campaign = campaignStore.get(req.params.id);
+  const campaign = ownedCampaign(req, res);
   if (!campaign) return res.status(404).json({ error: 'Campaign not found.' });
   res.json({ campaign, running: Boolean(activeCampaignEngine && activeCampaignEngine.isRunning && activeCampaignEngine.campaignId === campaign.id) });
 });
@@ -6171,7 +6238,8 @@ app.post('/api/campaigns', async (req, res) => {
       || null;
     const companyDomain = companyDomainFromJob(jobRecord) || registrableDomain(bodyCompanyDomain);
 
-    const resumable = campaignStore.list().find((item) => (
+    const requesterUser = linkedInUserId(req, userId);
+    const resumable = campaignStore.list(requesterUser).find((item) => (
       ['paused', 'stopped', 'needs_attention'].includes(item.status)
       && sameCampaignTarget(item.company, company)
       && sameCampaignTarget(item.role, role)
@@ -6224,6 +6292,7 @@ app.post('/api/campaigns', async (req, res) => {
         return res.status(400).json({ error: 'Complete or cancel the pending LinkedIn login window first.' });
       }
       sessionManager.setActiveUser(ownerUserId);
+      setConnectionsOwner(ownerUserId);
       sessionDir = sessionManager.getSessionDir(ownerUserId);
       setLiveSearchSessionDir(sessionDir);
     }
@@ -6270,7 +6339,7 @@ app.post('/api/campaigns', async (req, res) => {
 });
 
 app.post('/api/campaigns/:id/pause', async (req, res) => {
-  const campaign = campaignStore.get(req.params.id);
+  const campaign = ownedCampaign(req, res);
   if (!campaign) return res.status(404).json({ error: 'Campaign not found.' });
   if (activeCampaignEngine && activeCampaignEngine.campaignId === campaign.id) {
     await activeCampaignEngine.pause();
@@ -6283,7 +6352,7 @@ app.post('/api/campaigns/:id/pause', async (req, res) => {
 });
 
 app.post('/api/campaigns/:id/resume', async (req, res) => {
-  const campaign = campaignStore.get(req.params.id);
+  const campaign = ownedCampaign(req, res);
   if (!campaign) return res.status(404).json({ error: 'Campaign not found.' });
   if (['completed'].includes(campaign.status)) {
     return res.status(400).json({ error: 'This campaign already completed. Start a new one instead.' });
@@ -6324,7 +6393,7 @@ app.post('/api/campaigns/:id/resume', async (req, res) => {
 });
 
 app.post('/api/campaigns/:id/stop', async (req, res) => {
-  const campaign = campaignStore.get(req.params.id);
+  const campaign = ownedCampaign(req, res);
   if (!campaign) return res.status(404).json({ error: 'Campaign not found.' });
   if (activeCampaignEngine && activeCampaignEngine.campaignId === campaign.id) {
     await activeCampaignEngine.stop();
@@ -6336,6 +6405,48 @@ app.post('/api/campaigns/:id/stop', async (req, res) => {
   broadcastCampaign(updated);
   res.json({ campaign: updated });
 });
+
+// ─── Legacy owner backfill ─────────────────────────────────
+// Connections and campaigns were stored install-wide before per-account
+// storage. Those records are handed to the one account that was connected at
+// that time, so its history is kept and every other account starts empty.
+{
+  // The account that ran the old campaigns is the one whose history this is.
+  const campaignCounts = new Map();
+  for (const campaign of campaignStore.list()) {
+    const id = String(campaign.userId || '').trim();
+    if (!id || !id.startsWith('usr_')) continue;
+    campaignCounts.set(id, (campaignCounts.get(id) || 0) + 1);
+  }
+  let legacyOwner = [...campaignCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => id)[0] || '';
+  if (!legacyOwner) {
+    const connected = sessionManager.listAccounts().filter((account) => account.connected && account.userId);
+    connected.sort((a, b) => new Date(b.lastVerified || b.connectedAt || 0) - new Date(a.lastVerified || a.connectedAt || 0));
+    legacyOwner = connected[0]?.userId || '';
+  }
+  if (!legacyOwner) {
+    const users = listUsers();
+    if (users.length === 1) legacyOwner = users[0].id || '';
+  }
+  if (legacyOwner) {
+    setLegacyConnectionsOwner(legacyOwner);
+    setLegacyCampaignOwner(legacyOwner);
+    setConnectionsOwner(legacyOwner);
+    // Old outreach records belong to the same account.
+    const allSent = readSentEmails();
+    let sentChanged = false;
+    for (const record of allSent) {
+      if (!record.ownerUserId) {
+        record.ownerUserId = legacyOwner;
+        sentChanged = true;
+      }
+    }
+    if (sentChanged) writeSentEmails(allSent);
+    console.log(`[isolation] Legacy LinkedIn and outreach data assigned to ${legacyOwner}.`);
+  }
+}
 
 // A server restart kills any in-flight campaign; mark it paused so the UI can
 // offer an honest "resume from saved progress" instead of showing "Running".

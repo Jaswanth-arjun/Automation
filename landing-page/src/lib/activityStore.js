@@ -12,6 +12,7 @@
  * applicationStore, so the Applications page and this table stay in sync.
  */
 import { api, applicationStore } from './api';
+import { readScoped, writeScoped } from './accountStorage';
 
 const OVERLAY_KEY = 'hamzooh_activity_overlay';
 
@@ -32,7 +33,7 @@ export function rowKey(company, role) {
 
 function readJSON(key, fallback) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readScoped(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
     return fallback;
@@ -45,7 +46,7 @@ export function readOverlay() {
 }
 
 function writeOverlay(next) {
-  localStorage.setItem(OVERLAY_KEY, JSON.stringify(next));
+  writeScoped(OVERLAY_KEY, JSON.stringify(next));
   window.dispatchEvent(new Event('activity_updated'));
 }
 

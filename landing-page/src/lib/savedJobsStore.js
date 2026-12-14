@@ -1,9 +1,11 @@
+import { readScoped, writeScoped } from './accountStorage';
+
 const STORAGE_KEY = 'wayin_saved_jobs';
 
 export const savedJobsStore = {
   get() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = readScoped(STORAGE_KEY);
       return raw ? JSON.parse(raw) : [];
     } catch {
       return [];
@@ -44,7 +46,7 @@ export const savedJobsStore = {
 
   _persist(list) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      writeScoped(STORAGE_KEY, JSON.stringify(list));
     } catch {}
     window.dispatchEvent(new CustomEvent('saved_jobs_updated', { detail: list }));
   },
