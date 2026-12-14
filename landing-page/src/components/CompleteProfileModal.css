@@ -11,7 +11,23 @@
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   padding: 20px;
+  padding-top: calc(20px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   animation: cpmOverlayFade 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Landscape phones and short windows: the card is taller than the screen, so
+   let it scroll instead of clipping the buttons at the bottom. */
+@media (max-height: 620px) {
+  .cpm-overlay {
+    align-items: flex-start;
+  }
+
+  .cpm-card-modal {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 
 @keyframes cpmOverlayFade {

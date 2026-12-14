@@ -1972,6 +1972,7 @@ body > nav {
 /* Auth page */
 .auth-page {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--paper);
   display: flex;
   flex-direction: column;
@@ -2047,6 +2048,35 @@ body > nav {
   cursor: wait
 }
 
+/* Phones: the provider labels used to wrap onto two lines inside a 48px
+   button. Smaller side padding and a slightly smaller label keep them on one
+   line down to 320px. */
+@media (max-width: 420px) {
+  .auth-page {
+    padding: 20px 16px
+  }
+
+  .auth-card {
+    padding: 34px 20px;
+    border-radius: 14px
+  }
+
+  .auth-card h1 {
+    font-size: 23px
+  }
+
+  .auth-google-btn {
+    gap: 9px;
+    padding: 13px 10px;
+    font-size: 13px
+  }
+
+  .auth-card .btn-ghost.full {
+    padding: 12px 10px;
+    font-size: 12px
+  }
+}
+
 .auth-divider {
   display: flex;
   align-items: center;
@@ -2089,12 +2119,15 @@ body > nav {
 /* Dashboard layout (Sidebar navigation style) */
 .dash-layout {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--paper);
 }
 
 .dash-main {
-  padding: 34px 44px 90px;
+  /* Fluid gutters: phones get 16px, tablets ~28px, desktops 44px. */
+  padding: 34px clamp(16px, 3vw, 44px) calc(90px + env(safe-area-inset-bottom, 0px));
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: clip;
   box-sizing: border-box;
 }
@@ -2108,7 +2141,15 @@ body > nav {
     margin-left: 260px;
     width: calc(100% - 260px);
     max-width: calc(100% - 260px);
-    padding: 34px 44px 90px;
+    padding: 34px clamp(24px, 3vw, 44px) 90px;
+  }
+}
+
+/* Ultra-wide monitors: stop the content from stretching edge to edge. */
+@media (min-width: 1664px) {
+  .dash-main {
+    padding-left: calc((100vw - 260px - 1360px) / 2);
+    padding-right: calc((100vw - 260px - 1360px) / 2);
   }
 }
 
@@ -2118,7 +2159,8 @@ body > nav {
   top: 0;
   left: 0;
   right: 0;
-  height: 66px;
+  height: calc(66px + env(safe-area-inset-top, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
   background: #fff;
   border-bottom: 1px solid var(--line);
   display: flex;
@@ -4841,7 +4883,7 @@ nav.mobile-nav {
 /* Responsive */
 @media(max-width:1024px) {
   .dash-main {
-    padding: 88px 28px 110px
+    padding: calc(88px + env(safe-area-inset-top, 0px)) clamp(18px, 3vw, 28px) calc(110px + env(safe-area-inset-bottom, 0px))
   }
 
   .topnav-links {
@@ -4865,6 +4907,7 @@ nav.mobile-nav {
 @media(max-width:640px) {
   .topnav {
     padding: 0 16px;
+    padding-top: env(safe-area-inset-top, 0px);
     gap: 12px
   }
 
@@ -4873,7 +4916,7 @@ nav.mobile-nav {
   }
 
   .dash-main {
-    padding: 82px 16px 90px
+    padding: calc(84px + env(safe-area-inset-top, 0px)) 16px calc(96px + env(safe-area-inset-bottom, 0px))
   }
 
   .dash-hero {
@@ -4973,7 +5016,7 @@ nav.mobile-nav {
     background: #fff;
     border-top: 1px solid var(--line);
     z-index: 30;
-    padding: 6px 0;
+    padding: 4px 0 calc(4px + env(safe-area-inset-bottom, 0px));
     justify-content: space-around
   }
 
@@ -4981,9 +5024,12 @@ nav.mobile-nav {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 2px;
     padding: 6px 12px;
-    font-size: 9px;
+    min-width: 56px;
+    min-height: 46px;
+    font-size: 10px;
     font-weight: 700;
     color: var(--muted);
     border-radius: 8px;
@@ -5530,5 +5576,119 @@ nav.mobile-nav {
   .tailor-doc-actions {
     width: 100%;
     flex: 0 1 auto;
+  }
+}
+
+/* ==========================================================================
+   Responsive polish
+   Shared rules that keep every dashboard page usable from 320px phones up to
+   ultra-wide monitors. Page-specific tweaks live in each page stylesheet.
+   ========================================================================== */
+
+/* Media never pushes a card wider than its column. */
+.dash-main img,
+.dash-main video,
+.dash-main canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Long unbroken strings (URLs, emails, job ids) wrap instead of widening a
+   column and forcing the whole layout sideways. */
+.dash-main p,
+.dash-main small,
+.dash-main h1,
+.dash-main h2,
+.dash-main h3,
+.dash-main h4,
+.dash-main strong,
+.dash-main td,
+.dash-main th {
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 641px) and (max-width: 1024px) {
+  .page-header {
+    margin-bottom: 26px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* iOS Safari zooms into any field below 16px, which makes the page jump
+     sideways on every tap. 16px keeps the layout still. */
+  .dash-main input,
+  .dash-main select,
+  .dash-main textarea {
+    font-size: 16px;
+  }
+
+  /* Comfortable tap targets. */
+  .topnav-icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .btn-accent,
+  .btn-ghost {
+    min-height: 42px;
+  }
+
+  .page-header {
+    margin-bottom: 22px;
+    gap: 14px;
+  }
+
+  .page-header h1 {
+    font-size: clamp(22px, 6vw, 26px);
+  }
+
+  /* Job cards: tighter padding so one card fits a phone screen comfortably. */
+  .job-card {
+    padding: 18px;
+    border-radius: 12px;
+  }
+
+  .job-card-title {
+    font-size: 15px;
+    line-height: 1.25;
+  }
+
+  .job-card-posted {
+    top: 14px;
+    right: 14px;
+    font-size: 10px;
+  }
+
+  .job-card-details {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .job-card-bottom {
+    margin-top: 14px;
+    padding-top: 12px;
+  }
+
+  .jobs-grid {
+    gap: 12px;
+    padding-bottom: 120px;
+  }
+
+  .stats-grid,
+  .hero-chips,
+  .hero-chips-secondary {
+    gap: 10px;
+  }
+
+  .skill-tag {
+    font-size: 11px;
+  }
+
+  /* Let resume/cover-letter versions use the full scroll of the page rather
+     than a fixed inner scroller on a small screen. */
+  .resume-list,
+  .cover-letter-list {
+    max-height: none;
   }
 }

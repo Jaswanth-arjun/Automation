@@ -420,12 +420,19 @@ const aiTierStorage = new AsyncLocalStorage();
 app.use((req, res, next) => {
   if (!req.path.startsWith('/api')) return next();
   let tier = 'legacy';
+  let userId = '';
   try {
-    tier = accessForUser(resolveUser(req)).planId;
+    const user = resolveUser(req);
+    if (user) {
+      tier = accessForUser(user).planId;
+      userId = user.id;
+    }
   } catch (err) {
     console.warn('[billing] plan resolution failed:', err.message);
   }
-  return aiTierStorage.run(tier, next);
+  // The Gmail mailbox follows the signed-in account of this request. A
+  // request without a recognised account owns no mailbox at all.
+  return gmailMailboxStorage.run({ userId }, () => aiTierStorage.run(tier, next));
 });
 
 // Subscriptions, Razorpay checkout/webhooks and the admin billing console.
@@ -1348,12 +1355,97 @@ const gmailTokensFilePath = path.join(__dirname, 'data', 'gmail_tokens.json');
 if (!fs.existsSync(path.dirname(gmailTokensFilePath))) fs.mkdirSync(path.dirname(gmailTokensFilePath), { recursive: true });
 if (!fs.existsSync(gmailTokensFilePath)) fs.writeFileSync(gmailTokensFilePath, '{}', 'utf8');
 
-function readGmailTokens() {
-  try { return JSON.parse(fs.readFileSync(gmailTokensFilePath, 'utf8')); } catch { return {}; }
+// ─── Per-account Gmail mailbox ───
+// Every signed-in account has its own tokens. Sending mail or showing
+// "Gmail connected" must never read another account's tokens, which is what a
+// single shared file did.
+//
+// File shape: { users: { "<userId>": <tokens> }, legacy: <tokens> }
+// `legacy` holds the mailbox the whole install shared before this change, and
+// it stays the mailbox of server-side background jobs (no HTTP request).
+const gmailMailboxStorage = new AsyncLocalStorage();
+
+function readGmailStore() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(gmailTokensFilePath, 'utf8')) || {};
+    if (raw && typeof raw === 'object' && raw.users && typeof raw.users === 'object') {
+      return { users: raw.users, legacy: raw.legacy || {} };
+    }
+    return { users: {}, legacy: raw && typeof raw === 'object' ? raw : {} };
+  } catch {
+    return { users: {}, legacy: {} };
+  }
 }
-function writeGmailTokens(tokens) {
-  fs.writeFileSync(gmailTokensFilePath, JSON.stringify(tokens, null, 2), 'utf8');
+
+function writeGmailStore(store) {
+  fs.writeFileSync(gmailTokensFilePath, JSON.stringify(store, null, 2), 'utf8');
 }
+
+/** The mailbox this call belongs to: explicit id, then the HTTP request, then the install owner. */
+function mailboxKey(explicitUserId) {
+  if (typeof explicitUserId === 'string') return explicitUserId.trim();
+  const ctx = gmailMailboxStorage.getStore();
+  if (ctx) return ctx.userId || '';
+  return '';
+}
+
+function readGmailTokens(explicitUserId) {
+  const store = readGmailStore();
+  if (typeof explicitUserId === 'undefined') {
+    const ctx = gmailMailboxStorage.getStore();
+    // A signed-out browser request owns no mailbox; only server-side background
+    // jobs (no request context) fall back to the install mailbox.
+    if (ctx) return ctx.userId ? (store.users[ctx.userId] || {}) : {};
+    return store.legacy || {};
+  }
+  const key = mailboxKey(explicitUserId);
+  return key ? (store.users[key] || {}) : (store.legacy || {});
+}
+
+function writeGmailTokens(first, second) {
+  const store = readGmailStore();
+  if (typeof first === 'string') {
+    const key = first.trim();
+    const tokens = second || {};
+    if (key) store.users[key] = tokens; else store.legacy = tokens;
+  } else {
+    const ctx = gmailMailboxStorage.getStore();
+    if (ctx && ctx.userId) store.users[ctx.userId] = first || {};
+    else store.legacy = first || {};
+  }
+  writeGmailStore(store);
+}
+
+// The install-wide mailbox also belongs to the account that owns its address,
+// so the current owner keeps the Gmail it already connected.
+/** The install-wide mailbox (and its .env app password) belongs only to the
+ *  account that owns that address, never to every visitor. */
+function mayUseInstallMailbox(req) {
+  if (!req) return true; // server-side job, not a request
+  const owner = String(readGmailStore().legacy?.email || process.env.GMAIL_USER || '').trim().toLowerCase();
+  if (!owner) return false;
+  try {
+    const user = resolveUser(req);
+    return Boolean(user) && String(user.email || '').trim().toLowerCase() === owner;
+  } catch {
+    return false;
+  }
+}
+
+function migrateGmailMailbox() {
+  try {
+    const store = readGmailStore();
+    const email = String(store.legacy?.email || '').trim().toLowerCase();
+    if (!email || !store.legacy?.connected) return;
+    const id = `usr_${crypto.createHash('sha256').update(email).digest('hex').slice(0, 16)}`;
+    if (store.users[id]) return;
+    store.users[id] = store.legacy;
+    writeGmailStore(store);
+  } catch (err) {
+    console.warn('[gmail] mailbox migration skipped:', err.message);
+  }
+}
+migrateGmailMailbox();
 
 async function getValidAccessToken() {
   const tokens = readGmailTokens();
@@ -4603,10 +4695,13 @@ app.get('/api/auth/google-url', (req, res) => {
 
 // ─── Gmail Connect (mail scopes — used from Mail page only) ───
 app.get('/api/gmail/auth-url', (req, res) => {
-  const tokens = readGmailTokens();
+  const userId = resolveUser(req)?.id || '';
+  const tokens = readGmailTokens(userId);
   const promptParam = tokens.connected && tokens.refresh_token ? 'select_account' : 'consent';
   res.json({
-    authUrl: buildGoogleAuthUrl(GOOGLE_GMAIL_SCOPES, 'gmail_connect', promptParam)
+    // The account id travels with the OAuth round trip so the tokens land in
+    // the mailbox of the person who clicked Connect.
+    authUrl: buildGoogleAuthUrl(GOOGLE_GMAIL_SCOPES, `gmail_connect:${userId}`, promptParam)
   });
 });
 
@@ -4617,6 +4712,9 @@ app.get('/api/gmail/callback', async (req, res) => {
   }
 
   const oauthState = String(state || 'gmail_connect');
+  const stateParts = oauthState.split(':');
+  const oauthKind = stateParts[0] || 'gmail_connect';
+  const oauthUserId = (stateParts[1] || '').trim();
 
   try {
     const tokenParams = new URLSearchParams({
@@ -4651,7 +4749,7 @@ app.get('/api/gmail/callback', async (req, res) => {
       console.warn('Could not fetch Google user info:', e.message);
     }
 
-    if (oauthState === 'login') {
+    if (oauthKind === 'login') {
       const billingUser = userEmail
         ? upsertUser({ email: userEmail, displayName, avatarUrl, provider: 'google' })
         : null;
@@ -4665,7 +4763,7 @@ app.get('/api/gmail/callback', async (req, res) => {
       return res.redirect(`${FRONTEND_URL}/auth/callback?${params.toString()}`);
     }
 
-    const currentTokens = readGmailTokens();
+    const currentTokens = readGmailTokens(oauthUserId);
     const updatedTokens = {
       ...currentTokens,
       access_token: tokenData.access_token,
@@ -4679,8 +4777,8 @@ app.get('/api/gmail/callback', async (req, res) => {
       connectedAt: new Date().toISOString()
     };
 
-    writeGmailTokens(updatedTokens);
-    process.env.GMAIL_USER = userEmail;
+    writeGmailTokens(oauthUserId, { ...updatedTokens, appPassword: '' });
+    if (!oauthUserId) process.env.GMAIL_USER = userEmail;
 
     const connectedParams = new URLSearchParams({
       connected: 'true',
@@ -4709,16 +4807,18 @@ app.post('/api/gmail/disconnect', (req, res) => {
     refresh_token: '',
     expiry_date: 0
   });
-  delete process.env.GMAIL_USER;
+  if (!gmailMailboxStorage.getStore()?.userId) delete process.env.GMAIL_USER;
   res.json({ ok: true, connected: false });
 });
 
 app.get('/api/dashboard', async (req, res) => {
   const sessionUser = resolveUser(req);
+  // Only this account's own mailbox. Another account's connected Gmail must
+  // never show up here as "connected".
   const tokens = readGmailTokens();
-  let displayName = sessionUser?.displayName || tokens.displayName || '';
-  let avatarUrl = sessionUser?.avatarUrl || tokens.picture || '';
-  let email = sessionUser?.email || tokens.email || '';
+  let displayName = sessionUser?.displayName || '';
+  let avatarUrl = sessionUser?.avatarUrl || '';
+  let email = sessionUser?.email || '';
 
   if (tokens.connected && (!displayName || !email)) {
     try {
@@ -4770,9 +4870,17 @@ app.get('/api/config/gmail', (req, res) => {
     });
   }
 
-  // Priority 2: App password if manually set — but never after an explicit
-  // disconnect, otherwise .env credentials make the account look reconnected.
-  if (!tokens.disconnected && process.env.GMAIL_USER && process.env.GMAIL_APP_PASS) {
+  // Priority 2: this account's own app password, then the install-wide one for
+  // signed-out/server use — never after an explicit disconnect.
+  if (!tokens.disconnected && tokens.appPassword && tokens.email) {
+    return res.json({
+      configured: true,
+      connected: true,
+      method: 'app_password',
+      email: tokens.email,
+    });
+  }
+  if (!tokens.disconnected && process.env.GMAIL_USER && process.env.GMAIL_APP_PASS && mayUseInstallMailbox(req)) {
     return res.json({
       configured: true,
       connected: true,
@@ -4796,11 +4904,17 @@ app.post('/api/config/gmail', (req, res) => {
   }
 
   const cleanPass = appPassword.replace(/\s+/g, '');
-  process.env.GMAIL_USER = email.trim();
-  process.env.GMAIL_APP_PASS = cleanPass;
-  writeGmailTokens({ ...readGmailTokens(), disconnected: false });
-
+  const scopedUserId = gmailMailboxStorage.getStore()?.userId || '';
+  const existing = readGmailTokens();
+  // A signed-in account keeps its app password in its own mailbox; the install
+  // mailbox (.env) is only used when no account is signed in.
+  writeGmailTokens({ ...existing, email: existing.email || email.trim(), appPassword: cleanPass, disconnected: false });
+  if (!scopedUserId) {
+    process.env.GMAIL_USER = email.trim();
+    process.env.GMAIL_APP_PASS = cleanPass;
+  }
   try {
+    if (scopedUserId) return res.json({ success: true, message: 'Gmail SMTP configured successfully!', email: email.trim() });
     const envPath = path.join(__dirname, '.env');
     let content = '';
     if (fs.existsSync(envPath)) {
@@ -5011,7 +5125,7 @@ app.post('/api/send-email', async (req, res) => {
 
   const tokens = readGmailTokens();
   const hasOAuth = Boolean(GOOGLE_CLIENT_ID && tokens.connected && tokens.refresh_token);
-  const gmailPass = process.env.GMAIL_APP_PASS;
+  const gmailPass = tokens.appPassword || (mayUseInstallMailbox(req) ? process.env.GMAIL_APP_PASS : '');
   const gmailUser = String(process.env.GMAIL_USER || senderEmail || '').trim();
 
   if (!recipients || !Array.isArray(recipients) || recipients.length === 0) {

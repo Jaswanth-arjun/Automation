@@ -1398,3 +1398,70 @@
   .liq-cos-metrics { gap: 8px; }
   .liq-log { height: 360px; }
 }
+
+/* ---------- Phones ---------- */
+@media (max-width: 640px) {
+  .liq-page { padding-bottom: 8px; }
+
+  /* Four tabs no longer fit one row on a phone. A 2x2 grid keeps every tab
+     visible instead of clipping the last one inside a hidden scroller. */
+  .liq-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  .liq-tab {
+    justify-content: center;
+    padding: 10px 8px;
+    border-radius: 9px;
+    margin-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .liq-tab.active {
+    background: #eef1ff;
+    border-bottom-color: transparent;
+  }
+
+  .liq-hero { padding: 16px; }
+  .liq-hero-actions .liq-btn { flex: 1; }
+  .liq-hero-actions { width: 100%; }
+  .liq-hero-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Dense data labels are unreadable below ~11px on a phone. */
+  .liq-pill,
+  .liq-session-meta span,
+  .liq-cookie label,
+  .liq-cookie-hint,
+  .liq-funnel-note,
+  .liq-funnel-foot,
+  .liq-cos-name small,
+  .liq-cos-metrics,
+  .liq-run-meta,
+  .liq-run-counter span,
+  .liq-label,
+  .liq-note,
+  .liq-note-meta,
+  .liq-start-hint,
+  .liq-filter,
+  .liq-conn-reply,
+  .liq-conn-time,
+  .liq-status,
+  .liq-feed-time,
+  .liq-log-foot {
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .liq-kpi span,
+  .liq-kpi small {
+    font-size: 11px;
+  }
+
+  .liq-cos-row { gap: 10px; }
+  .liq-funnel-row { flex-wrap: wrap; row-gap: 4px; }
+  .liq-funnel-value { margin-left: auto; }
+}

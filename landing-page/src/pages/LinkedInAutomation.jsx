@@ -194,7 +194,9 @@ function FunnelRow({ label, value, total, tone, note }) {
 
 export default function LinkedInAutomation() {
   const { user } = useAuth();
-  const userId = user?.id || 'demo-user-1';
+  // No shared fallback id here: every LinkedIn session belongs to one account,
+  // and a placeholder id would make two users share one Chrome profile.
+  const userId = user?.id || '';
 
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get('tab') || 'overview';
@@ -362,6 +364,12 @@ export default function LinkedInAutomation() {
   }, [campaign?.id]);
 
   const loadAccount = useCallback(async () => {
+    if (!userId) {
+      setLiAccount(null);
+      setConnectPending(false);
+      setAccountLoaded(true);
+      return null;
+    }
     try {
       const account = await api.getLinkedInAccount(userId);
       setLiAccount(account);
@@ -776,6 +784,12 @@ export default function LinkedInAutomation() {
   }, [isRemoteHost, userId]);
 
   const handleConnect = async () => {
+    if (!userId) {
+      // Connecting without a resolved account would use a shared placeholder
+      // profile, which is how one user's LinkedIn login leaked into another.
+      flash('err', 'Sign in again, then click Connect LinkedIn.');
+      return;
+    }
     if (isRemoteHost && !extensionPresent()) {
       // Production runs on EC2, where the server has no desktop to display a
       // Chrome login window. Open LinkedIn in the user's own browser instead

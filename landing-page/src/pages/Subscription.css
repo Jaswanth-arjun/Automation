@@ -710,3 +710,43 @@
     max-width: none;
   }
 }
+
+/* ---------- Phones ---------- */
+@media (max-width: 640px) {
+  .sub-eyebrow,
+  .sub-plan-badge,
+  .sub-fact span,
+  .sub-pill,
+  .sub-usage-period,
+  .sub-alert-time,
+  .sub-cycle-name,
+  .sub-cycle em,
+  .sub-table th,
+  .sub-mono,
+  .sub-status {
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .sub-hero-actions .sub-btn,
+  .sub-hero-actions .btn-accent,
+  .sub-hero-actions .btn-ghost {
+    width: 100%;
+  }
+
+  .sub-cycle {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .sub-cycles {
+    gap: 10px;
+  }
+
+  /* Payment history has too many columns for a phone: let it scroll. */
+  .sub-table-wrap,
+  .sub-payments {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}

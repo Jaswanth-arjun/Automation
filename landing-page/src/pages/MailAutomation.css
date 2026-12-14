@@ -1743,3 +1743,37 @@
 .mm-nowrap { white-space: nowrap; }
 .mm-spread { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .mm-row-line { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- Phones ---------- */
+@media (max-width: 640px) {
+  .mm-head { gap: 14px; }
+  .mm-head h1 { font-size: clamp(24px, 7vw, 30px); }
+  .mm-head-actions { width: 100%; }
+
+  /* Dense labels are unreadable below ~11px on a phone. */
+  .mm-eyebrow,
+  .mm-stat span,
+  .mm-stat-foot,
+  .mm-kpi span,
+  .mm-kpi small,
+  .mm-signal-tile-label,
+  .mm-attn-meta,
+  .mm-attn-time,
+  .mm-signal,
+  .mm-mini-tag,
+  .mm-row-time,
+  .mm-detail-sender small,
+  .mm-summary-head,
+  .mm-field label,
+  .mm-hint,
+  .mm-note {
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .mm-row { gap: 10px; }
+  .mm-row-main { min-width: 0; }
+  .mm-attn-meta { flex-wrap: wrap; row-gap: 4px; }
+  .mm-signal-grid { gap: 8px; }
+  .mm-detail-col.is-open { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+}

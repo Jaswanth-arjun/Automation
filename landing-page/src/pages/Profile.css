@@ -1058,3 +1058,27 @@ a.pf-link:hover {
     flex: 1;
   }
 }
+
+/* ---------- Phones ---------- */
+@media (max-width: 640px) {
+  .pf-eyebrow,
+  .pf-stat-label,
+  .pf-count,
+  .pf-field-label,
+  .pf-entry-time,
+  .pf-mini-tag,
+  .pf-resume-body span,
+  .pf-badge-active {
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .pf-card-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pf-stats {
+    gap: 8px;
+  }
+}

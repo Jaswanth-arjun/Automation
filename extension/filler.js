@@ -5162,6 +5162,29 @@
     return false;
   }
 
+  // A React page can redraw its field and swap the input node. Keep the node we
+  // write to the one that is on the page, or the typing goes to a dead copy.
+  function liveField(input) {
+    if (!input) return null;
+    try { if (input.isConnected) return input; } catch {}
+    try { if (input.id) { const byId = document.getElementById(input.id); if (byId) return byId; } } catch {}
+    try {
+      if (input.name) {
+        const name = window.CSS?.escape ? CSS.escape(input.name) : input.name;
+        const byName = document.querySelector(`input[name="${name}"], textarea[name="${name}"]`);
+        if (byName) return byName;
+      }
+    } catch {}
+    try {
+      const qa = input.getAttribute?.('data-qa');
+      if (qa) {
+        const byQa = document.querySelector(`[data-qa="${window.CSS?.escape ? CSS.escape(qa) : qa}"]`);
+        if (byQa) return byQa;
+      }
+    } catch {}
+    return input;
+  }
+
   // Sites like Lever only open their suggestion list for per-character key
   // events. A value set in one go leaves the list closed and the field empty
   // at submit, so type it one character at a time, like a person.
@@ -5176,6 +5199,8 @@
         if (setter) setter.call(input, next); else input.value = next;
       } catch { try { input.value = next; } catch {} }
     };
+    input = liveField(input);
+    if (!input) return false;
     try { input.focus(); } catch {}
     try { input.select?.(); } catch {}
     try {
@@ -5188,15 +5213,18 @@
     // Write each prefix of the text, never "current value + char": a controlled
     // input can reset between events and that duplication garbles the value.
     let index = 0;
+    let node = input;
     for (const ch of text) {
+      node = liveField(node) || node;
       try {
         index += 1;
-        input.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
-        write(text.slice(0, index));
-        input.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' }));
-        input.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+        if (setter) setter.call(node, text.slice(0, index)); else node.value = text.slice(0, index);
+        node.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+        node.dispatchEvent(new KeyboardEvent('keypress', { key: ch, bubbles: true }));
+        node.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' }));
+        node.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
       } catch {}
-      await sleep(40);
+      await sleep(70);
     }
     await sleep(220);
     return true;
@@ -5218,54 +5246,76 @@
     if (!input || input.tagName === 'SELECT') return false;
     const type = String(input.type || 'text').toLowerCase();
     if (!['text', 'search', ''].includes(type)) return false;
-    const typeahead = looksLikeTypeahead(input);
-    let list = suggestionNodes(input);
-    let box = suggestionContainerNear(input);
+    let field = liveField(input);
+    const typeahead = looksLikeTypeahead(field);
+    let list = suggestionNodes(field);
+    let box = suggestionContainerNear(field);
     // No list and no box at all: this is an ordinary text box, leave quickly.
     if (!list.length && !box) {
       await sleep(150);
-      list = suggestionNodes(input);
-      box = suggestionContainerNear(input);
+      list = suggestionNodes(field);
+      box = suggestionContainerNear(field);
     }
     let retyped = false;
+    let announced = false;
     if (!list.length && !box) {
       if (!typeahead) return false;
       // A value set in one go does not open the list on some sites: type it.
-      await typeLikeHuman(input, value);
+      sendProgress('autocomplete', '⌨\uFE0F Opening the suggestion list for this field…');
+      announced = true;
+      await typeLikeHuman(field, value);
+      field = liveField(field) || field;
       retyped = true;
     }
     // The list may still be loading ("Loading…"), so keep watching for rows.
     // A box that never fills means the site ignored the value, so type it once.
     let match = pickSuggestion(list, value);
     let waited = 0;
-    while (!match && waited < 4500) {
+    while (!match && waited < 9000) {
       await sleep(200);
       waited += 200;
-      list = suggestionNodes(input);
+      field = liveField(field) || field;
+      list = suggestionNodes(field);
       match = pickSuggestion(list, value);
-      if (!match && !retyped && waited >= 1000) {
+      if (!match && !retyped && waited >= 1200) {
         retyped = true;
-        await typeLikeHuman(input, value);
+        if (!announced) {
+          sendProgress('autocomplete', '⌨\uFE0F Opening the suggestion list for this field…');
+          announced = true;
+        }
+        await typeLikeHuman(field, value);
+        field = liveField(field) || field;
       }
     }
-    if (!match) return false;
+    if (!match) {
+      sendProgress('autocomplete_empty', `⚠\uFE0F No suggestion came for "${String(value).slice(0, 30)}"`);
+      runEvent('autocomplete_empty', {
+        name: field.name || field.id || '',
+        value: String(value).slice(0, 60),
+        rows: list.length,
+      }, `No suggestion appeared for "${String(value).slice(0, 40)}"`);
+      return false;
+    }
+    input = field;
     // Pick the row, then check the site accepted it. Some sites only react to a
     // trusted click, so fall back to a real CDP click on the same row.
     let picked = '';
     for (let attempt = 0; attempt < 3; attempt += 1) {
+      field = liveField(field) || field;
       try { match.node.scrollIntoView({ block: 'nearest' }); } catch {}
       picked = match.text;
       clickOptionNode(match.node);
       await sleep(280);
-      if (!suggestionCommitted(input)) await clickNodeWithCdp(match.node);
+      if (!suggestionCommitted(field)) await clickNodeWithCdp(match.node);
       await sleep(240);
       runEvent('autocomplete_pick', {
-        name: input.name || input.id || '',
+        name: field.name || field.id || '',
         value: String(value).slice(0, 60),
         option: match.text.slice(0, 80),
       }, `Picked suggestion "${match.text.slice(0, 50)}"`);
-      if (suggestionCommitted(input)) return true;
-      const next = pickSuggestion(suggestionNodes(input), value, picked);
+      sendProgress('autocomplete_pick', `📍 Picked "${match.text.slice(0, 40)}"`);
+      if (suggestionCommitted(field)) return true;
+      const next = pickSuggestion(suggestionNodes(field), value, picked);
       if (!next) return true;
       match = next;
     }
@@ -5715,6 +5765,22 @@
     }
 
     filledCount += await resolveRequiredGroups(answers, pending, profile);
+
+    // A place box can stay empty when its suggestion list loads late or times
+    // out. Try it again with the profile location before the form is reported.
+    for (const input of collectInputs()) {
+      const type = (input.getAttribute('type') || '').toLowerCase();
+      if (!['text', 'search', ''].includes(type)) continue;
+      if (String(input.value || '').trim()) continue;
+      const label = labelFor(input);
+      const hint = FIELD_HINTS.find((item) => item.test.test(label));
+      if (!hint || hint.key !== 'location') continue;
+      if (!looksLikeTypeahead(input)) continue;
+      const value = profileValue(profile, 'location', jobTitle, company);
+      if (!value) continue;
+      sendProgress('autocomplete_retry', '📍 Retrying the location field…');
+      if (await setVerified(input, value)) filledCount += 1;
+    }
 
     const stillEmpty = requiredEmptyFields();
 
