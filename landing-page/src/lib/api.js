@@ -121,7 +121,9 @@ export const api = {
   campaignLiveFrameUrl: (id) => `${LINKEDIN_API}/api/campaigns/${encodeURIComponent(id)}/live/frame`,
 
   // Per-user LinkedIn account connect
-  getLinkedInAccount: (userId) => apiFetch(LINKEDIN_API, `/api/linkedin-account?userId=${encodeURIComponent(userId || 'default')}`),
+  // No `'default'` fallback: an empty id must ask the server for "nobody", not
+  // for a profile that every account would share.
+  getLinkedInAccount: (userId) => apiFetch(LINKEDIN_API, `/api/linkedin-account?userId=${encodeURIComponent(userId || '')}`),
   connectLinkedIn: (userId) => apiFetch(LINKEDIN_API, '/api/linkedin/connect', { method: 'POST', body: JSON.stringify({ userId }) }),
   linkedInLoginFrameUrl: (userId) => `${LINKEDIN_API}/api/linkedin/login-frame?userId=${encodeURIComponent(userId)}`,
   sendLinkedInLoginInput: (payload) => apiFetch(LINKEDIN_API, '/api/linkedin/login-input', { method: 'POST', body: JSON.stringify(payload) }),

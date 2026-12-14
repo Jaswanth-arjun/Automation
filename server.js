@@ -56,7 +56,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { registerBillingRoutes } from './lib/billing/routes.js';
 import { accessForUser, accessFromRequest, applyContactAccess, consumeFeature, guardFeature, refundFeature, resolveUser, upgradePayload } from './lib/billing/entitlements.js';
 import { FEATURE_KEYS } from './lib/billing/plans.js';
-import { createSession, upsertUser, userForToken } from './lib/billing/store.js';
+import { createSession, listUsers, upsertUser, userForToken } from './lib/billing/store.js';
 import { campaignStore } from './lib/campaign-store.js';
 import { ReferralCampaignEngine } from './lib/referral-campaign-engine.js';
 import { LiveView } from './lib/live-view.js';
@@ -1430,6 +1430,22 @@ function mayUseInstallMailbox(req) {
   } catch {
     return false;
   }
+}
+
+// Changing which mailbox the app sends from needs a known owner. On a
+// multi-account install a signed-out request must not rewrite the install
+// mailbox (that is the owner's), and it must not wipe it on Disconnect.
+function mailboxOwnerOrReject(req, res) {
+  const user = resolveUser(req);
+  if (user?.id) return user.id;
+  if (listUsers().length > 1) {
+    res.status(401).json({
+      error: 'Sign in to your own account to change your mail connection.',
+      code: 'auth_required',
+    });
+    return '';
+  }
+  return null; // Single-owner install: the install mailbox belongs to the owner.
 }
 
 function migrateGmailMailbox() {
@@ -4795,6 +4811,7 @@ app.get('/api/gmail/callback', async (req, res) => {
 });
 
 app.post('/api/gmail/disconnect', (req, res) => {
+  if (mailboxOwnerOrReject(req, res) === '') return;
   // Wipe the session and remember the intent, so a stale .env app password
   // can never make the account look connected again until the user reconnects.
   const tokens = readGmailTokens();
@@ -4840,7 +4857,9 @@ app.get('/api/dashboard', async (req, res) => {
 
   res.json({
     user: {
-      id: sessionUser?.id || (email ? `google-${email}` : 'default-user'),
+      // No signed-in account (and no single-owner install) means no id. A
+      // fallback id here would give every visitor one shared profile.
+      id: sessionUser?.id || '',
       email: email,
       displayName: displayName || (email ? email.split('@')[0] : 'User'),
       avatarUrl: avatarUrl,
@@ -4898,6 +4917,7 @@ app.get('/api/config/gmail', (req, res) => {
 });
 
 app.post('/api/config/gmail', (req, res) => {
+  if (mailboxOwnerOrReject(req, res) === '') return;
   const { email, appPassword } = req.body || {};
   if (!email || !appPassword) {
     return res.status(400).json({ error: 'Email and 16-character App Password are required.' });
@@ -5487,10 +5507,21 @@ sessionManager.on('account_change', ({ userId, account }) => {
 });
 
 // WebSocket Connection handler
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   const allConns = db.getAllConnections();
   const analytics = db.getAnalytics();
   const live = liveStatusSnapshot();
+
+  // The socket carries the page's session token, so a dashboard never receives
+  // another account's LinkedIn identity in its first message.
+  let socketUser = null;
+  try {
+    const url = new URL(req?.url || '/', 'http://localhost');
+    const token = String(url.searchParams.get('token') || '').trim();
+    if (token) socketUser = resolveUser({ headers: { authorization: `Bearer ${token}` } });
+  } catch {
+    socketUser = null;
+  }
 
   ws.send(
     JSON.stringify({
@@ -5501,7 +5532,7 @@ wss.on('connection', (ws) => {
         logs: logBuffer.slice(-100),
         connections: allConns,
         analytics,
-        accounts: sessionManager.listAccounts(),
+        accounts: socketUser ? [sessionManager.getAccount(socketUser.id)] : [],
         campaign: campaignStore.findActive(),
       },
     })
@@ -5558,15 +5589,46 @@ app.post('/api/chat', async (req, res) => {
 // they log in with THEIR OWN LinkedIn account (2FA supported) → session saved
 // under sessions/<userId>/.chrome-data and used by all future campaigns.
 
+// The LinkedIn identity of a request is the signed-in account, never a value
+// the browser picked. `userId` from the body/query is used only when no session
+// token is present (engine/extension calls), and the shared placeholder ids are
+// always refused: they used to make every new account read one old profile
+// (`default`, `default-user`, `anonymous`, `demo-user-1`).
+const SHARED_LINKEDIN_IDS = new Set([
+  '', 'default', 'default-user', 'anonymous', 'demo-user-1', 'google_oauth_session', 'demo_token',
+]);
+
+function linkedInUserId(req, provided) {
+  const sessionUser = resolveUser(req);
+  if (sessionUser?.id) return sessionUser.id;
+  const clean = String(provided || '').trim();
+  if (SHARED_LINKEDIN_IDS.has(clean.toLowerCase())) return '';
+  return clean;
+}
+
+// An action that changes whose LinkedIn session is used needs a real owner.
+function linkedInUserIdOrReject(req, provided, res) {
+  const userId = linkedInUserId(req, provided);
+  if (userId) return userId;
+  res.status(401).json({
+    error: 'Sign in to your own account to change your LinkedIn connection.',
+    code: 'auth_required',
+  });
+  return '';
+}
+
 app.get('/api/linkedin-account', (req, res) => {
-  const userId = req.query.userId || 'default';
+  const userId = linkedInUserId(req, req.query.userId);
+  // No account means no session. Reading a shared profile here is what showed
+  // one user's LinkedIn name on another user's dashboard.
+  if (!userId) return res.json({ userId: '', connected: false, status: 'signed_out' });
   res.json(sessionManager.getAccount(userId));
 });
 
 // Method 1: one-click LinkedIn login window
 app.post('/api/linkedin/connect', async (req, res) => {
-  const userId = (req.body || {}).userId;
-  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  const userId = linkedInUserIdOrReject(req, (req.body || {}).userId, res);
+  if (!userId) return;
 
   if (activeBotInstance && activeBotInstance.isRunning) {
     return res.status(400).json({ error: 'Stop the running campaign before connecting a new LinkedIn account.' });
@@ -5581,7 +5643,7 @@ app.post('/api/linkedin/connect', async (req, res) => {
 });
 
 app.get('/api/linkedin/login-frame', async (req, res) => {
-  const userId = String(req.query.userId || '').trim();
+  const userId = linkedInUserId(req, req.query.userId);
   if (!userId) return res.status(400).end();
   const frame = await sessionManager.getLoginFrame(userId);
   if (!frame.ok || !frame.buffer) return res.status(204).end();
@@ -5591,8 +5653,9 @@ app.get('/api/linkedin/login-frame', async (req, res) => {
 });
 
 app.post('/api/linkedin/login-input', async (req, res) => {
-  const { userId, kind, x, y, text, key } = req.body || {};
-  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  const { kind, x, y, text, key } = req.body || {};
+  const userId = linkedInUserIdOrReject(req, (req.body || {}).userId, res);
+  if (!userId) return;
   try {
     const result = await sessionManager.sendLoginInput(userId, { kind, x, y, text, key });
     res.json(result);
@@ -5603,8 +5666,9 @@ app.post('/api/linkedin/login-input', async (req, res) => {
 
 // Method 2: li_at cookie sync (industry-standard method used by Waalaxy/Expandi)
 app.post('/api/linkedin/connect-cookie', async (req, res) => {
-  const { userId, liAt } = req.body || {};
-  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  const { liAt } = req.body || {};
+  const userId = linkedInUserIdOrReject(req, (req.body || {}).userId, res);
+  if (!userId) return;
   if (!liAt) return res.status(400).json({ error: 'li_at cookie value is required' });
 
   if (activeBotInstance && activeBotInstance.isRunning) {
@@ -5620,8 +5684,8 @@ app.post('/api/linkedin/connect-cookie', async (req, res) => {
 });
 
 app.post('/api/linkedin/disconnect', async (req, res) => {
-  const userId = (req.body || {}).userId;
-  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  const userId = linkedInUserIdOrReject(req, (req.body || {}).userId, res);
+  if (!userId) return;
 
   if (activeBotInstance && activeBotInstance.isRunning) {
     return res.status(400).json({ error: 'Stop the running campaign before disconnecting LinkedIn.' });
@@ -5636,8 +5700,8 @@ app.post('/api/linkedin/disconnect', async (req, res) => {
 });
 
 app.post('/api/linkedin/verify', async (req, res) => {
-  const userId = (req.body || {}).userId;
-  if (!userId) return res.status(400).json({ error: 'userId is required' });
+  const userId = linkedInUserIdOrReject(req, (req.body || {}).userId, res);
+  if (!userId) return;
 
   if (activeBotInstance && activeBotInstance.isRunning) {
     return res.status(400).json({ error: 'Campaign is running — session lock active. Verify after it finishes.' });
@@ -5743,7 +5807,7 @@ async function triggerStatusSync(isAuto = false) {
 
 app.post('/api/sync-status', async (req, res) => {
   try {
-    const userId = (req.body || {}).userId || null;
+    const userId = linkedInUserId(req, (req.body || {}).userId) || null;
     if (userId) {
       const account = sessionManager.getAccount(userId);
       if (account.connected) {
@@ -5788,10 +5852,17 @@ app.post('/api/start', async (req, res) => {
   }
 
   const rawConfig = req.body || {};
-  const userId = rawConfig.userId || null;
+  // The run uses the signed-in account's own LinkedIn profile.
+  const userId = linkedInUserId(req, rawConfig.userId) || null;
+  if (!userId) {
+    return res.status(401).json({
+      error: 'Sign in to your own account before starting a campaign.',
+      code: 'auth_required',
+    });
+  }
 
   // Per-user session resolution
-  if (userId) {
+  {
     const account = sessionManager.getAccount(userId);
     if (!account.connected) {
       return res.status(400).json({ error: 'Connect your LinkedIn account first (Connected Accounts → Connect).' });
@@ -6134,17 +6205,26 @@ app.post('/api/campaigns', async (req, res) => {
       });
     }
 
+    // The campaign always runs inside the signed-in account's own profile.
+    const ownerUserId = linkedInUserId(req, userId) || null;
+    if (!ownerUserId) {
+      return res.status(401).json({
+        error: 'Sign in to your own account before starting a campaign.',
+        code: 'auth_required',
+      });
+    }
+
     let sessionDir = '';
-    if (userId) {
-      const account = sessionManager.getAccount(userId);
+    {
+      const account = sessionManager.getAccount(ownerUserId);
       if (!account.connected) {
         return res.status(400).json({ error: 'Connect your LinkedIn account first (Connected Accounts → Connect).' });
       }
-      if (sessionManager.isLoginPending(userId)) {
+      if (sessionManager.isLoginPending(ownerUserId)) {
         return res.status(400).json({ error: 'Complete or cancel the pending LinkedIn login window first.' });
       }
-      sessionManager.setActiveUser(userId);
-      sessionDir = sessionManager.getSessionDir(userId);
+      sessionManager.setActiveUser(ownerUserId);
+      sessionDir = sessionManager.getSessionDir(ownerUserId);
       setLiveSearchSessionDir(sessionDir);
     }
 
@@ -6152,7 +6232,7 @@ app.post('/api/campaigns', async (req, res) => {
       name: `${company} · ${role} referral campaign`,
       company: String(company).trim(),
       role: String(role).trim(),
-      userId: userId || null,
+      userId: ownerUserId,
       config: {
         roles: Array.isArray(roles) ? roles.filter(Boolean) : [],
         // Stage 2 quota: one independent count per job role. 0 disables Stage 2.

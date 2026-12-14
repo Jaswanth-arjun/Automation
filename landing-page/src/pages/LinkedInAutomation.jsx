@@ -413,7 +413,9 @@ export default function LinkedInAutomation() {
       if (closed) return;
       try {
         const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        socket = new WebSocket(`${protocol}://${window.location.host}/linkedin-api`);
+        // The socket's token scopes the first message to this account.
+        const wsToken = localStorage.getItem('hamzooh_token') || '';
+        socket = new WebSocket(`${protocol}://${window.location.host}/linkedin-api${wsToken ? `?token=${encodeURIComponent(wsToken)}` : ''}`);
       } catch {
         return;
       }
