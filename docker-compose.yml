@@ -40,7 +40,11 @@ services:
     volumes:
       - linkedin_chrome_data:/app/.chrome-data
       - linkedin_db_data:/app/data
+      # Per-user LinkedIn Chrome profiles (cookies incl. li_at). Without this,
+      # every redeploy wipes the saved session and forces a reconnect.
+      - linkedin_sessions:/app/sessions
 
 volumes:
   linkedin_chrome_data:
   linkedin_db_data:
+  linkedin_sessions:

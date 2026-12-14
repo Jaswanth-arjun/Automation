@@ -25,7 +25,7 @@ RUN npm install --omit=dev
 COPY . .
 
 # Create persistent data directories
-RUN mkdir -p /app/data /app/.chrome-data
+RUN mkdir -p /app/data /app/.chrome-data /app/sessions
 
 # Keep a seed copy of the employee directory outside data/ so a mounted disk
 # cannot leave production with an empty contact list.

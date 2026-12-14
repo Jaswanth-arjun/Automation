@@ -732,10 +732,32 @@ export default function LinkedInAutomation() {
         finish({ ok: Boolean(event.data.ok), installed: true, immediate: Boolean(event.data.immediate), liAt: event.data.liAt || '' });
       }
     };
-    const timer = setTimeout(() => finish({ ok: false, installed: document.documentElement?.dataset?.hamzoohExtension === '1' }), 900);
+    // The background service worker can be asleep when the click happens, so
+    // give it a real chance to wake up instead of declaring the extension
+    // missing after under a second.
+    const timer = setTimeout(() => finish({ ok: false, installed: document.documentElement?.dataset?.hamzoohExtension === '1' }), 3000);
     window.addEventListener('message', onAck);
     window.postMessage({ source: 'hamzooh-app', type: 'HAMZOOH_WATCH_LINKEDIN_LOGIN', requestId }, '*');
   });
+
+  const extensionPresent = () => {
+    try { return document.documentElement?.dataset?.hamzoohExtension === '1'; } catch { return false; }
+  };
+
+  // Opens LinkedIn login in the user's own browser. Used on remote/production
+  // deployments where the server has no desktop Chrome to show.
+  const openLinkedInLoginTab = () => {
+    try {
+      // `noopener` makes window.open() return null even on success, so open
+      // normally and sever the opener reference afterwards.
+      const win = window.open('https://www.linkedin.com/login', '_blank');
+      if (!win) return false;
+      try { win.opener = null; } catch { /* cross-origin is fine */ }
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   useEffect(() => {
     if (!isRemoteHost) return undefined;
@@ -754,20 +776,47 @@ export default function LinkedInAutomation() {
   }, [isRemoteHost, userId]);
 
   const handleConnect = async () => {
+    if (isRemoteHost && !extensionPresent()) {
+      // Production runs on EC2, where the server has no desktop to display a
+      // Chrome login window. Open LinkedIn in the user's own browser instead
+      // and let them connect with the li_at cookie (or install the extension
+      // for automatic cookie capture).
+      const opened = openLinkedInLoginTab();
+      setCookieMode(true);
+      flash(
+        opened ? 'info' : 'err',
+        opened
+          ? 'LinkedIn login opened in a new tab. Sign in there, then paste the li_at cookie below — or install the Hamzooh Apply extension to connect automatically.'
+          : 'Allow pop-ups for this site, then click Connect LinkedIn again. You can also paste the li_at cookie below.',
+      );
+      return;
+    }
+
     if (isRemoteHost) {
       const ext = await startExtensionLinkedInLogin();
       if (ext.ok && ext.immediate && ext.liAt) {
         try {
           await connectWithCookieValue(ext.liAt);
           return;
-        } catch { /* fall back to interactive browser */ }
+        } catch { /* fall back to the login tab */ }
       }
-      if (ext.ok && !ext.immediate) {
+      if (ext.ok) {
         flash('info', 'LinkedIn login opened in a new Chrome tab. Sign in there — Hamzooh will connect automatically.');
         return;
       }
+      // Extension is installed but did not answer — never dead-end the user.
+      const opened = openLinkedInLoginTab();
+      setCookieMode(true);
+      flash(
+        opened ? 'info' : 'err',
+        opened
+          ? 'LinkedIn login opened in a new tab. Reload the Hamzooh Apply extension if it does not connect automatically, or paste the li_at cookie below.'
+          : 'Allow pop-ups for this site and try again, or paste the li_at cookie below.',
+      );
+      return;
     }
 
+    // Local dev: the backend opens a real Chrome window on this machine.
     try {
       const result = await api.connectLinkedIn(userId);
       if (result.status === 'connected') {
@@ -776,9 +825,7 @@ export default function LinkedInAutomation() {
         flash('ok', `LinkedIn already connected as ${result.account?.memberName || 'LinkedIn Member'}.`);
       } else {
         setConnectPending(true);
-        flash('info', isRemoteHost
-          ? 'LinkedIn login browser opened below. Click and sign in directly — 2FA is supported.'
-          : 'LinkedIn login window opened. Sign in with your own account — 2FA is supported.');
+        flash('info', 'LinkedIn login window opened. Sign in with your own account — 2FA is supported.');
       }
     } catch (err) {
       flash('err', err.message || 'Could not open the LinkedIn login window.');

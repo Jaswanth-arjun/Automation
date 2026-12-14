@@ -145,6 +145,8 @@ export default function ResumeManager() {
   const [resumes, setResumes] = useState(() => resumeStore.getAll());
   const [coverLetters, setCoverLetters] = useState(() => coverLetterStore.getAll());
   const fileRef = useRef(null);
+  const resumeListRef = useRef(null);
+  const resumeCountRef = useRef(resumes.length);
   const [linkOpen, setLinkOpen] = useState(false);
   const [jobLink, setJobLink] = useState('');
   const [extensionPrompt, setExtensionPrompt] = useState(false);
@@ -166,14 +168,30 @@ export default function ResumeManager() {
     window.addEventListener('message', onMessage);
     window.postMessage({ source: 'hamzooh-app', type: 'HAMZOOH_GET_ANSWERS' }, '*');
     const syncCoverLetters = () => setCoverLetters(coverLetterStore.getAll());
+    // A tailored resume can be generated from another tab/page while this one
+    // is open. Re-read the store so the newest version appears immediately.
+    const syncResumes = () => setResumes(resumeStore.getAll());
     window.addEventListener('cover_letter_updated', syncCoverLetters);
     window.addEventListener('storage', syncCoverLetters);
+    window.addEventListener('resumes_updated', syncResumes);
+    window.addEventListener('storage', syncResumes);
     return () => {
       window.removeEventListener('message', onMessage);
       window.removeEventListener('cover_letter_updated', syncCoverLetters);
       window.removeEventListener('storage', syncCoverLetters);
+      window.removeEventListener('resumes_updated', syncResumes);
+      window.removeEventListener('storage', syncResumes);
     };
   }, []);
+
+  // A newly generated version now sits first — bring the inner list back to
+  // the top so it is visible even if the user had scrolled down.
+  useEffect(() => {
+    if (resumes.length > resumeCountRef.current && resumeListRef.current) {
+      resumeListRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    resumeCountRef.current = resumes.length;
+  }, [resumes.length]);
 
   const pushProfileToExtension = () => {
     const profile = profileStore.get() || {};
@@ -429,23 +447,33 @@ export default function ResumeManager() {
   const timeOf = (item) => {
     const raw = item?.uploadedAt || item?.createdAt || item?.updatedAt || item?.savedAt || item?.date || 0;
     const time = new Date(raw).getTime();
-    return Number.isFinite(time) ? time : 0;
+    if (Number.isFinite(time)) return time;
+    // Older records used an Indian-style day/month/year string, which Date
+    // cannot parse once the day is above 12. Read it as DD/MM/YYYY.
+    const dmy = String(raw || '').match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
+    if (dmy) {
+      const day = Number(dmy[1]);
+      const month = Number(dmy[2]) - 1;
+      let year = Number(dmy[3]);
+      if (year < 100) year += 2000;
+      if (day >= 1 && day <= 31 && month >= 0 && month <= 11) {
+        const parsed = new Date(year, month, day).getTime();
+        if (Number.isFinite(parsed)) return parsed;
+      }
+    }
+    return 0;
   };
 
-  // The active resume stays at the top, then the newest versions follow.
-  // When the user sets another resume active, it moves to the top.
-  const orderedResumes = useMemo(
-    () => [...resumes].sort((a, b) => {
-      const activeDiff = (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0);
-      return activeDiff !== 0 ? activeDiff : timeOf(b) - timeOf(a);
-    }),
-    [resumes],
-  );
+  // Some older records stored the date as a display string, so timestamps can
+  // be missing or identical. The store always appends new versions, so use the
+  // array position as the tie-breaker: highest index = most recently generated.
+  const newestFirst = (list) => list
+    .map((item, index) => ({ item, index, time: timeOf(item) }))
+    .sort((a, b) => (b.time - a.time) || (b.index - a.index))
+    .map((entry) => entry.item);
 
-  const orderedCoverLetters = useMemo(
-    () => [...coverLetters].sort((a, b) => timeOf(b) - timeOf(a)),
-    [coverLetters],
-  );
+  const orderedResumes = useMemo(() => newestFirst(resumes), [resumes]);
+  const orderedCoverLetters = useMemo(() => newestFirst(coverLetters), [coverLetters]);
 
   return (
     <div className="page-resume">
@@ -573,7 +601,7 @@ export default function ResumeManager() {
             Tailored versions appear here after you apply with a job link.
           </p>
         ) : (
-          <div className="resume-list">
+          <div className="resume-list" ref={resumeListRef}>
             {orderedResumes.map(r => (
               <article key={r.id} className={`resume-card ${r.isActive ? 'active' : ''}`} onClick={() => openPdf(r.pdfBase64)} style={{ cursor: r.pdfBase64 ? 'pointer' : 'default' }}>
                 <div className="resume-card-head">

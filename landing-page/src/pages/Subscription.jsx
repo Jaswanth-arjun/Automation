@@ -120,6 +120,10 @@ export default function Subscription() {
 
   const plan = data?.plan || null;
   const isPro = Boolean(plan?.isPro);
+  // Billing switched off by the admin: unlimited access, but never a Pro
+  // grant, so it must not render with the Pro badge / "Pro is active" copy.
+  const isLegacy = plan?.id === 'legacy';
+  const proBenefits = isPro || isLegacy;
   const premiumEnabled = data?.premiumEnabled !== false;
   const subscription = data?.subscription || null;
   const grant = data?.grant || null;
@@ -226,16 +230,18 @@ export default function Subscription() {
       <section className={`sub-hero ${isPro ? 'is-pro' : ''}`}>
         <div className="sub-hero-main">
           <span className="sub-plan-badge">
-            {isPro ? <Crown size={13} /> : <Zap size={13} />}
+            {isPro ? <Crown size={13} /> : isLegacy ? <ShieldCheck size={13} /> : <Zap size={13} />}
             {plan?.name || (isPro ? 'Pro' : 'Free')}
           </span>
-          <h2>{isPro ? 'Pro is active' : 'You are on the Free plan'}</h2>
+          <h2>{isLegacy ? 'Full access' : isPro ? 'Pro is active' : 'You are on the Free plan'}</h2>
           <p>
-            {isPro
-              ? plan?.source === 'admin'
-                ? 'Your Pro access was granted by an administrator — no payment is involved.'
-                : 'Thanks for going Pro. Every feature and limit below is unlocked on this account.'
-              : 'You have full access to the job board, match scores and tracker. Upgrade for more AI actions and every discovered contact.'}
+            {isLegacy
+              ? 'Premium plans are switched off by the administrator, so every feature stays available without a paid plan.'
+              : isPro
+                ? plan?.source === 'admin'
+                  ? 'Your Pro access was granted by an administrator — no payment is involved.'
+                  : 'Thanks for going Pro. Every feature and limit below is unlocked on this account.'
+                : 'You have full access to the job board, match scores and tracker. Upgrade for more AI actions and every discovered contact.'}
           </p>
 
           <div className="sub-hero-facts">
@@ -245,7 +251,7 @@ export default function Subscription() {
           </div>
 
           <div className="sub-hero-actions">
-            {!isPro && premiumEnabled && (
+            {!proBenefits && premiumEnabled && (
               <button type="button" className="sub-btn primary" onClick={() => startCheckout(cycle)} disabled={busy === 'checkout'}>
                 {busy === 'checkout' ? <Loader2 size={15} className="spin" /> : <Gem size={15} />}
                 {busy === 'checkout' ? 'Opening checkout…' : 'Upgrade to Pro'}
@@ -302,7 +308,7 @@ export default function Subscription() {
             <h2>Usage this month</h2>
             <span>Counters reset automatically — upgrading never resets them, and neither does downgrading.</span>
           </div>
-          <span className={`sub-pill ${isPro ? 'is-pro' : ''}`}>{isPro ? 'Pro limits' : 'Free limits'}</span>
+          <span className={`sub-pill ${isPro ? 'is-pro' : ''}`}>{isPro ? 'Pro limits' : isLegacy ? 'Unlimited' : 'Free limits'}</span>
         </header>
 
         {usage.length ? (
@@ -325,9 +331,9 @@ export default function Subscription() {
         <header className="sub-card-head">
           <div>
             <h2>Recruiter interview alerts</h2>
-            <span>{isPro ? 'Instant priority alerts from your tracked applications.' : 'In-app alerts from your tracker. Pro refreshes these instantly.'}</span>
+            <span>{proBenefits ? 'Instant priority alerts from your tracked applications.' : 'In-app alerts from your tracker. Pro refreshes these instantly.'}</span>
           </div>
-          <span className={`sub-pill ${isPro ? 'is-pro' : ''}`}><BellRing size={11} /> {isPro ? 'Instant' : 'Standard'}</span>
+          <span className={`sub-pill ${isPro ? 'is-pro' : ''}`}><BellRing size={11} /> {proBenefits ? 'Instant' : 'Standard'}</span>
         </header>
 
         {alerts.length ? (
@@ -348,7 +354,7 @@ export default function Subscription() {
         )}
       </section>
 
-      {!isPro && premiumEnabled && (
+      {!proBenefits && premiumEnabled && (
         <section className="sub-card sub-upgrade">
           <header className="sub-card-head">
             <div>
