@@ -1,4 +1,5 @@
 import { readScoped, writeScoped } from './accountStorage';
+import { DEFAULT_PROFILE } from './mockData';
 
 const HAMZOOH_API = '';
 const LINKEDIN_API = '/linkedin-api';
@@ -211,7 +212,27 @@ export const employeeStore = {
 export const profileStore = {
   get() {
     const raw = readScoped('wayin_profile');
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    let saved = null;
+    try {
+      saved = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+    // A saved profile can be partial (written before a field existed, or by an
+    // import). Fill every list and object field, so `.map()` on the page never
+    // hits undefined and the page cannot go blank.
+    return {
+      ...DEFAULT_PROFILE,
+      ...saved,
+      links: { ...DEFAULT_PROFILE.links, ...(saved.links || {}) },
+      preferences: { ...DEFAULT_PROFILE.preferences, ...(saved.preferences || {}) },
+      skills: Array.isArray(saved.skills) ? saved.skills : [],
+      education: Array.isArray(saved.education) ? saved.education : [],
+      experience: Array.isArray(saved.experience) ? saved.experience : [],
+      projects: Array.isArray(saved.projects) ? saved.projects : [],
+    };
   },
   save(profile) {
     writeScoped('wayin_profile', JSON.stringify({ ...profile, updatedAt: new Date().toISOString() }));

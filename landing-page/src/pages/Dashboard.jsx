@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Link2, Crown, X, Check, Bookmark } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { adminJobStore } from '../lib/adminJobStore';
-import { profileStore, getUserName } from '../lib/api';
+import { profileStore, resumeStore, getUserName } from '../lib/api';
 import { DEMO_JOBS } from '../lib/mockData';
 import { computeJobScores } from '../lib/matchScore';
 import { savedJobsStore } from '../lib/savedJobsStore';
@@ -13,12 +13,23 @@ import ActivityTable from '../components/ActivityTable';
 import ConnectAccounts from '../components/ConnectAccounts';
 import CompanyLogo from '../components/CompanyLogo';
 
+// Resumes can be uploaded from the Resume page, which stores them in the resume
+// list instead of the profile record. Both places count, otherwise a user who
+// already has a resume is still treated as new.
+function hasSavedResume(p) {
+  if (p?.resume?.dataUrl || p?.resume?.fileName) return true;
+  try {
+    return resumeStore.getAll().length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function isProfileIncomplete(p) {
   if (!p) return true;
   const hasName = Boolean(p.fullName && p.fullName.trim() && p.fullName.trim() !== 'Your Name');
-  const hasResume = Boolean(p.resume?.dataUrl || p.resume?.fileName);
   const hasSkills = Boolean(p.skills && p.skills.length > 0);
-  return !hasName || !hasResume || !hasSkills;
+  return !hasName || !hasSavedResume(p) || !hasSkills;
 }
 
 function ScoreCircle({ score = null }) {
@@ -123,7 +134,7 @@ function ScoreCircle({ score = null }) {
 }
 
 export default function Dashboard() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState(() => profileStore.get());
   const [adminJobs, setAdminJobs] = useState(() => adminJobStore.getWithFreshDates());
@@ -131,13 +142,23 @@ export default function Dashboard() {
   // Modal states
   const [showJobUrlModal, setShowJobUrlModal] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  const [showProfilePromptModal, setShowProfilePromptModal] = useState(() => {
-    return isProfileIncomplete(profileStore.get());
-  });
+  // Starts closed: the decision is made once the session (and with it the
+  // account id every saved record is scoped to) is known.
+  const [showProfilePromptModal, setShowProfilePromptModal] = useState(false);
 
   const handleDismissProfileModal = () => {
     setShowProfilePromptModal(false);
   };
+
+  // Wait for the session, then judge only the signed-in account's own records.
+  // Re-running on account change means a returning user is never asked to
+  // recreate a profile that is already stored for them.
+  useEffect(() => {
+    if (loading) return;
+    const currentProfile = profileStore.get();
+    setProfile(currentProfile);
+    setShowProfilePromptModal(isProfileIncomplete(currentProfile));
+  }, [loading, user?.id]);
 
   useEffect(() => {
     const handleProfileUpdate = () => {
@@ -148,9 +169,11 @@ export default function Dashboard() {
       }
     };
     window.addEventListener('profile_updated', handleProfileUpdate);
+    window.addEventListener('resumes_updated', handleProfileUpdate);
     window.addEventListener('storage', handleProfileUpdate);
     return () => {
       window.removeEventListener('profile_updated', handleProfileUpdate);
+      window.removeEventListener('resumes_updated', handleProfileUpdate);
       window.removeEventListener('storage', handleProfileUpdate);
     };
   }, []);

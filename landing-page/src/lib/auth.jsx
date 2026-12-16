@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { adoptLegacyAccountData } from './accountStorage';
 
 const AuthContext = createContext(null);
 
@@ -6,6 +7,16 @@ const TOKEN_KEY = 'hamzooh_token';
 const LEGACY_TOKEN_KEY = 'mailmind_token';
 const USER_KEY = 'wayin_user';
 const API_URL = '';
+
+function readCachedUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -30,24 +41,35 @@ export function AuthProvider({ children }) {
       });
       if (!res.ok) throw new Error('Failed to fetch user');
       const data = await res.json();
+      const cached = readCachedUser();
+      // The account id is the key every personal record is scoped to. An expired
+      // session answers with an empty id, and writing that would point every
+      // store at the signed-out keys — a returning user would look brand new
+      // and be asked to create the profile they already have.
+      const id = String(data.user?.id || cached?.id || '').trim();
       const u = {
-        id: data.user?.id,
-        email: data.user?.email || data.user?.gmailConnection?.gmailEmail || '',
-        displayName: data.user?.displayName || '',
-        avatarUrl: data.user?.avatarUrl || '',
-        gmailConnected: data.user?.gmailConnection?.connected || false,
-        gmailEmail: data.user?.gmailConnection?.gmailEmail || '',
+        id,
+        email: data.user?.email || data.user?.gmailConnection?.gmailEmail || cached?.email || '',
+        displayName: data.user?.displayName || cached?.displayName || '',
+        avatarUrl: data.user?.avatarUrl || cached?.avatarUrl || '',
+        gmailConnected: Boolean(data.user?.gmailConnection?.connected ?? cached?.gmailConnected),
+        gmailEmail: data.user?.gmailConnection?.gmailEmail || cached?.gmailEmail || '',
       };
       setUser(u);
-      localStorage.setItem(USER_KEY, JSON.stringify(u));
+      if (id) {
+        localStorage.setItem(USER_KEY, JSON.stringify(u));
+        // Records saved under an older id for this same person (google-<email>,
+        // or a profile carrying their email) move to the real account.
+        adoptLegacyAccountData(u);
+      }
       return u;
     } catch {
       // Try cached user
-      const cached = localStorage.getItem(USER_KEY);
+      const cached = readCachedUser();
       if (cached) {
-        const u = JSON.parse(cached);
-        setUser(u);
-        return u;
+        setUser(cached);
+        adoptLegacyAccountData(cached);
+        return cached;
       }
       return null;
     }
@@ -116,6 +138,7 @@ export function AuthProvider({ children }) {
     if (!res.ok) throw new Error(data.error || 'The code is invalid or expired.');
     setUser(data.user);
     localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+    adoptLegacyAccountData(data.user);
     setToken(data.token);
     return data.user;
   }, [setToken]);
