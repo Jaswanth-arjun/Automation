@@ -695,9 +695,20 @@ html,body{overflow-x:clip}
 
 @media(max-width:1000px){
 .hmz-links{display:none}
-.hmz-menubtn{display:block}
-.hmz-mobile{display:flex;flex-direction:column;gap:6px;background:#fff;border-top:1px solid #eceef4;padding:12px 20px 16px}
-.hmz-mobile a{font-size:14px;font-weight:600;color:#232a40;text-decoration:none;padding:9px 4px}
+.hmz-menubtn{display:grid;place-items:center;min-width:40px;min-height:40px;padding:0;background:#fff;color:#0f1222}
+.hmz-mobile{display:flex;flex-direction:column;gap:2px;margin-top:10px;background:#fff;border:1px solid rgba(226,232,240,.95);border-radius:22px;box-shadow:0 18px 40px rgba(15,18,34,.16);padding:10px 12px 12px;max-height:calc(100dvh - 92px);overflow-y:auto}
+.hmz-mobile a{display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;color:#232a40;text-decoration:none;padding:0 12px;border-radius:12px;transition:background .18s ease,color .18s ease}
+.hmz-mobile a:hover{background:#f8fafc;color:#335cff}
+.hmz-mobile .hmz-cta.full{min-height:44px;margin-top:8px}
+}
+
+/* Phones: logo + menu button fit the pill comfortably; Dashboard lives in the menu. */
+@media(max-width:480px){
+.hmz-top{padding:7px 8px 7px 18px;gap:10px}
+.hmz-topright{gap:8px}
+.hmz-topright .hmz-cta-purple{display:none}
+.hmz-brand{font-size:20px;gap:7px}
+.hmz-brand svg{width:25px;height:25px}
 }
 
 @media(max-width:760px){
