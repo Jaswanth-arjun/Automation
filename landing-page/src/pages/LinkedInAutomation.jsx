@@ -224,8 +224,6 @@ export default function LinkedInAutomation() {
   const [accountLoaded, setAccountLoaded] = useState(false);
   const [accountError, setAccountError] = useState('');
   const [connectPending, setConnectPending] = useState(false);
-  const [cookieMode, setCookieMode] = useState(false);
-  const [liAt, setLiAt] = useState('');
   const [cookieBusy, setCookieBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
   // True when the extension found an existing LinkedIn session in this browser
@@ -545,13 +543,6 @@ export default function LinkedInAutomation() {
     }
   }, [logs, autoScroll, tab]);
 
-  // Bring the cookie panel into view when it opens from the session alert
-  useEffect(() => {
-    if (cookieMode) {
-      document.querySelector('.liq-cookie')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [cookieMode]);
-
   // Drop a stale company scope when analytics changes
   useEffect(() => {
     if (companyScope !== 'all' && analytics && !analytics.byCompany?.[companyScope]) {
@@ -731,8 +722,6 @@ export default function LinkedInAutomation() {
     const result = await api.connectLinkedInCookie(userId, cookieValue, { freshLogin: options.freshLogin === true });
     setLiAccount(result.account);
     setConnectPending(false);
-    setCookieMode(false);
-    setLiAt('');
     setBrowserSignedIn(false);
     lastCapturedCookieRef.current = '';
     setStatusInfo((current) => (
@@ -903,14 +892,13 @@ export default function LinkedInAutomation() {
     if (isRemoteHost && !extAvailable) {
       // Production runs on EC2, where the server has no desktop to display a
       // Chrome login window. Open LinkedIn in the user's own browser instead
-      // and let them sign in (or paste the li_at cookie).
+      // and let the Hamzooh Apply extension connect the fresh sign-in.
       const opened = openLinkedInLoginTab();
-      setCookieMode(true);
       flash(
         opened ? 'info' : 'err',
         opened
-          ? 'LinkedIn login opened in a new tab. If it shows a different LinkedIn account, sign out of linkedin.com in that tab and sign in with the account you want for this Hamzooh login. Then copy the li_at cookie below — or install the Hamzooh Apply extension to connect automatically.'
-          : 'Allow pop-ups for this site, then click Connect LinkedIn again. You can also paste the li_at cookie below.',
+          ? 'LinkedIn login opened in a new tab. Sign in with the account you want for this Hamzooh login, then install and reload the Hamzooh Apply extension and click Connect LinkedIn again.'
+          : 'Allow pop-ups for this site, then click Connect LinkedIn again.',
       );
       return;
     }
@@ -919,10 +907,9 @@ export default function LinkedInAutomation() {
       const ext = await startExtensionLinkedInLogin();
       if (ext.ok) {
         if (ext.outdated) {
-          setCookieMode(true);
           flash(
             'err',
-            'Your Hamzooh Apply extension is out of date. Open chrome://extensions, click Reload on Hamzooh Apply, then click Connect LinkedIn again. You can also paste your own li_at cookie below.',
+            'Your Hamzooh Apply extension is out of date. Open chrome://extensions, click Reload on Hamzooh Apply, then click Connect LinkedIn again.',
           );
           return;
         }
@@ -938,12 +925,11 @@ export default function LinkedInAutomation() {
       if (isRemoteHost) {
         // The extension is installed but did not answer — never dead-end the user.
         const opened = openLinkedInLoginTab();
-        setCookieMode(true);
         flash(
           opened ? 'info' : 'err',
           opened
-            ? 'LinkedIn login opened in a new tab. Reload the Hamzooh Apply extension if it does not connect automatically, or paste the li_at cookie below.'
-            : 'Allow pop-ups for this site and try again, or paste the li_at cookie below.',
+            ? 'LinkedIn login opened in a new tab. Reload the Hamzooh Apply extension if it does not connect automatically.'
+            : 'Allow pop-ups for this site and try again.',
         );
         return;
       }
@@ -971,11 +957,10 @@ export default function LinkedInAutomation() {
       // The server may have no Chrome, no desktop, or a running campaign. Open
       // LinkedIn in this browser instead, so a new user can always sign in.
       const opened = openLinkedInLoginTab();
-      setCookieMode(true);
       flash(
         opened ? 'info' : 'err',
         opened
-          ? `${err.message || 'Could not open the server login window.'} LinkedIn login is open in a new tab. Sign in with the account for this Hamzooh login, then paste the li_at cookie below — or install the Hamzooh Apply extension to connect automatically.`
+          ? `${err.message || 'Could not open the server login window.'} LinkedIn login is open in a new tab. Sign in with the account for this Hamzooh login, then reload the Hamzooh Apply extension and try again.`
           : (err.message || 'Could not open the LinkedIn login window. Allow pop-ups for this site, then try again.'),
       );
     }
@@ -1090,27 +1075,10 @@ export default function LinkedInAutomation() {
       await api.disconnectLinkedIn(userId);
       setLiAccount(null);
       setConnectPending(false);
-      setCookieMode(false);
       setBrowserSignedIn(false);
       flash('ok', 'LinkedIn session disconnected and deleted.');
     } catch (err) {
       flash('err', err.message || 'Could not disconnect LinkedIn.');
-    }
-  };
-
-  const handleCookieConnect = async () => {
-    const cookie = liAt.trim();
-    if (!cookie) {
-      flash('err', 'Paste your li_at cookie value first.');
-      return;
-    }
-    setCookieBusy(true);
-    try {
-      await connectWithCookieValue(cookie);
-    } catch (err) {
-      flash('err', err.message || 'The li_at cookie was rejected by LinkedIn.');
-    } finally {
-      setCookieBusy(false);
     }
   };
 
@@ -1358,9 +1326,6 @@ export default function LinkedInAutomation() {
                 <button type="button" className="liq-btn primary" onClick={handleReconnect} disabled={pending}>
                   <Link2 size={13} /> Reconnect LinkedIn
                 </button>
-                <button type="button" className="liq-btn" onClick={() => setCookieMode(true)}>
-                  <KeyRound size={13} /> Use li_at
-                </button>
               </div>
             </div>
           )}
@@ -1477,9 +1442,6 @@ export default function LinkedInAutomation() {
                       <ShieldCheck size={13} /> Use signed-in session
                     </button>
                   )}
-                  <button type="button" className="liq-btn" onClick={() => setCookieMode((value) => !value)}>
-                    <KeyRound size={13} /> li_at cookie
-                  </button>
                 </>
               )}
             </div>
@@ -1568,40 +1530,6 @@ export default function LinkedInAutomation() {
                 </div>
               </section>
             </div>
-          )}
-
-          {cookieMode && (
-            <section className="liq-cookie">
-              <label>Connect with an li_at cookie</label>
-              <div className="liq-cookie-row">
-                <input
-                  value={liAt}
-                  onChange={(event) => setLiAt(event.target.value)}
-                  placeholder="Paste the li_at cookie value…"
-                  disabled={cookieBusy}
-                  spellCheck={false}
-                />
-                <button type="button" className="liq-btn primary" onClick={handleCookieConnect} disabled={cookieBusy || !liAt.trim()}>
-                  {cookieBusy ? <Loader2 className="spin" size={13} /> : <KeyRound size={13} />}
-                  {cookieBusy ? 'Verifying…' : 'Connect'}
-                </button>
-                <button
-                  type="button"
-                  className="liq-btn subtle"
-                  onClick={() => { setCookieMode(false); setLiAt(''); }}
-                  aria-label="Close cookie connect"
-                >
-                  <X size={13} />
-                </button>
-              </div>
-              <div className="liq-cookie-hint">
-                Open <code>linkedin.com</code> while signed in to the LinkedIn account you want for this
-                Hamzooh login. If it opens another account, sign out first (Me → Sign out) and sign in
-                again. Then DevTools → Application → Cookies → copy the <code>li_at</code> value. Your
-                password is never shared with this app, and connecting replaces the saved session for
-                this profile only.
-              </div>
-            </section>
           )}
 
           {actionMsg && (
