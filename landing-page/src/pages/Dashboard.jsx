@@ -32,6 +32,15 @@ function isProfileIncomplete(p) {
   return !hasName || !hasSavedResume(p) || !hasSkills;
 }
 
+// The prompt is an onboarding nudge. A profile that was saved at least once is
+// a returning user's own record, so it is never prompted again — the checklist
+// on the Profile page covers whatever is still empty.
+function shouldPromptProfile(p) {
+  if (!p) return true;
+  if (p.updatedAt) return false;
+  return isProfileIncomplete(p);
+}
+
 function ScoreCircle({ score = null }) {
   const hasScore = typeof score === 'number' && Number.isFinite(score);
   const safeScore = hasScore ? Math.max(0, Math.min(100, Math.round(score))) : 0;
@@ -157,14 +166,14 @@ export default function Dashboard() {
     if (loading) return;
     const currentProfile = profileStore.get();
     setProfile(currentProfile);
-    setShowProfilePromptModal(isProfileIncomplete(currentProfile));
+    setShowProfilePromptModal(shouldPromptProfile(currentProfile));
   }, [loading, user?.id]);
 
   useEffect(() => {
     const handleProfileUpdate = () => {
       const currentProfile = profileStore.get();
       setProfile(currentProfile);
-      if (!isProfileIncomplete(currentProfile)) {
+      if (!shouldPromptProfile(currentProfile)) {
         setShowProfilePromptModal(false);
       }
     };
