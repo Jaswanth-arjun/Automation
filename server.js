@@ -11,6 +11,7 @@ import { fileURLToPath } from 'url';
 import multer from 'multer';
 import { LinkedInBotEngine } from './lib/bot-engine.js';
 import { LinkedInTrackerEngine, setLiveSearchSessionDir, readLinkedInThread, sendLinkedInMessage } from './lib/tracker-engine.js';
+import { isBrowserAlive } from './lib/chrome-profile.js';
 import { LinkedInSessionManager } from './lib/session-manager.js';
 import { db, setConnectionsOwner, setLegacyConnectionsOwner } from './lib/db.js';
 import { handleRagChat } from './lib/rag-assistant.js';
@@ -57,7 +58,7 @@ import { registerBillingRoutes } from './lib/billing/routes.js';
 import { accessForUser, accessFromRequest, applyContactAccess, consumeFeature, guardFeature, refundFeature, resolveUser, upgradePayload } from './lib/billing/entitlements.js';
 import { FEATURE_KEYS } from './lib/billing/plans.js';
 import { createSession, listUsers, upsertUser, userForToken } from './lib/billing/store.js';
-import { campaignStore, setLegacyCampaignOwner } from './lib/campaign-store.js';
+import { campaignStore, setLegacyCampaignOwner, isStaleUnfinishedCampaign } from './lib/campaign-store.js';
 import { ReferralCampaignEngine } from './lib/referral-campaign-engine.js';
 import { LiveView } from './lib/live-view.js';
 import { connectMongo, isMongoActive, CandidateModel } from './lib/mongodb.js';
@@ -5442,7 +5443,7 @@ let activeTrackerInstance = null;
 // launching a second Chrome.
 function liveBrowserForReuse() {
   for (const engine of [activeCampaignEngine, activeTrackerInstance, activeBotInstance]) {
-    if (engine && engine.isRunning && engine.browser && !engine.browser.disconnected) {
+    if (engine && engine.isRunning && isBrowserAlive(engine.browser)) {
       return engine.browser;
     }
   }
@@ -5686,8 +5687,12 @@ app.post('/api/linkedin/connect', async (req, res) => {
   if (activeBotInstance && activeBotInstance.isRunning) {
     return res.status(400).json({ error: 'Stop the running campaign before connecting a new LinkedIn account.' });
   }
+  if (activeCampaignEngine && activeCampaignEngine.isRunning) {
+    return res.status(400).json({ error: 'Stop the running referral campaign before connecting a new LinkedIn account.' });
+  }
 
   try {
+    await stopBackgroundTracker();
     const result = await sessionManager.startLoginFlow(userId);
     res.json(result);
   } catch (err) {
@@ -5727,8 +5732,12 @@ app.post('/api/linkedin/connect-cookie', async (req, res) => {
   if (activeBotInstance && activeBotInstance.isRunning) {
     return res.status(400).json({ error: 'Stop the running campaign before connecting a new LinkedIn account.' });
   }
+  if (activeCampaignEngine && activeCampaignEngine.isRunning) {
+    return res.status(400).json({ error: 'Stop the running referral campaign before connecting a new LinkedIn account.' });
+  }
 
   try {
+    await stopBackgroundTracker();
     const result = await sessionManager.connectWithCookie(userId, liAt, { freshLogin: freshLogin === true });
     res.json(result);
   } catch (err) {
@@ -5743,8 +5752,12 @@ app.post('/api/linkedin/disconnect', async (req, res) => {
   if (activeBotInstance && activeBotInstance.isRunning) {
     return res.status(400).json({ error: 'Stop the running campaign before disconnecting LinkedIn.' });
   }
+  if (activeCampaignEngine && activeCampaignEngine.isRunning) {
+    return res.status(400).json({ error: 'Stop the running referral campaign before disconnecting LinkedIn.' });
+  }
 
   try {
+    await stopBackgroundTracker();
     const result = await sessionManager.disconnect(userId);
     res.json(result);
   } catch (err) {
@@ -5759,8 +5772,12 @@ app.post('/api/linkedin/verify', async (req, res) => {
   if (activeBotInstance && activeBotInstance.isRunning) {
     return res.status(400).json({ error: 'Campaign is running — session lock active. Verify after it finishes.' });
   }
+  if (activeCampaignEngine && activeCampaignEngine.isRunning) {
+    return res.status(400).json({ error: 'Referral campaign is running — session lock active. Verify after it finishes.' });
+  }
 
   try {
+    await stopBackgroundTracker();
     const result = await sessionManager.verifySession(userId);
     res.json({ ...sessionManager.getAccount(userId), verification: result });
   } catch (err) {
@@ -5774,17 +5791,33 @@ async function triggerStatusSync(isAuto = false) {
     return false;
   }
 
-  // A live referral campaign owns the Chrome profile. Reusing its browser keeps
-  // the profile lock free; launching a second Chrome would fail the launch.
-  const campaignBrowser = (activeCampaignEngine && activeCampaignEngine.isRunning && activeCampaignEngine.browser)
-    ? activeCampaignEngine.browser
-    : null;
-  if (isAuto && activeCampaignEngine && activeCampaignEngine.isRunning && !campaignBrowser) {
+  // The background tracker must not launch or borrow LinkedIn traffic while a
+  // referral campaign owns the profile: it was racing the campaign browser and
+  // could leave the campaign with a closed tab. A manual sync still may reuse
+  // the live campaign browser once it is up.
+  if (isAuto && activeCampaignEngine && activeCampaignEngine.isRunning) {
     return false;
   }
 
-  const existingBrowser = campaignBrowser
-    || ((activeBotInstance && activeBotInstance.isRunning && activeBotInstance.browser) ? activeBotInstance.browser : null);
+  // A live referral campaign owns the Chrome profile. Reusing its browser keeps
+  // the profile lock free; launching a second Chrome would fail the launch.
+  const campaignBrowser = (activeCampaignEngine && activeCampaignEngine.isRunning && isBrowserAlive(activeCampaignEngine.browser))
+    ? activeCampaignEngine.browser
+    : null;
+  if (activeCampaignEngine && activeCampaignEngine.isRunning && !campaignBrowser) {
+    if (isAuto) return false;
+    throw new Error('The referral campaign is still starting its browser. Wait a moment and try again.');
+  }
+
+  const botBrowser = (activeBotInstance && activeBotInstance.isRunning && isBrowserAlive(activeBotInstance.browser))
+    ? activeBotInstance.browser
+    : null;
+  if (activeBotInstance && activeBotInstance.isRunning && !botBrowser) {
+    if (isAuto) return false;
+    throw new Error('The connection-request campaign is still starting its browser. Wait a moment and try again.');
+  }
+
+  const existingBrowser = campaignBrowser || botBrowser;
 
   // Resolve the connected account first: without it the tracker would create a
   // fresh legacy profile with no LinkedIn cookies and hit a login wall even
@@ -6053,6 +6086,15 @@ function attachCampaignEngine(engine) {
   return engine;
 }
 
+async function stopBackgroundTracker() {
+  if (!activeTrackerInstance) return;
+  const tracker = activeTrackerInstance;
+  if (tracker.isRunning || tracker.browser) {
+    try { await tracker.stop(); } catch { }
+  }
+  if (activeTrackerInstance === tracker) activeTrackerInstance = null;
+}
+
 async function releaseLinkedInProfileForCampaign() {
   if (!activeTrackerInstance || (!activeTrackerInstance.isRunning && !activeTrackerInstance.browser)) return;
   pushLog({
@@ -6060,9 +6102,7 @@ async function releaseLinkedInProfileForCampaign() {
     message: 'Pausing the background LinkedIn status sync so the referral campaign can use the saved Chrome profile.',
     level: 'info',
   });
-  const tracker = activeTrackerInstance;
-  await tracker.stop();
-  if (activeTrackerInstance === tracker) activeTrackerInstance = null;
+  await stopBackgroundTracker();
 }
 
 // ─── Watch Automation: live view of the running browser ───
@@ -6156,7 +6196,9 @@ app.get('/api/campaigns', (req, res) => {
   // Stopped campaigns keep their saved progress for a later resume, but they are
   // not history the dashboard should keep showing.
   const owner = linkedInUserId(req, req.query.userId);
-  const campaigns = campaignStore.list(owner).filter((campaign) => campaign.status !== 'stopped');
+  const campaigns = campaignStore.list(owner).filter((campaign) => (
+    campaign.status !== 'stopped' && !isStaleUnfinishedCampaign(campaign)
+  ));
   res.json({ campaigns, active: campaignStore.findActive(owner) });
 });
 
