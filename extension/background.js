@@ -935,46 +935,79 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message?.type === 'HAMZOOH_WATCH_LINKEDIN_LOGIN') {
     const sourceTabId = sender.tab?.id;
+    const requestId = message.requestId || '';
     (async () => {
       try {
-        if (!chrome.cookies?.get) {
+        if (!chrome.cookies?.get || !chrome.tabs?.create) {
           sendResponse({ ok: false, error: 'Cookies permission unavailable.' });
           return;
         }
-        const existing = await chrome.cookies.get({ url: 'https://www.linkedin.com', name: 'li_at' });
-        if (existing?.value) {
-          sendResponse({ ok: true, liAt: existing.value, immediate: true });
-          return;
-        }
+        // NEVER hand out the LinkedIn session this browser already has. It can
+        // belong to a different Hamzooh account, and silently reusing it is how
+        // one account's LinkedIn login leaked into a brand-new account. Keep the
+        // current value as a baseline and only capture a cookie that appears or
+        // changes after this click (i.e. after the user types their credentials).
+        const before = await chrome.cookies
+          .get({ url: 'https://www.linkedin.com', name: 'li_at' })
+          .catch(() => null);
+        const baseline = before?.value || '';
+
         const loginTab = await chrome.tabs.create({ url: 'https://www.linkedin.com/login', active: true });
-        sendResponse({ ok: true, started: true, tabId: loginTab.id });
+        sendResponse({
+          ok: true,
+          started: true,
+          tabId: loginTab.id,
+          signedIn: Boolean(baseline),
+        });
+
+        const deliver = (payload) => {
+          if (!sourceTabId) return;
+          chrome.tabs.update(sourceTabId, { active: true }).catch(() => {});
+          chrome.tabs.sendMessage(sourceTabId, {
+            source: 'hamzooh-extension',
+            type: 'HAMZOOH_LINKEDIN_COOKIE_RESULT',
+            requestId,
+            ...payload,
+          }).catch(() => {});
+        };
 
         const deadline = Date.now() + 5 * 60 * 1000;
         const poll = setInterval(async () => {
           try {
-            if (Date.now() > deadline) {
-              clearInterval(poll);
-              return;
-            }
             const tab = await chrome.tabs.get(loginTab.id).catch(() => null);
-            const cookie = await chrome.cookies.get({ url: 'https://www.linkedin.com', name: 'li_at' });
-            if (cookie?.value) {
+            const cookie = await chrome.cookies
+              .get({ url: 'https://www.linkedin.com', name: 'li_at' })
+              .catch(() => null);
+            if (cookie?.value && cookie.value !== baseline) {
               clearInterval(poll);
               if (tab) chrome.tabs.remove(loginTab.id).catch(() => {});
-              if (sourceTabId) {
-                chrome.tabs.update(sourceTabId, { active: true }).catch(() => {});
-                chrome.tabs.sendMessage(sourceTabId, {
-                  source: 'hamzooh-extension',
-                  type: 'HAMZOOH_LINKEDIN_COOKIE_RESULT',
-                  ok: true,
-                  liAt: cookie.value,
-                }).catch(() => {});
-              }
-            } else if (!tab) {
+              deliver({ ok: true, liAt: cookie.value, switched: true });
+              return;
+            }
+            if (Date.now() > deadline) {
               clearInterval(poll);
+              deliver({
+                ok: false,
+                ended: 'timeout',
+                error: 'LinkedIn login timed out (5 minutes). Click Connect LinkedIn to try again.',
+              });
+              return;
+            }
+            if (!tab) {
+              clearInterval(poll);
+              deliver({
+                ok: false,
+                ended: 'tab_closed',
+                error: 'The LinkedIn login tab was closed before signing in. Click Connect LinkedIn to try again.',
+              });
             }
           } catch {
             clearInterval(poll);
+            deliver({
+              ok: false,
+              ended: 'error',
+              error: 'Could not read the LinkedIn session from this browser. Reload the Hamzooh Apply extension and try again.',
+            });
           }
         }, 1500);
       } catch (err) {

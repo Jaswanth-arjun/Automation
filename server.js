@@ -5719,7 +5719,7 @@ app.post('/api/linkedin/login-input', async (req, res) => {
 
 // Method 2: li_at cookie sync (industry-standard method used by Waalaxy/Expandi)
 app.post('/api/linkedin/connect-cookie', async (req, res) => {
-  const { liAt } = req.body || {};
+  const { liAt, freshLogin } = req.body || {};
   const userId = linkedInUserIdOrReject(req, (req.body || {}).userId, res);
   if (!userId) return;
   if (!liAt) return res.status(400).json({ error: 'li_at cookie value is required' });
@@ -5729,7 +5729,7 @@ app.post('/api/linkedin/connect-cookie', async (req, res) => {
   }
 
   try {
-    const result = await sessionManager.connectWithCookie(userId, liAt);
+    const result = await sessionManager.connectWithCookie(userId, liAt, { freshLogin: freshLogin === true });
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err.message });

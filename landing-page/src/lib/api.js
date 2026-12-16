@@ -131,7 +131,10 @@ export const api = {
   connectLinkedIn: (userId) => apiFetch(LINKEDIN_API, '/api/linkedin/connect', { method: 'POST', body: JSON.stringify({ userId }) }),
   linkedInLoginFrameUrl: (userId) => `${LINKEDIN_API}/api/linkedin/login-frame?userId=${encodeURIComponent(userId)}`,
   sendLinkedInLoginInput: (payload) => apiFetch(LINKEDIN_API, '/api/linkedin/login-input', { method: 'POST', body: JSON.stringify(payload) }),
-  connectLinkedInCookie: (userId, liAt) => apiFetch(LINKEDIN_API, '/api/linkedin/connect-cookie', { method: 'POST', body: JSON.stringify({ userId, liAt }) }),
+  connectLinkedInCookie: (userId, liAt, options = {}) => apiFetch(LINKEDIN_API, '/api/linkedin/connect-cookie', {
+    method: 'POST',
+    body: JSON.stringify({ userId, liAt, freshLogin: options.freshLogin === true }),
+  }),
   disconnectLinkedIn: (userId) => apiFetch(LINKEDIN_API, '/api/linkedin/disconnect', { method: 'POST', body: JSON.stringify({ userId }) }),
   verifyLinkedIn: (userId) => apiFetch(LINKEDIN_API, '/api/linkedin/verify', { method: 'POST', body: JSON.stringify({ userId }) }),
   // Live conversation with one contact, from the user's own LinkedIn account
