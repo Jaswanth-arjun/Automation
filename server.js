@@ -4703,6 +4703,10 @@ app.post('/api/auth/verify-otp', (req, res) => {
     token: billingUser ? createSession(billingUser.id) : crypto.randomBytes(32).toString('hex'),
     user: {
       ...user,
+      // The account id must be the one the session was made for. A second,
+      // OTP-only id made the browser ask for LinkedIn under a profile that no
+      // campaign uses, so a new user's connect never reached their account.
+      id: billingUser?.id || user.id,
       plan: access?.planId || 'free',
       isPro: Boolean(access?.isPro),
     },
@@ -4718,6 +4722,11 @@ app.get('/api/auth/google-url', (req, res) => {
 // ─── Gmail Connect (mail scopes — used from Mail page only) ───
 app.get('/api/gmail/auth-url', (req, res) => {
   const userId = resolveUser(req)?.id || '';
+  // A mailbox must belong to an account. Without one the connect cannot be
+  // attributed, so ask for a sign-in instead of starting OAuth.
+  if (!userId) {
+    return res.status(401).json({ error: 'Sign in first, then connect Gmail.', code: 'auth_required' });
+  }
   const tokens = readGmailTokens(userId);
   const promptParam = tokens.connected && tokens.refresh_token ? 'select_account' : 'consent';
   res.json({
@@ -4785,6 +4794,12 @@ app.get('/api/gmail/callback', async (req, res) => {
       return res.redirect(`${FRONTEND_URL}/auth/callback?${params.toString()}`);
     }
 
+    if (!oauthUserId) {
+      // An unknown owner means the connect started without a signed-in account.
+      // Writing it as the install mailbox would hand it to every visitor.
+      return res.status(400).send('Sign in to Hamzooh, then connect Gmail again.');
+    }
+
     const currentTokens = readGmailTokens(oauthUserId);
     const updatedTokens = {
       ...currentTokens,
@@ -4800,7 +4815,7 @@ app.get('/api/gmail/callback', async (req, res) => {
     };
 
     writeGmailTokens(oauthUserId, { ...updatedTokens, appPassword: '' });
-    if (!oauthUserId) process.env.GMAIL_USER = userEmail;
+    console.log(`[gmail] connected mailbox ${userEmail || '(unknown)'} for ${oauthUserId}.`);
 
     const connectedParams = new URLSearchParams({
       connected: 'true',

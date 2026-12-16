@@ -698,6 +698,10 @@ export default function LinkedInAutomation() {
   // the account itself still reports as connected, so it gets a calmer notice.
   const backgroundLoginWall = Boolean(statusInfo?.status === 'requires_login' && connected && !accountNeedsLogin);
   const pending = connectPending || liAccount?.status === 'pending_login';
+  // One LinkedIn account belongs to one Hamzooh account. The server refuses a
+  // session that already belongs to another account; never hide that refusal
+  // behind another login attempt.
+  const isIdentityReuseError = (message) => /already connected to another Hamzooh account/i.test(String(message || ''));
   // The account file is fetched separately from the campaign data, so avoid
   // flashing "not connected" while that request is still in flight.
   const accountLoading = !accountLoaded && !accountError;
@@ -770,7 +774,8 @@ export default function LinkedInAutomation() {
   };
 
   useEffect(() => {
-    if (!isRemoteHost) return undefined;
+    // Works on local and remote hosts: when the Hamzooh extension captures the
+    // li_at cookie from the user's own LinkedIn tab, connect for this account.
     const onCookieSync = async (event) => {
       if (event.source !== window || event.data?.source !== 'hamzooh-extension') return;
       if (event.data?.type === 'HAMZOOH_LINKEDIN_COOKIE_RESULT' && event.data?.ok && event.data?.liAt && !event.data?.requestId) {
@@ -783,13 +788,14 @@ export default function LinkedInAutomation() {
     };
     window.addEventListener('message', onCookieSync);
     return () => window.removeEventListener('message', onCookieSync);
-  }, [isRemoteHost, userId]);
+  }, [userId]);
 
   const handleConnect = async () => {
     if (!userId) {
       // Connecting without a resolved account would use a shared placeholder
       // profile, which is how one user's LinkedIn login leaked into another.
-      flash('err', 'Sign in again, then click Connect LinkedIn.');
+      flash('err', 'Your sign-in has expired. Sign in again, then click Connect LinkedIn.');
+      setTimeout(() => window.location.assign('/auth'), 1200);
       return;
     }
     if (isRemoteHost && !extensionPresent()) {
@@ -814,7 +820,13 @@ export default function LinkedInAutomation() {
         try {
           await connectWithCookieValue(ext.liAt);
           return;
-        } catch { /* fall back to the login tab */ }
+        } catch (err) {
+          if (isIdentityReuseError(err?.message)) {
+            flash('err', err.message);
+            return;
+          }
+          /* fall back to the login tab */
+        }
       }
       if (ext.ok) {
         flash('info', 'LinkedIn login opened in a new Chrome tab. Sign in there — Hamzooh will connect automatically.');
@@ -832,7 +844,32 @@ export default function LinkedInAutomation() {
       return;
     }
 
-    // Local dev: the backend opens a real Chrome window on this machine.
+    // With the extension installed, the login opens as a real tab in the
+    // user's own browser and connects by itself — the best case on localhost too.
+    if (extensionPresent()) {
+      const ext = await startExtensionLinkedInLogin();
+      if (ext.ok && ext.immediate && ext.liAt) {
+        try {
+          await connectWithCookieValue(ext.liAt);
+          return;
+        } catch (err) {
+          if (isIdentityReuseError(err?.message)) {
+            flash('err', err.message);
+            return;
+          }
+          /* fall back to the server login window below */
+        }
+      }
+      if (ext.ok) {
+        setCookieMode(false);
+        flash('info', 'LinkedIn login opened in a new tab. Sign in there — Hamzooh will connect automatically.');
+        return;
+      }
+    }
+
+    // Local dev: the backend opens a real Chrome window on this machine. The
+    // dashboard also shows a live copy of that window below, so the sign-in
+    // still works when the OS window opens behind other windows.
     try {
       const result = await api.connectLinkedIn(userId);
       if (result.status === 'connected') {
@@ -841,10 +878,23 @@ export default function LinkedInAutomation() {
         flash('ok', `LinkedIn already connected as ${result.account?.memberName || 'LinkedIn Member'}.`);
       } else {
         setConnectPending(true);
-        flash('info', 'LinkedIn login window opened. Sign in with your own account — 2FA is supported.');
+        flash('info', 'LinkedIn login is open below. Sign in with your own account — 2FA is supported.');
       }
     } catch (err) {
-      flash('err', err.message || 'Could not open the LinkedIn login window.');
+      if (isIdentityReuseError(err?.message)) {
+        flash('err', err.message);
+        return;
+      }
+      // The server may have no Chrome, no desktop, or a running campaign. Open
+      // LinkedIn in this browser instead, so a new user can always sign in.
+      const opened = openLinkedInLoginTab();
+      setCookieMode(true);
+      flash(
+        opened ? 'info' : 'err',
+        opened
+          ? `${err.message || 'Could not open the server login window.'} LinkedIn login is open in a new tab. Sign in there, then paste the li_at cookie below — or install the Hamzooh Apply extension to connect automatically.`
+          : (err.message || 'Could not open the LinkedIn login window. Allow pop-ups for this site, then try again.'),
+      );
     }
   };
 
@@ -865,7 +915,7 @@ export default function LinkedInAutomation() {
   };
 
   useEffect(() => {
-    if (!pending || !isRemoteHost || !userId) {
+    if (!pending || !userId) {
       setLoginFrameSrc('');
       return undefined;
     }
@@ -896,7 +946,7 @@ export default function LinkedInAutomation() {
       if (timer) clearTimeout(timer);
       if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
     };
-  }, [pending, isRemoteHost, userId]);
+  }, [pending, userId]);
 
   const refreshLoginFrameNow = async () => {
     if (!userId) return;
@@ -1274,11 +1324,11 @@ export default function LinkedInAutomation() {
                 <>
                   <strong>Finish signing in to LinkedIn</strong>
                   <small>
-                    A Chrome window is open. Log in with your own account — 2FA is supported and your
-                    password never reaches this dashboard.
+                    Chrome is open for your profile and a live copy is shown below. Log in with your
+                    own account — 2FA is supported and your password never reaches this dashboard.
                   </small>
                   <div className="liq-session-meta">
-                    <span><Loader2 className="spin" size={11} /> Waiting for the login window</span>
+                    <span><Loader2 className="spin" size={11} /> Waiting for your LinkedIn login</span>
                   </div>
                 </>
               ) : (
@@ -1333,7 +1383,7 @@ export default function LinkedInAutomation() {
             </div>
           </section>
 
-          {pending && isRemoteHost && (
+          {pending && (
             <div
               role="dialog"
               aria-modal="true"

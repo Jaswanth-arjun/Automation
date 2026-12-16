@@ -25,9 +25,40 @@ function isPortBusy(port) {
   });
 }
 
+function pidsOnPort(port) {
+  if (isWindows) {
+    const res = spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8' });
+    const pids = new Set();
+    for (const line of String(res.stdout || '').split(/\r?\n/)) {
+      const m = line.trim().match(/^TCP\s+\S+:(\d+)\s+\S+\s+LISTENING\s+(\d+)$/i);
+      if (m && Number(m[1]) === port && Number(m[2]) > 0) pids.add(m[2]);
+    }
+    return [...pids];
+  }
+  const res = spawnSync('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' });
+  return String(res.stdout || '').split(/\s+/).filter(Boolean);
+}
+
+async function freePort(port, label) {
+  if (!(await isPortBusy(port))) return true;
+  const pids = pidsOnPort(port);
+  if (pids.length) {
+    console.log(`Stopping stale ${label} process on port ${port} (PID ${pids.join(', ')})...`);
+    for (const pid of pids) {
+      if (isWindows) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+      else spawnSync('kill', ['-9', String(pid)], { stdio: 'ignore' });
+    }
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      if (!(await isPortBusy(port))) return true;
+    }
+  }
+  return !(await isPortBusy(port));
+}
+
 const busy = [];
 for (const [port, label] of [[3000, 'backend'], [5173, 'frontend']]) {
-  if (await isPortBusy(port)) busy.push(`${label} port ${port}`);
+  if (!(await freePort(port, label))) busy.push(`${label} port ${port}`);
 }
 if (busy.length) {
   console.error(`Cannot start HAMZOOH: ${busy.join(' and ')} already in use.`);

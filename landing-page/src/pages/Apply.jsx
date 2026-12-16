@@ -10,6 +10,7 @@ import {
 import { DEMO_JOBS } from '../lib/mockData';
 import { adminJobStore } from '../lib/adminJobStore';
 import { profileStore, applicationStore, resumeStore, api, employeeStore, applyProgressStore, tailorReportStore, campaignPrefsStore, coverLetterStore } from '../lib/api';
+import { readScoped, writeScoped } from '../lib/accountStorage';
 import CoverLetterModal from '../components/CoverLetterModal';
 import { getSelectedTemplateId } from '../lib/resumeTemplates';
 import { downloadCoverLetterPdf, openCoverLetterPdf } from '../lib/coverLetterPdf';
@@ -303,8 +304,8 @@ export default function Apply() {
           setGmailConnected(true);
           setConnectedGmailEmail(cfg.email || '');
           if (cfg.email) {
-            localStorage.setItem('hamzooh_gmail_email', cfg.email);
-            localStorage.setItem('mailmind_gmail_email', cfg.email);
+            // The mailbox email belongs to the signed-in account only.
+            writeScoped('gmail_email', cfg.email);
           }
         }
       })
@@ -1917,7 +1918,7 @@ export default function Apply() {
     );
   }
 
-  const userEmail = connectedGmailEmail || profile.email || localStorage.getItem('hamzooh_gmail_email') || localStorage.getItem('mailmind_gmail_email') || 'Connected Google Account';
+  const userEmail = connectedGmailEmail || profile.email || readScoped('gmail_email') || 'Connected Google Account';
   // Banner + sends: just-tailored (this session) > resume saved for this job > global active.
   const effectiveResume = (tailoredPdfBase64 && { name: tailoredFileName, pdfBase64: tailoredPdfBase64 })
     || jobResume
