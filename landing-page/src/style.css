@@ -2856,7 +2856,7 @@ nav.mobile-nav {
 
 .resume-check strong { font-size: 12.5px; font-weight: 700; color: #6b6e66; }
 
-.resume-check small { font-size: 10.5px; color: #a0a29a; }
+.resume-check small { font-size: 11px; color: #a0a29a; }
 
 .resume-check.is-ok { color: #1f7a45; }
 
@@ -3838,7 +3838,7 @@ nav.mobile-nav {
 }
 
 .match-score-text span {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   font-weight: 600
 }
@@ -4298,7 +4298,7 @@ nav.mobile-nav {
   flex-wrap: wrap;
   gap: 12px;
   row-gap: 3px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted)
 }
 
@@ -4318,7 +4318,7 @@ nav.mobile-nav {
 
 .resume-card-actions .btn-ghost.sm {
   padding: 5px 10px;
-  font-size: 10.5px;
+  font-size: 11px;
   border-radius: 7px;
   gap: 5px
 }
@@ -4329,7 +4329,7 @@ nav.mobile-nav {
 
 .resume-card-actions .status-badge {
   padding: 4px 9px;
-  font-size: 10.5px
+  font-size: 11px
 }
 
 .status-badge {
@@ -4423,7 +4423,7 @@ nav.mobile-nav {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   flex-shrink: 0
 }
@@ -4699,7 +4699,7 @@ nav.mobile-nav {
 }
 
 .mini-stat span {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted)
 }
 
@@ -5029,7 +5029,7 @@ nav.mobile-nav {
     padding: 6px 12px;
     min-width: 56px;
     min-height: 46px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     color: var(--muted);
     border-radius: 8px;
@@ -5340,7 +5340,7 @@ nav.mobile-nav {
   border-radius: 50%;
   background: #f1f5f9;
   color: #64748b;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
 }
 
@@ -5530,7 +5530,7 @@ nav.mobile-nav {
   width: 112px;
   flex-shrink: 0;
   color: #7b8494;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -5613,6 +5613,90 @@ nav.mobile-nav {
   }
 }
 
+/* Readable dense labels. The audit found many 9-10.5px secondary labels
+   (sidebar sections, stat captions, badges) that read as broken at every
+   desktop size. 11px is the floor for text that carries meaning. */
+.sidebar-section-label,
+.activity-metric-text small,
+.liq-pill,
+.liq-session-meta span,
+.liq-scope-chip,
+.liq-cookie label,
+.liq-cookie-hint,
+.liq-cookie-hint code,
+.liq-kpi span,
+.liq-kpi small,
+.liq-funnel-note,
+.liq-cos-name small,
+.liq-cos-metrics,
+.liq-run-counter span,
+.liq-run-meta,
+.liq-feed-time,
+.liq-label,
+.liq-note-meta,
+.liq-note,
+.liq-start-hint,
+.liq-filter,
+.liq-conn-time,
+.liq-tab-count,
+.liq-hero-eyebrow,
+.mm-eyebrow,
+.mm-hint,
+.pf-eyebrow,
+.pf-stat-label,
+.pf-field-label,
+.sub-eyebrow,
+.sub-plan-badge,
+.sub-fact span,
+.sub-usage-period,
+.sub-cycle-name,
+.sub-table th,
+.sub-status,
+.jt-hero-eyebrow,
+.jt-stat-label,
+.jt-contact-status,
+.jt-li-status,
+.cpm-skill-chip {
+  font-size: 11px;
+}
+
+.liq-funnel-value em {
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  /* Comfortable tap targets for controls that were only 28-31px tall. */
+  .topnav-brand,
+  .sidebar-close {
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .sidebar-action-btn {
+    min-height: 40px;
+  }
+
+  .dash-main .liq-btn,
+  .dash-main .liq-link,
+  .dash-main .mm-btn,
+  .dash-main .pf-add-btn,
+  .dash-main .pf-icon-btn,
+  .dash-main .jt-btn,
+  .dash-main .jt-filter,
+  .dash-main .sub-btn,
+  .dash-main .sub-plan-btn {
+    min-height: 40px;
+  }
+
+  /* Plain text links in the auth footer were only 15px tall. */
+  .auth-footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+}
+
 @media (max-width: 640px) {
   /* iOS Safari zooms into any field below 16px, which makes the page jump
      sideways on every tap. 16px keeps the layout still. */
@@ -5657,7 +5741,7 @@ nav.mobile-nav {
   .job-card-posted {
     top: 14px;
     right: 14px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .job-card-details {

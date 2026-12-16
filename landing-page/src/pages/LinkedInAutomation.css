@@ -131,7 +131,7 @@
   gap: 6px;
   padding: 5px 11px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .03em;
   border: 1px solid transparent;
@@ -269,7 +269,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: #92958e;
 }
@@ -288,7 +288,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   color: #4b5a8f;
   background: #f0f2fa;
@@ -309,7 +309,7 @@
 
 .liq-cookie label {
   display: block;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .07em;
   text-transform: uppercase;
@@ -334,7 +334,7 @@
 .liq-cookie-row input:focus { border-color: var(--accent); }
 
 .liq-cookie-hint {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   line-height: 1.6;
   margin-top: 9px;
@@ -344,7 +344,7 @@
   background: #eeeeea;
   border-radius: 3px;
   padding: 1px 4px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* ---------- Summary hero (Mail-style) ---------- */
@@ -446,7 +446,7 @@
 }
 
 .liq-kpi span {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -462,7 +462,7 @@
 }
 
 .liq-kpi small {
-  font-size: 10px;
+  font-size: 11px;
   color: #a4a79f;
   white-space: nowrap;
   overflow: hidden;
@@ -657,7 +657,7 @@
 .liq-funnel-value em {
   font-style: normal;
   color: #9a9c95;
-  font-size: 10.5px;
+  font-size: 11px;
   margin-left: 5px;
 }
 
@@ -682,7 +682,7 @@
 .liq-funnel-fill.c-neutral { background: #b5b8b0; }
 
 .liq-funnel-note {
-  font-size: 10.5px;
+  font-size: 11px;
   color: #92958e;
   line-height: 1.45;
 }
@@ -695,7 +695,7 @@
   padding-top: 12px;
   margin-top: 2px;
   border-top: 1px dashed #ecece6;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -733,7 +733,7 @@
 
 .liq-cos-name small {
   display: block;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: #9a9c95;
   margin-top: 1px;
@@ -743,7 +743,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--muted);
   white-space: nowrap;
@@ -805,7 +805,7 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -826,7 +826,7 @@
 }
 
 .liq-run-counter b { display: block; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.liq-run-counter span { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.liq-run-counter span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 
 .liq-run-empty {
   text-align: center;
@@ -879,7 +879,7 @@
 }
 
 .liq-feed-time {
-  font-size: 10px;
+  font-size: 11px;
   color: #a0a29a;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -950,7 +950,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--muted);
   text-transform: uppercase;
@@ -993,7 +993,7 @@
   justify-content: space-between;
   gap: 8px;
   margin-top: 6px;
-  font-size: 10px;
+  font-size: 11px;
   color: #9a9c95;
 }
 
@@ -1078,7 +1078,7 @@
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.55;
   color: #9a9c95;
 }
@@ -1109,7 +1109,7 @@
 
 .liq-start-hint {
   margin-top: 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   color: #9a9c95;
   text-align: center;
@@ -1162,7 +1162,7 @@
   color: #55584f;
   border-radius: 999px;
   padding: 5px 10px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   transition: .15s;
@@ -1213,7 +1213,7 @@
   flex-wrap: wrap;
   padding: 9px 12px;
   border-top: 1px solid #efefea;
-  font-size: 10px;
+  font-size: 11px;
   color: #9a9c95;
 }
 
@@ -1311,7 +1311,7 @@
   border-left: 2px solid #c9d1fb;
   background: #f8f9ff;
   border-radius: 0 6px 6px 0;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   color: #55584f;
   display: -webkit-box;
@@ -1328,13 +1328,13 @@
   padding-top: 2px;
 }
 
-.liq-conn-time { font-size: 10px; font-weight: 700; color: #a0a29a; white-space: nowrap; }
+.liq-conn-time { font-size: 11px; font-weight: 700; color: #a0a29a; white-space: nowrap; }
 
 .liq-status {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .04em;
   text-transform: uppercase;

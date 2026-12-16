@@ -105,7 +105,7 @@
 }
 
 .activity-metric-text small {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--muted);
   white-space: nowrap;
@@ -378,7 +378,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 850;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -531,7 +531,7 @@
   border-radius: 5px;
   background: #ecfdf3;
   color: #15803d;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
 }
 
@@ -563,7 +563,7 @@
   border-radius: 5px;
   background: #ffedd5;
   color: #c2410c;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .03em;
   text-transform: uppercase;
@@ -581,7 +581,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 9px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: #85888f;
 }
 
@@ -609,7 +609,7 @@
   max-width: 100%;
   padding: 3px 8px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
@@ -638,7 +638,7 @@
 .activity-due {
   display: inline-block;
   margin-top: 2px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   color: #c2410c;
   text-transform: uppercase;
@@ -827,7 +827,7 @@
   gap: 8px;
   flex-wrap: wrap;
   padding: 0 12px 10px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: #55585f;
 }
@@ -997,7 +997,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .05em;
   text-transform: uppercase;
@@ -1046,7 +1046,7 @@
 }
 
 .atd-status-meta span {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .05em;
   text-transform: uppercase;
@@ -1092,7 +1092,7 @@
   border-radius: 999px;
   background: #f1f2f5;
   color: #6b6e76;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
 }
 
@@ -1180,7 +1180,7 @@
   border-radius: 50%;
   background: #f1f5f9;
   color: #64748b;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
 }
 
@@ -1195,7 +1195,7 @@
 }
 
 .atd-pill-badge {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
   padding: 1.5px 6px;
@@ -1284,7 +1284,7 @@
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   color: #0a66c2;
   text-decoration: none;
@@ -1327,7 +1327,7 @@
 }
 
 .atd-bubble header span {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   color: #3f4254;
   overflow: hidden;
@@ -1337,7 +1337,7 @@
 
 .atd-bubble header time {
   flex-shrink: 0;
-  font-size: 9.5px;
+  font-size: 11px;
   color: #9a9da6;
 }
 
@@ -1355,7 +1355,7 @@
   align-items: center;
   gap: 4px;
   margin-top: 7px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   color: #c74a3d;
 }
@@ -1380,7 +1380,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -1410,7 +1410,7 @@
 .atd-summary small {
   display: block;
   margin-top: 5px;
-  font-size: 9.5px;
+  font-size: 11px;
   color: #b45309;
 }
 
@@ -1447,7 +1447,7 @@
   border-radius: 999px;
   background: #fff;
   color: #9497a0;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: capitalize;
 }
@@ -1510,7 +1510,7 @@
 
 .atd-composer-head p {
   margin: 2px 0 0;
-  font-size: 10px;
+  font-size: 11px;
   color: #8a8d96;
 }
 
@@ -1548,7 +1548,7 @@
 
 .atd-subject span {
   flex-shrink: 0;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -1601,7 +1601,7 @@
 }
 
 .atd-hint {
-  font-size: 9.5px;
+  font-size: 11px;
   color: #9a9da6;
   min-width: 0;
   overflow: hidden;
@@ -1890,7 +1890,7 @@
   }
 
   .activity-metric-text small {
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .activity-skeleton {

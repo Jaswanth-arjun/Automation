@@ -571,12 +571,12 @@ export default function ResumeManager() {
               >
                 <div style={{ position: 'absolute', top: 20, right: 20, display: 'flex', gap: 6, zIndex: 1 }}>
                   {selected && (
-                    <span style={{ fontSize: 10, fontWeight: 800, background: '#445cf5', color: '#fff', padding: '3px 8px', borderRadius: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, background: '#445cf5', color: '#fff', padding: '3px 8px', borderRadius: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <CheckCircle size={11} /> Selected
                     </span>
                   )}
                   {!selected && t.isDefault && (
-                    <span style={{ fontSize: 10, fontWeight: 800, background: '#f0efe9', color: '#555852', padding: '3px 8px', borderRadius: 12 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, background: '#f0efe9', color: '#555852', padding: '3px 8px', borderRadius: 12 }}>
                       Default
                     </span>
                   )}

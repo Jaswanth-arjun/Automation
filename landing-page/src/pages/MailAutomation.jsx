@@ -918,7 +918,7 @@ export default function MailAutomation() {
                     <div className="mm-card-title">
                       <Briefcase size={15} /> Application signals
                     </div>
-                    <span className="mm-muted" style={{ fontSize: 10.5, fontWeight: 700 }}>
+                    <span className="mm-muted" style={{ fontSize: 11, fontWeight: 700 }}>
                       Auto-tagged
                     </span>
                   </header>
@@ -990,7 +990,7 @@ export default function MailAutomation() {
                     <div className="mm-card-title">
                       <Inbox size={15} /> Inbox mix
                     </div>
-                    <span className="mm-muted" style={{ fontSize: 10.5, fontWeight: 700 }}>
+                    <span className="mm-muted" style={{ fontSize: 11, fontWeight: 700 }}>
                       {inbox.length} threads
                     </span>
                   </header>

@@ -360,7 +360,7 @@
   background: #fdf1e0;
   border: 1px solid #f3d4ae;
   color: #b45309;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
   padding: 3px 8px;
@@ -608,7 +608,7 @@
 
 .aaw-list-sub {
   margin: 2px 4px 8px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
 }
 
@@ -656,7 +656,7 @@
 }
 
 .aaw-job-row-text small {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
   line-height: 1.2;
 }
@@ -687,7 +687,7 @@
 
 .aaw-job-meta {
   margin: 0;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
 }
 
@@ -698,7 +698,7 @@
 }
 
 .aaw-pills span {
-  font-size: 0.64rem;
+  font-size: 0.7rem;
   padding: 2px 8px;
   border-radius: 999px;
   background: #f7f2e8;
@@ -772,7 +772,7 @@
 }
 
 .aaw-tag {
-  font-size: 0.6rem;
+  font-size: 0.7rem;
   font-weight: 700;
   color: #b45309;
   background: #fff8ee;
@@ -812,7 +812,7 @@
 
 .aaw-widget-sub {
   margin: 3px 0 0;
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
 }
 
@@ -823,7 +823,7 @@
 }
 
 .aaw-boards span {
-  font-size: 0.58rem;
+  font-size: 0.7rem;
   padding: 2px 6px;
   border-radius: 4px;
   background: #fdf9f2;
@@ -856,7 +856,7 @@
 }
 
 .aaw-ats-pill {
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   font-weight: 600;
   color: #b45309;
 }
@@ -872,7 +872,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   font-weight: 600;
   color: #b45309;
   background: #fff8ee;
@@ -889,7 +889,7 @@
 
 .aaw-field label {
   display: block;
-  font-size: clamp(0.65rem, 1.15vh, 0.78rem);
+  font-size: clamp(0.7rem, 1.25vh, 0.78rem);
   font-weight: 600;
   color: #6b6459;
   margin-bottom: clamp(2px, 0.5vh, 5px);
@@ -942,7 +942,7 @@
 }
 
 .aaw-attach-text small {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
 }
 
@@ -950,7 +950,7 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
   color: #b45309;
   background: #fdf1e0;
@@ -959,7 +959,7 @@
 }
 
 .aaw-attach-note {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   color: #b45309;
   font-weight: 600;
   margin-top: 4px;
@@ -998,7 +998,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 600;
   color: #b45309;
   white-space: nowrap;
@@ -1053,7 +1053,7 @@
 
 .aaw-vault-sub {
   display: block;
-  font-size: 0.64rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
 }
 
@@ -1078,7 +1078,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   background: #fdf9f2;
   padding: 5px 8px;
   border-radius: 6px;
@@ -1096,7 +1096,7 @@
 
 .aaw-va-row .src {
   color: #b45309;
-  font-size: 0.6rem;
+  font-size: 0.7rem;
   font-weight: 600;
 }
 
@@ -1110,7 +1110,7 @@
   text-align: center;
   padding: 5px;
   border-radius: 6px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 600;
   border: 1px solid #e3d5bd;
   background: #ffffff;
@@ -1128,7 +1128,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: #b45309;
   font-weight: 600;
 }
@@ -1183,7 +1183,7 @@
 .aaw-cs-item {
   display: flex;
   justify-content: space-between;
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   color: #6b6459;
 }
 
@@ -1226,7 +1226,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.64rem;
+  font-size: 0.7rem;
   color: #b45309;
   background: #fdf1e0;
   padding: 6px 10px;

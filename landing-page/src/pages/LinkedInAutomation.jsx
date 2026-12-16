@@ -1776,7 +1776,7 @@ export default function LinkedInAutomation() {
                   <section className="liq-card">
                     <header className="liq-card-head">
                       <div className="liq-card-title"><Building2 size={14} /> Companies</div>
-                      <span className="liq-muted" style={{ fontSize: 10.5, fontWeight: 700 }}>
+                      <span className="liq-muted" style={{ fontSize: 11, fontWeight: 700 }}>
                         {companies.length} tracked
                       </span>
                     </header>
@@ -1834,7 +1834,7 @@ export default function LinkedInAutomation() {
                         <div className="liq-run">
                           <div className="liq-run-top">
                             <h4>{progressHeading}</h4>
-                            <span className="liq-muted" style={{ fontSize: 10.5, fontWeight: 700 }}>
+                            <span className="liq-muted" style={{ fontSize: 11, fontWeight: 700 }}>
                               {progressPct}%
                             </span>
                           </div>
@@ -2208,7 +2208,7 @@ export default function LinkedInAutomation() {
               <section className="liq-conn-card" ref={connCardRef}>
                 <header className="liq-card-head">
                   <div className="liq-card-title"><Users size={14} /> Connection tracker</div>
-                  <span className="liq-muted" style={{ fontSize: 10.5, fontWeight: 700 }}>
+                  <span className="liq-muted" style={{ fontSize: 11, fontWeight: 700 }}>
                     {filteredConnections.length} of {companyConnections.length}
                   </span>
                 </header>

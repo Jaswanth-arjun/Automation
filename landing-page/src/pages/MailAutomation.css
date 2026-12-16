@@ -346,7 +346,7 @@
 
 .mm-stat span {
   display: block;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .05em;
   text-transform: uppercase;
@@ -354,7 +354,7 @@
 }
 
 .mm-stat-foot {
-  font-size: 10.5px;
+  font-size: 11px;
   color: #9a9c95;
 }
 
@@ -450,7 +450,7 @@
 }
 
 .mm-kpi span {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -465,7 +465,7 @@
 }
 
 .mm-kpi small {
-  font-size: 10px;
+  font-size: 11px;
   color: #a4a79f;
   white-space: nowrap;
   overflow: hidden;
@@ -530,7 +530,7 @@
 .mm-signal-tile.has-mail strong { color: var(--ink); }
 
 .mm-signal-tile-label {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: #7c7f78;
   white-space: nowrap;
@@ -782,7 +782,7 @@
 }
 
 .mm-attn-meta {
-  font-size: 10.5px;
+  font-size: 11px;
   color: #92958e;
   margin-top: 2px;
   display: flex;
@@ -798,7 +798,7 @@
 }
 
 .mm-attn-time {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: #a0a29a;
   white-space: nowrap;
@@ -811,7 +811,7 @@
   gap: 4px;
   padding: 3px 8px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -1188,7 +1188,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   color: #6b6e66;
   background: #f4f4ef;
@@ -1206,7 +1206,7 @@
 }
 
 .mm-row-time {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: #a0a29a;
   white-space: nowrap;
@@ -1310,7 +1310,7 @@
 
 .mm-detail-sender small {
   display: block;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1435,7 +1435,7 @@
 
 .mm-thread-msg header time {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: #9a9da6;
 }
 
@@ -1460,7 +1460,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -1527,7 +1527,7 @@
 }
 
 .mm-field label {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .07em;
   text-transform: uppercase;
@@ -1566,7 +1566,7 @@
 }
 
 .mm-hint {
-  font-size: 10.5px;
+  font-size: 11px;
   color: #92958e;
   display: inline-flex;
   align-items: center;
@@ -1589,7 +1589,7 @@
   background: #fff8ea;
   border: 1px solid #f3e0bd;
   color: #8a5a10;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.45;
 }
 

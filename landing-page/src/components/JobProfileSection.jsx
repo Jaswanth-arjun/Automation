@@ -305,7 +305,7 @@ export default function JobProfileSection({ profile, setProfile }) {
                 >
                   <span style={{ fontSize: '13px', fontWeight: 700, color: '#1f2937' }}>
                     {group.title}
-                    {group.optional && <span style={{ marginLeft: '8px', fontSize: '10px', fontWeight: 700, color: '#7c3aed', background: '#f3e8ff', borderRadius: '20px', padding: '2px 8px' }}>OPTIONAL</span>}
+                    {group.optional && <span style={{ marginLeft: '8px', fontSize: '11px', fontWeight: 700, color: '#7c3aed', background: '#f3e8ff', borderRadius: '20px', padding: '2px 8px' }}>OPTIONAL</span>}
                   </span>
                   <ChevronDown size={16} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s', color: '#64748b' }} />
                 </button>
@@ -317,9 +317,9 @@ export default function JobProfileSection({ profile, setProfile }) {
                         <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                           {question.label}
                           {question.required
-                            ? <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: 700, color: '#b91c1c' }}>REQUIRED</span>
-                            : <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: 700, color: '#94a3b8' }}>OPTIONAL</span>}
-                          {SENSITIVE_RE.test(question.label) && <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: 700, color: '#9a3412' }}>PRIVATE</span>}
+                            ? <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: 700, color: '#b91c1c' }}>REQUIRED</span>
+                            : <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: 700, color: '#94a3b8' }}>OPTIONAL</span>}
+                          {SENSITIVE_RE.test(question.label) && <span style={{ marginLeft: '6px', fontSize: '11px', fontWeight: 700, color: '#9a3412' }}>PRIVATE</span>}
                         </label>
                         <QuestionInput
                           question={question}

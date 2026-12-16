@@ -166,7 +166,7 @@
   background: #fdf1e0;
   border: 1px solid #f3d4ae;
   color: #b45309;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
   padding: 3px 8px;
@@ -387,7 +387,7 @@
 }
 
 .ow-step-kicker {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -515,7 +515,7 @@
 }
 
 .ow-mail-folder b {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   background: #fde9b4;
   color: #7a4d00;
   border-radius: 999px;
@@ -534,7 +534,7 @@
 }
 
 .ow-mail-sched small {
-  font-size: 0.56rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
   font-weight: 700;
   text-transform: uppercase;
@@ -542,7 +542,7 @@
 }
 
 .ow-mail-sched b {
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: #b45309;
 }
 
@@ -576,7 +576,7 @@
 .ow-avatar-sm {
   width: 28px;
   height: 28px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .ow-mail-to {
@@ -587,7 +587,7 @@
 }
 
 .ow-mail-to small {
-  font-size: 0.56rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
   font-weight: 700;
   text-transform: uppercase;
@@ -603,7 +603,7 @@
 }
 
 .ow-pill {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #b45309;
@@ -652,7 +652,7 @@
 .ow-mail-attach b {
   margin-left: auto;
   color: #b45309;
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   white-space: nowrap;
 }
 
@@ -686,7 +686,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: #b45309;
   background: #fdf1e0;
   border-radius: 6px;
@@ -736,7 +736,7 @@
 }
 
 .ow-li-head small {
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
 }
 
@@ -748,7 +748,7 @@
   background: #fdf1e0;
   border: 1px solid #f3d4ae;
   color: #b45309;
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 800;
   padding: 3px 8px;
   border-radius: 5px;
@@ -787,7 +787,7 @@
 }
 
 .ow-li-stats small {
-  font-size: 0.58rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
   font-weight: 700;
   text-transform: uppercase;
@@ -830,7 +830,7 @@
 }
 
 .ow-li-person small {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
   white-space: nowrap;
   overflow: hidden;
@@ -839,7 +839,7 @@
 
 .ow-li-state {
   margin-left: auto;
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 800;
   padding: 2px 8px;
   border-radius: 999px;
@@ -854,7 +854,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: #b45309;
   background: #fdf1e0;
   border-radius: 6px;
@@ -891,7 +891,7 @@
 }
 
 .ow-apply-head small {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
   font-weight: 700;
 }
@@ -919,7 +919,7 @@
 }
 
 .ow-field small {
-  font-size: 0.56rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
   font-weight: 700;
   text-transform: uppercase;
@@ -970,7 +970,7 @@
 }
 
 .ow-apply-resume small {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   color: #8a7f6b;
 }
 
@@ -994,7 +994,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: #b45309;
   font-weight: 700;
   min-width: 0;
