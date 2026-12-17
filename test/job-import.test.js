@@ -276,3 +276,111 @@ test('linkedin page keeps the posting and drops its chrome and metadata', () => 
   );
 });
 
+// Job boards wrap the posting in rating badges, promo panels, study-material
+// upsells, share rows, related jobs, metadata cards and footer menus. The saved
+// description must contain only the posting itself, neatly structured.
+const JOB_BOARD_PAGE = [
+  'Graduate Engineer 2026 &amp; 2027 – Canonical at job-boards.greenhouse.io — All Batches | Jobdexo — India\'s First Job Index for Freshers',
+  '🏢 job-boards.greenhouse.io',
+  'Graduate Engineer 2026 &amp; 2027 – Canonical',
+  '💼 Fulltime',
+  '📍 Remote',
+  '💰 Salary',
+  '₹10–18 Lpa',
+  '📍 Location',
+  'Remote',
+  '⏳ Deadline',
+  '30 Dec 2026',
+  '👍',
+  'Jobdexo Rating: Good',
+  'Good opportunity with decent prospects for freshers.',
+  '💰 Salary Insights',
+  '📊 View Detailed Salary Insights ↗',
+  '🔗 Explore More',
+  '🏢 Work Culture',
+  'Employee Reviews',
+  '🎤 Interview Exp',
+  'Real Experiences',
+  '🛠 Skills Required',
+  '🎤 Interview Experience',
+  'The interview process has a timed coding test and a technical round.',
+  '🎯',
+  "Don't miss this opportunity!",
+  'Apply before 30 Dec 2026',
+  '• only 29 days left',
+  '✅ Apply on Official Website →',
+  '✕',
+  '✅ Continue Apply on Official Website →',
+  '🎉',
+  'New Match Found',
+  "Congrats! You're Eligible For",
+  '🏢 Company',
+  '💰 Salary',
+  '60',
+  '🚀 Apply Before Others →',
+  'Creator Pick • Promoted by Creator',
+  '📚 Free Study Materials (4)',
+  'Aptitude Practice Questions',
+  'Helps you sharpen quantitative and logical reasoning needed for screening.',
+  'Open Resource ↗',
+  '✅ Eligibility Criteria',
+  'Bachelor\'s degree in Computer Science or related streams; graduating batch 2026 or 2027.',
+  '🎯',
+  "Don't miss this opportunity!",
+  'Creators Pick • Promoted by Creator',
+  '📋 About the Role',
+  'Canonical builds Ubuntu and open-source tools used by millions of developers.',
+  'Key Responsibilities',
+  '• Design, develop, and maintain core components of Ubuntu.',
+  '• Write clean, testable code in Python, Go, Rust, C/C++, and JavaScript.',
+  '• Contribute patches and improvements to upstream open-source projects.',
+  'Growth Path: Starting as a Graduate Engineer, you can progress to Software Engineer and Technical Lead.',
+  '• Why Join Canonical?',
+  '• You will work on products that shape the future of open source.',
+  '• 🎯',
+  '• 📤 Share this Job',
+  '• 📱 WhatsApp',
+  '• ✈️ Telegram',
+  '• 🔗 Copy Link',
+  '• 🏢 More from job-boards.greenhouse.io',
+  '• Backend Software Engineering Intern',
+  '• 📍 Bengaluru, Karnataka • ⏳ 15 Jul',
+  '• Apply →',
+  '• 📋 Quick Info',
+  '## Job Id',
+  'C1423-J005',
+  '## Posted',
+  '-13448s ago',
+  'Jobdexo',
+  "India's First Job Index",
+  'Quick Links',
+  '• Latest Jobs',
+  '• Internships',
+  'Legal',
+  '• Terms & Conditions',
+  '• Disclaimer',
+].join('\n');
+
+test('job board page keeps only the posting and structures it cleanly', () => {
+  const output = structureJobDescription(JOB_BOARD_PAGE);
+  const junk = [
+    'Jobdexo', 'Fulltime', '₹10–18 Lpa', 'Salary', 'Deadline', 'Jobdexo Rating',
+    'Salary Insights', 'Explore More', 'Employee Reviews', 'Real Experiences', "Don't miss",
+    'Apply on Official Website', 'New Match Found', 'Free Study Materials', 'Aptitude Practice',
+    'Open Resource', 'Creator Pick', 'WhatsApp', 'Copy Link', 'More from', 'Backend Software',
+    'Quick Info', 'Job Id', 'C1423-J005', 'Posted', 'Latest Jobs', 'Terms & Conditions',
+    'this.textContent', '&amp;',
+  ];
+  for (const line of junk) {
+    assert.ok(!output.includes(line), `expected "${line}" to be removed, got:\n${output}`);
+  }
+  assert.ok(output.startsWith('## Interview Experience'), 'the posting starts at its first real section heading');
+  assert.ok(output.includes('## Eligibility Criteria'), 'emoji-prefixed section labels must stay as headings');
+  assert.ok(output.includes('## About the Role'), 'emoji-prefixed section labels must stay as headings');
+  assert.ok(output.includes('## Key Responsibilities'), 'real section headings must survive');
+  assert.ok(output.includes('• Design, develop, and maintain core components of Ubuntu.'), 'real bullets must survive');
+  assert.ok(output.includes('## Growth Path'), 'a labelled section heading must be formatted');
+  assert.ok(output.includes('## Why Join Canonical?'), 'a bulleted section label must become a heading');
+  assert.ok(!output.includes('## Salary'), 'promo metadata must not become a section heading');
+});
+

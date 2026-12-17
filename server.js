@@ -2916,23 +2916,34 @@ async function fetchJobTextUncached(url) {
 
   // Keep the block structure of the page: the admin panel formats the posting
   // into headings and bullets, which is impossible once everything is one line.
-  const htmlToLines = (source) => String(source || '')
+  const htmlNamedEntities = {
+    nbsp: ' ', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>',
+    rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', mdash: '—', ndash: '–',
+    hellip: '…', bull: '•', middot: '·', copy: '©', reg: '®', trade: '™', times: '×',
+  };
+  const decodeNumericEntities = (value) => String(value || '')
+    .replace(/&#x([0-9a-f]+);/gi, (match, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    })
+    .replace(/&#(\d+);/g, (match, dec) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    });
+  const decodeNamedEntities = (value) => String(value || '')
+    .replace(/&([a-z][a-z0-9]+);/gi, (match, name) => {
+      const lower = name.toLowerCase();
+      return Object.prototype.hasOwnProperty.call(htmlNamedEntities, lower) ? htmlNamedEntities[lower] : match;
+    });
+
+  const htmlToLines = (source) => decodeNamedEntities(decodeNumericEntities(String(source || '')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<li[^>]*>/gi, '\n• ')
     .replace(/<\/(p|div|li|h[1-6]|tr|section|article|ul|ol|table)>/gi, '\n')
     .replace(/<h([1-6])[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&#x27;|&rsquo;|&lsquo;/gi, "'")
-    .replace(/&mdash;/gi, '—')
-    .replace(/&ndash;/gi, '–')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&#\d+;/g, ' ')
+    .replace(/<[^>]+>/g, ' ')))
     .split('\n')
     .map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trim())
     .filter(Boolean)
@@ -2940,7 +2951,7 @@ async function fetchJobTextUncached(url) {
 
   // JSON-LD descriptions arrive either as markup or as escaped markup; decode
   // it first so htmlToLines still sees the real <li>/<h2> structure.
-  const decodeEntities = (value) => String(value || '')
+  const decodeEntities = (value) => decodeNamedEntities(decodeNumericEntities(String(value || '')))
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
@@ -2989,11 +3000,15 @@ async function fetchJobTextUncached(url) {
       ? htmlToLines(jobBody.html)
       : String(jobBody?.text || '').trim();
     const useContainer = containerText.length >= 300 && proseScore(containerText) >= 2;
+    // A valid JobPosting JSON-LD carries the posting's own copy. Job boards and
+    // aggregator pages wrap the same posting in navigation, promo blocks and
+    // footer menus, so the clean structured copy is preferred over the page
+    // text whenever it is substantial.
+    const jsonLdLines = jsonLdText.split('\n').filter((line) => line.trim().length >= 20).length;
+    const preferJsonLd = jsonLdText.length >= 300 && (proseScore(jsonLdText) >= 2 || jsonLdLines >= 4);
     const plainText = useContainer
       ? containerText.slice(0, 30000)
-      : (jsonLdText.length >= 200 && proseScore(jsonLdText) > proseScore(pageText)
-        ? jsonLdText
-        : pageText);
+      : (preferJsonLd ? jsonLdText : (pageText.length >= 300 ? pageText : (jsonLdText || pageText)));
     const meta = {
       ...extractJobMetadata(html, finalUrl || url, plainText, domLogo),
       ...(metaOverride || {}),

@@ -10,6 +10,26 @@ test('JSON-LD @graph JobPosting is preferred and preserves real metadata', () =>
   });
 });
 
+test('JSON-LD with raw line breaks inside strings is still read', () => {
+  const html = `<script type="application/ld+json">{
+  "@context": "https://schema.org/",
+  "@type": "JobPosting",
+  "title": "Graduate Engineer &amp; Trainee",
+  "hiringOrganization": { "@type": "Organization", "name": "Acme" },
+  "description": "About the Role\nWe build reliable software for banks and payment teams.\n\nRequirements:\n• Python\n• SQL\n${'More detail about the role, team and learning budget. '.repeat(3)}"
+}</script>`;
+  const posting = extractJobPostingJsonLd(html);
+  assert.ok(posting, 'JSON-LD with raw newlines must parse');
+  assert.equal(posting.title, 'Graduate Engineer & Trainee');
+  assert.equal(posting.company, 'Acme');
+  assert.match(posting.description, /About the Role/);
+});
+
+test('an aggregator host is not used as the company name', () => {
+  const html = `<script type="application/ld+json">{"@type":"JobPosting","title":"Graduate Engineer","hiringOrganization":{"name":"job-boards.greenhouse.io"},"description":"Build reliable software and tooling for developer teams. ${'More details about the role and responsibilities. '.repeat(3)}"}</script>`;
+  assert.equal(extractJobPostingJsonLd(html), null);
+});
+
 test('blocked and insufficient pages are rejected', () => {
   assert.throws(() => validateJobDescription({ title: 'Careers', description: 'Sign in to continue' }), /not a usable|too short/);
   assert.throws(() => validateJobDescription({ title: 'Untitled', description: 'A complete-looking page that is actually a JavaScript shell. '.repeat(3) }), /not a usable/);
