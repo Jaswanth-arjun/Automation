@@ -74,7 +74,7 @@ const resume = {
 const DESCRIPTIONS = {
   high: 'We are hiring fresher software engineers to build web applications with React, Node.js, JavaScript, MongoDB and SQL. This is an entry level role for 2026 graduates with 0-1 years experience. You will work with senior engineers on real products and learn full stack development.',
   medium: 'Build and maintain web applications with React, Node.js, JavaScript, MongoDB and SQL. Collaborate with product and design teams to deliver reliable customer experiences every sprint.',
-  review: 'Support the marketing team with campaign coordination, vendor communication, content calendars and weekly reporting. Work with internal stakeholders to keep projects on schedule and maintain accurate records for the team.',
+  review: 'Support the marketing team with campaign coordination, vendor communication, content calendars and weekly reporting. Experience: 0–1 years.',
 };
 
 function rawJob(overrides = {}) {
@@ -136,6 +136,10 @@ test('location eligibility keeps India + global remote and rejects other countri
   assert.equal(normalize.isEligibleLocation({ location: 'Remote - US', isRemote: true }), false);
   assert.equal(normalize.isEligibleLocation({ location: 'New York, United States' }), false);
   assert.equal(normalize.isEligibleLocation({ location: 'Berlin, Germany', workplaceType: 'Remote', isRemote: true }), false);
+  assert.equal(normalize.isEligibleLocation({ location: 'Sunnyvale, CA', isRemote: true }), false);
+  assert.equal(normalize.isEligibleLocation({ location: 'Austin, TX', workplaceType: 'Remote', isRemote: true }), false);
+  assert.equal(normalize.isEligibleLocation({ location: 'Chennai, TN' }), true);
+  assert.equal(normalize.isEligibleLocation({ location: 'Bengaluru, IN' }), true);
 });
 
 test('minimum experience parsing reads range lower bounds and skips boilerplate', () => {
@@ -157,10 +161,9 @@ test('fresher classification separates auto-publish technical roles, review-only
   assert.equal(intern.confidence, 'high');
   assert.equal(intern.autoPublish, true);
 
-  const mediumTech = normalize.classifyFresher({ title: 'Software Engineer', description: DESCRIPTIONS.medium });
-  assert.equal(mediumTech.fresher, true);
-  assert.equal(mediumTech.confidence, 'medium');
-  assert.equal(mediumTech.autoPublish, true);
+  const unproven = normalize.classifyFresher({ title: 'Software Engineer', description: DESCRIPTIONS.medium });
+  assert.equal(unproven.fresher, false);
+  assert.equal(unproven.autoPublish, false);
 
   const mediumReview = normalize.classifyFresher({ title: 'Marketing Associate', description: DESCRIPTIONS.review });
   assert.equal(mediumReview.fresher, true);
@@ -176,6 +179,49 @@ test('fresher classification separates auto-publish technical roles, review-only
 
   const tooShort = normalize.classifyFresher({ title: 'Intern', description: 'Short description' });
   assert.equal(tooShort.fresher, false);
+});
+
+test('fresher classification rejects mid-level and experienced roles without a year count', () => {
+  const body = DESCRIPTIONS.medium;
+  const mid = normalize.classifyFresher({ title: 'Mid-Level Software Engineer', description: body });
+  assert.equal(mid.fresher, false);
+  const staff = normalize.classifyFresher({ title: 'Member of Technical Staff', description: body });
+  assert.equal(staff.fresher, false);
+  const founding = normalize.classifyFresher({ title: 'Founding Engineer', description: body });
+  assert.equal(founding.fresher, false);
+  const yearsInBody = normalize.classifyFresher({
+    title: 'Software Engineer',
+    description: `${body} Candidates need 3+ years of software engineering experience building distributed systems and leading teams.`,
+  });
+  assert.equal(yearsInBody.fresher, false);
+  assert.equal(yearsInBody.minYears, 3);
+  const strongExperience = normalize.classifyFresher({
+    title: 'Backend Developer',
+    description: `${body} We want proven experience with Node.js services and strong experience designing APIs for production.`,
+  });
+  assert.equal(strongExperience.fresher, false);
+  assert.equal(normalize.extractMinExperienceYears('Needs at least 4 yrs of backend work'), 4);
+  assert.equal(normalize.extractMinExperienceYears('Minimum 5 years in fintech'), 5);
+  // The daily digest only scores jobs that pass the fresher rules.
+  assert.equal(matcher.isFresherJob({ role: 'Software Engineer', description: body, source: 'auto', filters: { experience: 'Freshers' } }), false);
+  assert.equal(matcher.isFresherJob({ role: 'Senior Software Engineer', description: DESCRIPTIONS.high, source: 'auto' }), false);
+  assert.equal(matcher.isFresherJob({ role: 'Software Engineer', description: `${body} 4+ years of experience required.`, source: 'auto' }), false);
+});
+
+test('require job-specific fresher evidence even for junior and intern postings', () => {
+  for (const [title, requirement] of [
+    ['Software Engineer Intern', 'You need at least two years of experience.'],
+    ['Junior Developer', 'Experience required: 2–4 years.'],
+    ['Graduate Engineer', '24 months of relevant experience.'],
+    ['Software Engineer I', '2+ YOE required.'],
+    ['Finance Content Creator', '1+ years of experience in finance.'],
+    ['Associate Engineer', 'Mentor new grads and support the early-career program.'],
+    ['Support Associate', 'Freshers are not eligible.'],
+  ]) {
+    assert.equal(normalize.classifyFresher({ title, description: `${DESCRIPTIONS.medium} ${requirement}` }).fresher, false, title);
+  }
+  assert.equal(normalize.classifyFresher({ title: 'Fresh Grad Engineer', description: `${DESCRIPTIONS.medium} 1+ years of backend experience through a first job or internships.` }).autoPublish, true);
+  assert.equal(normalize.classifyFresher({ title: 'Junior Developer', description: `${DESCRIPTIONS.medium} No prior work experience required. Our team has 10+ years of industry experience.` }).autoPublish, true);
 });
 
 test('skill extraction and job record shape stay compatible with the dashboard', () => {
@@ -291,10 +337,11 @@ test('fetchJson retries retryable statuses and fetchSourceJobs rejects unsupport
 /* Collection merge, dedupe, review queue, expiry                     */
 /* ------------------------------------------------------------------ */
 
-test('mergeCollection auto-publishes high + technical medium jobs, queues only review-only ones and skips ineligible jobs', () => {
+test('mergeCollection auto-publishes eligible fresher roles, queues zero-experience non-technical roles and skips unproven jobs', () => {
   const rawJobs = [
     rawJob({ feedId: 'g-high', applyLink: 'https://boards.greenhouse.io/acme/jobs/1' }),
     rawJob({ feedId: 'g-medium', role: 'Backend Developer', description: DESCRIPTIONS.medium, applyLink: 'https://boards.greenhouse.io/acme/jobs/2' }),
+    rawJob({ feedId: 'g-zero', role: 'Backend Developer', description: `${DESCRIPTIONS.medium} 0–2 years of experience.`, applyLink: 'https://boards.greenhouse.io/acme/jobs/2c' }),
     rawJob({ feedId: 'g-review', role: 'Marketing Associate', description: DESCRIPTIONS.review, applyLink: 'https://boards.greenhouse.io/acme/jobs/2b' }),
     rawJob({ feedId: 'g-remote', role: 'Frontend Engineer - Fresher', applyLink: 'https://boards.greenhouse.io/acme/jobs/3', location: 'Remote', isRemote: true, workplaceType: 'Remote' }),
     rawJob({ feedId: 'g-senior', role: 'Senior Software Engineer', applyLink: 'https://boards.greenhouse.io/acme/jobs/4' }),
@@ -315,16 +362,16 @@ test('mergeCollection auto-publishes high + technical medium jobs, queues only r
   });
   assert.equal(merged.totals.published, 3);
   assert.equal(merged.totals.queued, 1);
-  assert.equal(merged.totals.skippedFresher, 1);
+  assert.equal(merged.totals.skippedFresher, 2);
   assert.equal(merged.totals.skippedLocation, 2);
   assert.equal(merged.totals.expired, 0);
   const autoJobs = merged.jobs.filter((job) => job.source === 'auto');
   assert.equal(autoJobs.length, 3);
   assert.ok(autoJobs.every((job) => job.ingestion.status === 'published'));
-  assert.ok(autoJobs.some((job) => job.role === 'Backend Developer' && job.ingestion.confidence === 'medium'));
   assert.equal(merged.queue.items.length, 1);
   assert.equal(merged.queue.items[0].status, 'pending');
   assert.equal(merged.queue.items[0].job.role, 'Marketing Associate');
+  assert.ok(autoJobs.some((job) => job.role === 'Backend Developer' && job.ingestion.reason === 'zero-experience-required'));
   assert.equal(merged.jobs.find((job) => job.id === 'legacy-1').ingestion, undefined);
 });
 
@@ -333,6 +380,7 @@ test('mergeCollection dedupes normalised links and role+company duplicates', () 
     id: 'existing-1',
     role: 'Software Engineer - Fresher',
     company: 'Acme',
+    description: DESCRIPTIONS.high,
     applyLink: 'https://boards.greenhouse.io/acme/jobs/100?utm_source=x',
     postedAt: '2026-12-01T00:00:00.000Z',
     source: 'auto',
@@ -352,6 +400,65 @@ test('mergeCollection dedupes normalised links and role+company duplicates', () 
   assert.equal(merged.totals.published, 1);
   assert.equal(merged.totals.duplicates, 2);
   assert.equal(merged.jobs.length, 2);
+});
+
+test('startup Greenhouse, Lever and Ashby postings keep fresher openings but skip experienced roles', () => {
+  const gh = { id: 'greenhouse:startup', provider: 'greenhouse', name: 'Seed Startup' };
+  const lever = { id: 'lever:startup', provider: 'lever', name: 'Lever Startup' };
+  const ashby = { id: 'ashby:startup', provider: 'ashby', name: 'Ashby Startup' };
+  const sources = [
+    { source: gh, jobs: [providers.normalizeGreenhouseJob(gh, {
+      id: 1, title: 'Frontend Engineer', location: { name: 'Bengaluru, India' },
+      absolute_url: 'https://boards.greenhouse.io/startup/jobs/1', content: `<p>${DESCRIPTIONS.medium}</p><p>0&ndash;2 years of coding experience.</p>`,
+    })] },
+    { source: lever, jobs: [providers.normalizeLeverJob(lever, {
+      id: '2', text: 'Graduate Engineer', categories: { location: 'Remote - India' },
+      hostedUrl: 'https://jobs.lever.co/startup/2', descriptionPlain: DESCRIPTIONS.medium,
+    })] },
+    { source: ashby, jobs: [
+      providers.normalizeAshbyJob(ashby, { id: '3', title: 'Platform Engineer', location: 'India', employmentType: 'Intern', jobUrl: 'https://jobs.ashbyhq.com/startup/3', descriptionPlain: DESCRIPTIONS.medium }),
+      providers.normalizeAshbyJob(ashby, { id: '4', title: 'Forward Deployed Engineer', location: 'India', jobUrl: 'https://jobs.ashbyhq.com/startup/4', descriptionPlain: DESCRIPTIONS.medium }),
+    ] },
+  ];
+  const { jobs, queue, totals } = collector.mergeCollection({ sourceResults: sources.map((result) => ({ ...result, ok: true })) });
+  assert.deepEqual(jobs.map((job) => job.role), ['Frontend Engineer', 'Graduate Engineer', 'Platform Engineer']);
+  assert.equal(queue.items.length, 0);
+  assert.equal(totals.skippedFresher, 1);
+});
+
+test('stale non-fresher jobs are removed and cannot be approved from the review queue', () => {
+  resetRuntime();
+  const noSignal = rawJob({ role: 'Forward Deployed Engineer', description: DESCRIPTIONS.medium, feedId: 'stale' });
+  const auto = normalize.buildJobRecord(noSignal, { id: 'stale', source: sourceResult().source });
+  const manual = { ...auto, id: 'manual', source: 'manual' };
+  const item = { id: 'review_stale', status: 'pending', job: auto };
+  const queueFile = path.join(feedDir, 'review-queue.json');
+  writeJobsFixture([auto, manual]);
+  fs.writeFileSync(queueFile, JSON.stringify({ items: [item] }));
+  assert.equal(collector.listReviewQueue().counts.pending, 0);
+  assert.equal(collector.approveReviewItem(item.id).status, 409);
+  const dryRun = collector.purgeNonFresherJobs({ dryRun: true });
+  assert.equal(dryRun.removed, 1);
+  assert.equal(dryRun.queueRemoved, 1);
+  assert.equal(jobsStore.readJobs().length, 2);
+  assert.equal(collector.approveAllReviewItems().approved, 0);
+  fs.writeFileSync(queueFile, JSON.stringify({ items: [item] }));
+  const cleaned = collector.purgeNonFresherJobs();
+  assert.equal(cleaned.queueRemoved, 1);
+  assert.deepEqual(collector.readReviewQueue().items, []);
+  assert.deepEqual(jobsStore.readJobs().map((job) => job.id), ['manual']);
+});
+
+test('a posting edited in the ATS to require experience is removed on the next fetch', () => {
+  const raw = rawJob({ feedId: 'changed' });
+  const first = collector.mergeCollection({ sourceResults: [sourceResult({ jobs: [raw] })] });
+  const next = collector.mergeCollection({
+    existingJobs: first.jobs,
+    sourceResults: [sourceResult({ jobs: [{ ...raw, description: `${DESCRIPTIONS.medium} At least 2 years of experience required.` }] })],
+  });
+  assert.equal(next.totals.removedNonFresher, 1);
+  assert.equal(next.totals.skippedFresher, 1);
+  assert.deepEqual(next.jobs, []);
 });
 
 test('auto-published jobs expire only after two missed successful fetches; failed fetches never count', () => {
@@ -542,7 +649,7 @@ test('autoPromotePendingReview publishes legacy technical queue items without ad
   const techRaw = rawJob({
     feedId: 'legacy-tech',
     role: 'Backend Developer',
-    description: DESCRIPTIONS.medium,
+    description: DESCRIPTIONS.high,
     applyLink: 'https://boards.greenhouse.io/acme/jobs/legacy-tech',
   });
   const reviewRaw = rawJob({

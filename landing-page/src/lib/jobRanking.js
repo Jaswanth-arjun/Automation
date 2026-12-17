@@ -12,6 +12,7 @@
  *   4. Newer jobs break ties.
  */
 import { parseGraduationYears } from './jobMatch.js';
+import { graduationYearFrom } from './educationYears.js';
 
 export function extractProfileGraduationYears(profile) {
   const source = profile && typeof profile === 'object' ? profile : {};
@@ -23,11 +24,10 @@ export function extractProfileGraduationYears(profile) {
       if (Number.isFinite(num) && num >= 2015 && num <= 2035) years.add(num);
     });
   };
-  addYears(source.batch);
+  // Graduation year is the end of a range ("2023 – 2027" → 2027).
+  addYears(graduationYearFrom(source.batch));
   (Array.isArray(source.education) ? source.education : []).forEach((item) => {
-    addYears(item?.graduationYear);
-    addYears(item?.endYear);
-    addYears(item?.year);
+    addYears(graduationYearFrom(item?.graduationYear || item?.endYear || item?.year || item?.dates));
   });
   return [...years].sort((a, b) => a - b);
 }

@@ -121,6 +121,60 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Nothing loads until the admin code is verified.
   if (!(await adminGate())) return;
 
+  // ─── Sidebar navigation: one section at a time ───
+  const navItems = [...document.querySelectorAll('.admin-nav-item[data-page]')];
+  const adminPages = [...document.querySelectorAll('.admin-page[data-page]')];
+  const HASH_TO_PAGE = {
+    candidatesSection: 'candidates',
+    jobAutomationSection: 'job-feed',
+    subscriptionsSection: 'subscriptions',
+    contactsSection: 'contacts',
+    postingsSection: 'postings',
+    postJobSection: 'post-job',
+  };
+  const PAGE_TO_HASH = {
+    candidates: 'candidatesSection',
+    'job-feed': 'jobAutomationSection',
+    subscriptions: 'subscriptionsSection',
+    contacts: 'contactsSection',
+    postings: 'postingsSection',
+    'post-job': 'postJobSection',
+  };
+
+  function showAdminPage(name, { updateHash = true } = {}) {
+    const target = adminPages.some((page) => page.dataset.page === name) ? name : 'post-job';
+    adminPages.forEach((page) => page.classList.toggle('is-active', page.dataset.page === target));
+    navItems.forEach((item) => {
+      const active = item.dataset.page === target;
+      item.classList.toggle('is-active', active);
+      if (active) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    });
+    if (updateHash) {
+      const hash = PAGE_TO_HASH[target] || '';
+      if (hash && window.location.hash !== `#${hash}`) {
+        try { history.replaceState(null, '', `#${hash}`); } catch { /* hash only */ }
+      }
+    }
+    window.scrollTo(0, 0);
+  }
+
+  function pageFromHash() {
+    const hash = String(window.location.hash || '').replace(/^#/, '');
+    if (!hash) return '';
+    const mapped = HASH_TO_PAGE[hash] || hash;
+    return adminPages.some((page) => page.dataset.page === mapped) ? mapped : '';
+  }
+
+  navItems.forEach((item) => {
+    item.addEventListener('click', () => showAdminPage(item.dataset.page || 'post-job'));
+  });
+  window.addEventListener('hashchange', () => {
+    const page = pageFromHash();
+    if (page) showAdminPage(page, { updateHash: false });
+  });
+  showAdminPage(pageFromHash() || 'post-job', { updateHash: false });
+
   // State
   let mustHaveSkills = [];
   let goodToHaveSkills = [];
@@ -592,6 +646,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     updateFormMode();
+    // Editing starts on the Post a job page.
+    showAdminPage('post-job');
     document.querySelector('.post-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
     jobRole.focus({ preventScroll: true });
   }
@@ -981,10 +1037,35 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td><span class="candidate-badge ${candidate.batch ? '' : 'is-empty'}">${escapeHtml(candidate.batch || 'Not set')}</span></td>
           <td class="hide-sm">${skillChips}</td>
           <td class="hide-sm candidate-muted">${escapeHtml(formatCandidateDate(candidate.registeredAt))}</td>
+          <td class="candidate-actions">
+            <button type="button" class="candidate-delete" data-email="${escapeHtml(candidate.email)}" title="Delete this user from the database">Delete</button>
+          </td>
         </tr>
       `;
     }).join('');
   }
+
+  candidatesBody.addEventListener('click', async (event) => {
+    const button = event.target.closest('.candidate-delete');
+    if (!button) return;
+    const email = button.dataset.email || '';
+    if (!email) return;
+    const ok = confirm(`Delete ${email} from the database?\n\nThis removes the sign-in account, saved profile, sessions, campaigns and Gmail connection for this user.`);
+    if (!ok) return;
+    button.disabled = true;
+    button.textContent = 'Deleting…';
+    try {
+      const res = await fetch(`/api/candidates/${encodeURIComponent(email)}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not delete this user.');
+      showToast(`${email} deleted.`);
+      await loadCandidates();
+    } catch (err) {
+      button.disabled = false;
+      button.textContent = 'Delete';
+      showToast(err.message || 'Could not delete this user.', true);
+    }
+  });
 
   async function loadCandidates() {
     candidatesRefreshBtn.disabled = true;

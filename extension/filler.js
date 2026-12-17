@@ -2281,10 +2281,13 @@
       // A graduation year still in the future means the candidate is studying
       // right now. Asking this every time wasted a prompt on a fact the
       // profile already answers.
+      // "2023 - 2027" ends in 2027: use the last year of the range.
       const years = (Array.isArray(p.education) ? p.education : [])
-        .map((item) => String(item?.graduationYear || item?.endYear || item?.dates || '').match(/(19|20)\d{2}/)?.[0])
-        .filter(Boolean)
-        .map(Number);
+        .map((item) => {
+          const all = String(item?.graduationYear || item?.endYear || item?.dates || '').match(/(19|20)\d{2}/g) || [];
+          return all.length ? Number(all[all.length - 1]) : null;
+        })
+        .filter(Boolean);
       const latest = years.length ? Math.max(...years) : 0;
       if (latest) return latest > new Date().getFullYear() ? 'Yes' : 'No';
     }
@@ -2303,8 +2306,12 @@
     if (isEeoQuestion(q)) return 'decline';
     if (/(?:end|graduation|completion|passing)\s*(?:date\s*)?month/i.test(q)) return '05';
     if (/(?:end|graduation|completion|passing)\s*(?:date\s*)?year/i.test(q)) {
+      // "2023 - 2027" graduates in 2027, never in the start year 2023.
       const years = (Array.isArray(profile.education) ? profile.education : [])
-        .map((item) => String(item?.graduationYear || item?.endYear || item?.dates || '').match(/(19|20)\d{2}/)?.[0])
+        .map((item) => {
+          const all = String(item?.graduationYear || item?.endYear || item?.dates || '').match(/(19|20)\d{2}/g) || [];
+          return all.length ? all[all.length - 1] : '';
+        })
         .filter(Boolean);
       return years[0] || '2027';
     }

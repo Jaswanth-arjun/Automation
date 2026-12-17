@@ -1,5 +1,6 @@
 import { readScoped, writeScoped, currentAccountId } from './accountStorage.js';
 import { DEFAULT_PROFILE } from './mockData.js';
+import { graduationYearFrom, resolveGraduationBatch } from './educationYears.js';
 import {
   EXPIRED_APPLICATIONS_KEY,
   buildJobSnapshot,
@@ -258,7 +259,7 @@ export const candidateStore = {
   syncProfile(profile = {}) {
     const education = Array.isArray(profile.education) ? profile.education : [];
     const primaryEducation = education.find((item) => item?.institution || item?.graduationYear) || {};
-    const batch = String(profile.batch || primaryEducation.graduationYear || '').trim();
+    const batch = resolveGraduationBatch(profile) || String(profile.batch || primaryEducation.graduationYear || '').trim();
     const payload = {
       email: String(profile.email || '').trim(),
       fullName: String(profile.fullName || '').trim(),
@@ -330,7 +331,7 @@ export function buildDigestPayload(profile, resume) {
     email: digestText(src.email, 160).toLowerCase(),
     phone: digestText(src.phone, 40),
     location: digestText(src.location, 120),
-    batch: digestText(src.batch, 20),
+    batch: resolveGraduationBatch(src) || digestText(src.batch, 20),
     yearsOfExperience: Number.isFinite(Number(src.yearsOfExperience)) ? Number(src.yearsOfExperience) : 0,
     skills: digestStringList(src.skills, 100),
     education: Array.isArray(src.education)
@@ -338,7 +339,7 @@ export function buildDigestPayload(profile, resume) {
           institution: digestText(item?.institution, 160),
           degree: digestText(item?.degree, 120),
           branch: digestText(item?.branch || item?.field || item?.specialization, 120),
-          graduationYear: digestText(item?.graduationYear || item?.endYear || item?.year, 20),
+          graduationYear: digestText(graduationYearFrom(item?.graduationYear || item?.endYear || item?.year || item?.dates), 20),
           cgpa: digestText(item?.cgpa || item?.grade || item?.percentage, 30),
         })).filter((item) => item.institution || item.degree || item.branch || item.graduationYear)
       : [],

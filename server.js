@@ -57,7 +57,8 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { registerBillingRoutes } from './lib/billing/routes.js';
 import { accessForUser, accessFromRequest, applyContactAccess, consumeFeature, guardFeature, refundFeature, resolveUser, upgradePayload } from './lib/billing/entitlements.js';
 import { FEATURE_KEYS } from './lib/billing/plans.js';
-import { createSession, listUsers, upsertUser, userForToken } from './lib/billing/store.js';
+import { audit, createSession, findUserByEmail, listUsers, mutateBilling, readBilling, upsertUser, userForToken } from './lib/billing/store.js';
+import { readDigestProfiles, deleteUserDigestProfile } from './lib/job-digest/store.js';
 import { campaignStore, setLegacyCampaignOwner, isStaleUnfinishedCampaign } from './lib/campaign-store.js';
 import { ReferralCampaignEngine } from './lib/referral-campaign-engine.js';
 import { LiveView } from './lib/live-view.js';
@@ -4967,9 +4968,159 @@ app.post('/api/candidates/sync', (req, res) => {
   });
 });
 
+// ─── Candidate list = every signed-in account + every saved profile ───
+// The list is built from three sources so a student who only signed in is
+// still visible: billing users (every sign-in), candidates.json (profile
+// syncs), and the digest profile store (profile syncs from an older version).
+function readDigestProfileIndex() {
+  const index = new Map();
+  try {
+    const store = readDigestProfiles();
+    for (const [userId, record] of Object.entries(store.users || {})) {
+      const profile = record?.profile || {};
+      const email = String(record?.email || profile.email || '').trim().toLowerCase();
+      if (!email) continue;
+      const education = Array.isArray(profile.education) ? profile.education : [];
+      const primary = education.find((item) => item?.institution || item?.graduationYear) || {};
+      index.set(email, {
+        userId: String(userId),
+        fullName: profile.fullName || '',
+        phone: profile.phone || '',
+        batch: normalizeBatch(profile.batch || primary.graduationYear) || '',
+        institution: primary.institution || '',
+        skills: Array.isArray(profile.skills) ? profile.skills : [],
+        updatedAt: record?.updatedAt || '',
+      });
+    }
+  } catch { /* digest profile store is optional */ }
+  return index;
+}
+
+function allCandidateRows() {
+  const rows = new Map();
+  const digestIndex = readDigestProfileIndex();
+  for (const candidate of readCandidates()) {
+    const email = String(candidate.email || '').trim().toLowerCase();
+    if (!email) continue;
+    rows.set(email, { ...candidateForClient(candidate), signedIn: false, userId: '', lastLoginAt: '' });
+  }
+  for (const user of listUsers()) {
+    const email = String(user?.email || '').trim().toLowerCase();
+    if (!email) continue;
+    const candidate = rows.get(email) || null;
+    const digest = digestIndex.get(email) || null;
+    rows.set(email, {
+      id: candidate?.id || user.id || '',
+      email,
+      fullName: candidate?.fullName || user.displayName || digest?.fullName || '',
+      phone: candidate?.phone || digest?.phone || '',
+      batch: candidate?.batch || digest?.batch || '',
+      institution: candidate?.institution || digest?.institution || '',
+      skills: candidate?.skills?.length ? candidate.skills : (digest?.skills || []),
+      registeredAt: candidate?.registeredAt || user.createdAt || '',
+      lastActiveAt: candidate?.lastActiveAt || user.lastLoginAt || '',
+      lastLoginAt: user.lastLoginAt || '',
+      userId: candidate?.userId || user.id || '',
+      signedIn: true,
+    });
+    digestIndex.delete(email);
+  }
+  // A digest profile whose user row is gone still counts as a registered student.
+  for (const [email, digest] of digestIndex) {
+    if (rows.has(email)) continue;
+    rows.set(email, {
+      id: digest.userId,
+      email,
+      fullName: digest.fullName || '',
+      phone: digest.phone || '',
+      batch: digest.batch || '',
+      institution: digest.institution || '',
+      skills: digest.skills || [],
+      registeredAt: digest.updatedAt || '',
+      lastActiveAt: digest.updatedAt || '',
+      lastLoginAt: digest.updatedAt || '',
+      userId: digest.userId || '',
+      signedIn: true,
+    });
+  }
+  return [...rows.values()];
+}
+
+// Remove one person from the database: billing account, sessions, candidate
+// row, digest profile, campaigns, Gmail token and the local Chrome profile.
+function deleteAccountByEmail(rawEmail) {
+  const email = cleanString(rawEmail, 200).toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { error: 'A valid email address is required.', status: 400 };
+  }
+  const user = findUserByEmail(email);
+  const digestIndex = readDigestProfileIndex();
+  const digest = digestIndex.get(email) || null;
+  const candidate = readCandidates().find((entry) => String(entry.email || '').trim().toLowerCase() === email) || null;
+  if (!user && !candidate && !digest) {
+    return { error: 'No user or candidate found with this email.', status: 404 };
+  }
+  const userId = user?.id || candidate?.userId || digest?.userId || '';
+  const removed = { user: false, candidate: false, sessions: 0, subscriptions: 0, grants: 0, campaigns: 0, digestProfile: 0, gmailToken: false, sessionProfile: false };
+
+  if (candidate) {
+    writeCandidates(readCandidates().filter((entry) => String(entry.email || '').trim().toLowerCase() !== email));
+    removed.candidate = true;
+  }
+  if (isMongoActive()) {
+    CandidateModel.deleteOne({ email }).catch(() => {});
+  }
+
+  if (userId) {
+    if (user) {
+      mutateBilling('users', (users) => users.filter((entry) => entry.id !== userId));
+      removed.user = true;
+    }
+    const sessionsBefore = (readBilling('sessions') || []).length;
+    mutateBilling('sessions', (sessions) => sessions.filter((entry) => entry.userId !== userId));
+    removed.sessions = Math.max(0, sessionsBefore - (readBilling('sessions') || []).length);
+    mutateBilling('subscriptions', (subs) => subs.filter((entry) => entry.userId !== userId));
+    mutateBilling('grants', (grants) => grants.filter((entry) => entry.userId !== userId));
+    mutateBilling('usage', (usage) => {
+      const next = { ...(usage || {}) };
+      delete next[userId];
+      return next;
+    });
+    removed.digestProfile = deleteUserDigestProfile(userId) ? 1 : 0;
+    try { removed.campaigns = campaignStore.removeByUser(userId); } catch { /* keep going */ }
+    try {
+      const gmailStore = readGmailStore();
+      if (Object.prototype.hasOwnProperty.call(gmailStore.users, userId)) {
+        delete gmailStore.users[userId];
+        writeGmailStore(gmailStore);
+        removed.gmailToken = true;
+      }
+    } catch { /* keep going */ }
+    try {
+      const safeId = String(userId).replace(/[^a-zA-Z0-9._-]/g, '');
+      const profileDir = safeId ? path.join(__dirname, 'sessions', safeId) : '';
+      if (profileDir && fs.existsSync(profileDir)) {
+        fs.rmSync(profileDir, { recursive: true, force: true });
+        removed.sessionProfile = true;
+      }
+    } catch { /* keep going */ }
+  }
+
+  try {
+    audit({
+      action: 'candidate_deleted',
+      userId,
+      userEmail: email,
+      reason: 'Deleted from the admin Candidates list',
+      meta: removed,
+    });
+  } catch { /* audit is best effort */ }
+  return { ok: true, email, removed };
+}
+
 app.get('/api/candidates', (req, res) => {
-  const rawCandidates = readCandidates();
-  const all = rawCandidates.map(candidateForClient);
+  const all = allCandidateRows();
+  const rawCandidates = all;
   const batch = normalizeBatch(req.query.batch);
   const search = cleanString(req.query.search, 120).toLowerCase();
 
@@ -4993,6 +5144,18 @@ app.get('/api/candidates', (req, res) => {
     ...summary,
     filters: { batch: batch || 'ALL', search },
   });
+});
+
+app.delete('/api/candidates/:email', (req, res) => {
+  try {
+    const email = decodeURIComponent(req.params.email || '');
+    const result = deleteAccountByEmail(email);
+    if (result.error) return res.status(result.status || 400).json({ error: result.error });
+    res.json(result);
+  } catch (err) {
+    console.error('[candidates] delete failed:', err?.message || err);
+    res.status(500).json({ error: 'Could not delete this user. Try again.' });
+  }
 });
 
 // ─── Admin: broadcast a batch email (individual sends, never a shared To list) ───

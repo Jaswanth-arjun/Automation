@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { profileStore, resumeStore, candidateStore, getUserName } from '../lib/api';
 import { DEFAULT_PROFILE } from '../lib/mockData';
+import { graduationYearFrom, resolveGraduationBatch } from '../lib/educationYears';
 import JobProfileSection from '../components/JobProfileSection';
 import './Profile.css';
 
@@ -217,14 +218,30 @@ export default function Profile() {
       });
       return entries;
     };
+    // Each project is a title line (often "Name – Subtitle" or ending with a
+    // GitHub link) followed by description sentences. The old parser only
+    // started a new entry on an em dash, so resumes that use an en dash or a
+    // trailing "GitHub" merged every project into the first one.
     const parseProjects = (section) => {
       const entries = [];
-      section.forEach(line => {
+      const looksLikeTitle = (line, next) => {
+        if (/[.!?]$/.test(line)) return false;
+        if (/\b(?:github|gitlab|bitbucket|live demo|demo|link|repo|repository)\s*$/i.test(line)) return true;
+        if (/\s[–—-]\s/.test(line) && line.length <= 140) return true;
+        return line.length <= 90 && /^[A-Z0-9]/.test(line) && (!next || /[.!?]$/.test(next));
+      };
+      section.forEach((line, index) => {
         const clean = cleanPdfText(line);
         if (!clean) return;
-        if (/—/.test(clean) || !entries.length) {
-          const parts = clean.split(/\s+—\s+/);
-          entries.push({ title: parts[0] || clean, description: '', technologies: parts[1] || '', link: '' });
+        const next = cleanPdfText(section[index + 1] || '');
+        if (!entries.length || looksLikeTitle(clean, next)) {
+          const withoutLink = clean.replace(/\s*\|?\s*(?:github|gitlab|bitbucket|live demo|demo|link|repo|repository)\s*$/i, '').trim() || clean;
+          const parts = withoutLink.split(/\s+[–—-]\s+/);
+          const rest = parts.slice(1).join(' – ').trim();
+          // "Course Automation AI Agent – PHP, Python, Flask, MySQL": a short
+          // comma list after the dash is the tech stack, not part of the name.
+          const techLike = rest && rest.split(',').length >= 2 && rest.length <= 80 && !/\b(platform|application|app|agent|system|tool|website|web app)\b/i.test(rest) ? rest : '';
+          entries.push({ title: withoutLink, description: '', technologies: techLike, link: '' });
         } else {
           entries[entries.length - 1].description = `${entries[entries.length - 1].description} ${clean}`.trim();
         }
@@ -234,12 +251,34 @@ export default function Profile() {
     const educationLines = sectionLines('education');
     const experienceLines = sectionLines('experience|work experience|professional experience|internships?');
     const projectLines = sectionLines('projects?|personal projects');
-    const education = [];
-    for (let i = 0; i < educationLines.length; i += 2) {
-      const degreeLine = cleanPdfText(educationLines[i]);
-      const institutionLine = cleanPdfText(educationLines[i + 1] || '');
-      education.push({ institution: institutionLine, degree: degreeLine.replace(/\s*\|.*$/, '').replace(/\s+20\d{2}\s*$/, '').trim(), branch: degreeLine.match(/in\s+(.+?)(?:\s*\||\s*$)/i)?.[1] || '', graduationYear: degreeLine.match(/20\d{2}/)?.[0] || '', cgpa: degreeLine.match(/(?:cgpa|percentage)\s*:\s*[^|]+/i)?.[0] || '' });
-    }
+    // Education dates are ranges ("2023 – 2027"): the graduation year is the
+    // END year, so a 2027 pass-out is never filed as the 2023 batch. Entries are
+    // grouped by their degree line because CGPA / date lines can be on their own
+    // row in the PDF.
+    const degreeHint = /\b(b\.?tech|b\.?e\b|bachelor|b\.?sc|bsc|bca|m\.?tech|m\.?e\b|master|mba|mca|intermediate|higher secondary|12th|10th|ssc|diploma|phd|doctorate)\b/i;
+    const grouped = [];
+    let entry = null;
+    educationLines.map(cleanPdfText).filter(Boolean).forEach((line) => {
+      if (degreeHint.test(line) || !entry) {
+        if (entry) grouped.push(entry);
+        entry = { degreeRaw: line, institution: '', extra: [] };
+        return;
+      }
+      const isScoreOrDate = /(?:cgpa|gpa|percentage|grade)\b/i.test(line) || /^(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}$/.test(line);
+      if (!entry.institution && !isScoreOrDate) entry.institution = line;
+      else entry.extra.push(line);
+    });
+    if (entry) grouped.push(entry);
+    const education = grouped.map(({ degreeRaw, institution, extra }) => {
+      const all = [degreeRaw, institution, ...extra].join(' ');
+      return {
+        institution,
+        degree: degreeRaw.replace(/\s*\|.*$/, '').replace(/\s*(?:19|20)\d{2}\s*(?:[-–—]\s*(?:19|20)\d{2})?\s*$/, '').trim(),
+        branch: degreeRaw.match(/\bin\s+(.+?)(?:\s*\||\s*$)/i)?.[1]?.replace(/\s*(?:19|20)\d{2}.*$/, '').trim() || '',
+        graduationYear: graduationYearFrom(all),
+        cgpa: (all.match(/(?:cgpa|gpa|percentage)\s*[:\-]?\s*[^|]+/i) || [])[0]?.trim() || '',
+      };
+    }).filter(item => item.degree || item.institution);
     const experience = parseExperience(experienceLines);
     const projects = parseProjects(projectLines).map(entry => ({ ...entry, technologies: entry.technologies || skills.filter(skill => `${entry.title} ${entry.description}`.toLowerCase().includes(skill.toLowerCase())).join(', ') }));
     const urls = [...new Set([...(extractedLinks || []), ...(source.match(/https?:\/\/[^\s)]+/gi) || [])])];
@@ -252,8 +291,56 @@ export default function Profile() {
     });
     if (/linkedin/i.test(source) && !links.linkedin) links.linkedin = urls.find(url => /linkedin/i.test(url)) || 'https://www.linkedin.com';
     if (/github/i.test(source) && !links.github) links.github = urls.find(url => /github/i.test(url)) || 'https://github.com';
-    return { ...current, fullName: nameCandidate, email, phone, location: locationCandidate, batch: current.batch || education.find(item => item.graduationYear)?.graduationYear || '', skills: skills.length ? skills : current.skills, education, experience: experience.length ? experience : current.experience, projects: projects.length ? projects : current.projects, links };
+    return { ...current, fullName: nameCandidate, email, phone, location: locationCandidate, batch: resolveGraduationBatch({ education, batch: current.batch }) || current.batch || '', skills: skills.length ? skills : current.skills, education, experience: experience.length ? experience : current.experience, projects: projects.length ? projects : current.projects, links };
   };
+
+  // Repair data saved by the old resume parser:
+  //  • education year read the first year of "2023 – 2027" (2027 pass-out filed
+  //    in the 2023 batch);
+  //  • projects were merged into one entry when the title used an en dash or a
+  //    trailing "GitHub" link.
+  // Only values the stored resume clearly states are changed.
+  useEffect(() => {
+    const resumeText = profile.resume?.text;
+    if (!resumeText) return;
+    const parsed = parseResumeText(resumeText, profile, profile.resume.links || []);
+    let changed = false;
+
+    let nextEducation = Array.isArray(profile.education) ? profile.education : [];
+    let nextBatch = profile.batch;
+    if (nextEducation.length && /(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}/.test(resumeText)) {
+      const parsedList = Array.isArray(parsed.education) ? parsed.education : [];
+      nextEducation = nextEducation.map((item) => {
+        const match = parsedList.find((candidate) => {
+          const a = `${item.degree || ''} ${item.institution || ''}`.toLowerCase();
+          const b = `${candidate.degree || ''} ${candidate.institution || ''}`.toLowerCase();
+          return a && b && (a.includes(b) || b.includes(a));
+        });
+        if (!match?.graduationYear) return item;
+        if (Number(match.graduationYear) <= Number(graduationYearFrom(item.graduationYear) || 0)) return item;
+        changed = true;
+        return { ...item, graduationYear: match.graduationYear };
+      });
+      nextBatch = resolveGraduationBatch({ education: nextEducation, batch: profile.batch }) || profile.batch;
+      if (nextBatch !== profile.batch) changed = true;
+    }
+
+    const storedProjects = Array.isArray(profile.projects) ? profile.projects : [];
+    const parsedProjects = Array.isArray(parsed.projects) ? parsed.projects : [];
+    let nextProjects = storedProjects;
+    if (parsedProjects.length > storedProjects.length && storedProjects.length <= 1) {
+      nextProjects = parsedProjects;
+      changed = true;
+    }
+
+    if (!changed) return;
+    const updated = { ...profile, education: nextEducation, batch: nextBatch, projects: nextProjects };
+    profileStore.save(updated);
+    setProfile(updated);
+    candidateStore.syncProfile(updated).catch(() => {});
+    // Run once for the profile loaded at mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleExtractResume = async (event) => {
     const file = event.target.files?.[0];

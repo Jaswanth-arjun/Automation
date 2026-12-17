@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T00:00:00.000Z",
+  "updatedAt": "2026-12-17T08:59:55.550Z",
   "notes": "Verified public ATS board tokens. Providers: Greenhouse, Lever, Ashby, SmartRecruiters. Do not add unverified tokens; the collector records failures per source.",
   "sources": [
     {
@@ -946,6 +946,254 @@
       "name": "Continental",
       "enabled": true,
       "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:vercel",
+      "provider": "greenhouse",
+      "token": "vercel",
+      "name": "Vercel",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:truecaller",
+      "provider": "greenhouse",
+      "token": "truecaller",
+      "name": "Truecaller",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:porter",
+      "provider": "greenhouse",
+      "token": "porter",
+      "name": "Porter",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:affirm",
+      "provider": "greenhouse",
+      "token": "affirm",
+      "name": "Affirm",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:intercom",
+      "provider": "greenhouse",
+      "token": "intercom",
+      "name": "Intercom",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:mixpanel",
+      "provider": "greenhouse",
+      "token": "mixpanel",
+      "name": "Mixpanel",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:sendbird",
+      "provider": "greenhouse",
+      "token": "sendbird",
+      "name": "Sendbird",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:fastly",
+      "provider": "greenhouse",
+      "token": "fastly",
+      "name": "Fastly",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:netlify",
+      "provider": "greenhouse",
+      "token": "netlify",
+      "name": "Netlify",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:slice",
+      "provider": "greenhouse",
+      "token": "slice",
+      "name": "Slice",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:druva",
+      "provider": "greenhouse",
+      "token": "druva",
+      "name": "Druva",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:observeai",
+      "provider": "greenhouse",
+      "token": "observeai",
+      "name": "Observeai",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "lever:zeta",
+      "provider": "lever",
+      "token": "zeta",
+      "name": "Zeta",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:temporal",
+      "provider": "ashby",
+      "token": "temporal",
+      "name": "Temporal",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:sentry",
+      "provider": "ashby",
+      "token": "sentry",
+      "name": "Sentry",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:plaid",
+      "provider": "ashby",
+      "token": "plaid",
+      "name": "Plaid",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:baseten",
+      "provider": "ashby",
+      "token": "baseten",
+      "name": "Baseten",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:sarvam",
+      "provider": "ashby",
+      "token": "sarvam",
+      "name": "Sarvam",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:krea",
+      "provider": "ashby",
+      "token": "krea",
+      "name": "Krea",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:atlan",
+      "provider": "ashby",
+      "token": "atlan",
+      "name": "Atlan",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:fuse",
+      "provider": "ashby",
+      "token": "fuse",
+      "name": "Fuse",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:tavus",
+      "provider": "ashby",
+      "token": "tavus",
+      "name": "Tavus",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:arcade",
+      "provider": "ashby",
+      "token": "arcade",
+      "name": "Arcade",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:e2b",
+      "provider": "ashby",
+      "token": "e2b",
+      "name": "E2b",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:openrouter",
+      "provider": "ashby",
+      "token": "openrouter",
+      "name": "Openrouter",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:fireworks",
+      "provider": "ashby",
+      "token": "fireworks",
+      "name": "Fireworks",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:cerebras",
+      "provider": "ashby",
+      "token": "cerebras",
+      "name": "Cerebras",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:artisan",
+      "provider": "ashby",
+      "token": "artisan",
+      "name": "Artisan",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:phantom",
+      "provider": "ashby",
+      "token": "phantom",
+      "name": "Phantom",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:multiverse",
+      "provider": "ashby",
+      "token": "multiverse",
+      "name": "Multiverse",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "ashby:scalar",
+      "provider": "ashby",
+      "token": "scalar",
+      "name": "Scalar",
+      "enabled": true,
+      "addedAt": "2026-12-17T08:59:55.550Z"
     }
   ]
 }

@@ -14,13 +14,6 @@ import ActivityTable from '../components/ActivityTable';
 import ConnectAccounts from '../components/ConnectAccounts';
 import CompanyLogo from '../components/CompanyLogo';
 
-const shortDate = (value) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-};
-
 const sameRole = (left, right) => (
   String(left?.company || '').trim().toLowerCase() === String(right?.company || '').trim().toLowerCase()
   && String(left?.title || '').trim().toLowerCase() === String(right?.title || '').trim().toLowerCase()
@@ -374,56 +367,6 @@ export default function Dashboard() {
           ))}
         </div>
       </section>
-
-      {appliedJobs.length > 0 && (
-        <section className="dash-section applied-jobs-section">
-          <div className="section-header">
-            <h2>Applied Jobs</h2>
-            <button className="btn-ghost" onClick={() => navigate('/dashboard/applications')}>
-              Job Tracker <ArrowRight size={14} />
-            </button>
-          </div>
-          <div className="top-matches-grid">
-            {appliedJobs.map((job) => (
-              <article
-                key={job.applicationId || job.id}
-                className={`match-card is-applied ${job.closed ? 'is-closed' : ''}`}
-                onClick={() => (job.id ? navigate(`/dashboard/jobs/${job.id}`) : navigate('/dashboard/applications'))}
-              >
-                <div className="match-card-header-row">
-                  <CompanyLogo job={job} />
-                  <span className={`job-applied-badge ${job.closed ? 'is-closed' : ''}`}>
-                    {job.closed ? 'Closed · Applied' : (job.applicationStatus || 'Applied')}
-                  </span>
-                </div>
-                <div className="match-card-body">
-                  <h4 title={job.title}>{job.title}</h4>
-                  <p>{job.company} · {job.location || 'Remote'}</p>
-                  <p className="applied-job-note">
-                    {job.closed
-                      ? `Posting closed${job.expiresAt ? ` · kept until ${shortDate(job.expiresAt)}` : ''}`
-                      : job.deadlineAt
-                        ? `Application deadline ${shortDate(job.deadlineAt)}`
-                        : `Applied ${shortDate(job.appliedAt)}`}
-                  </p>
-                </div>
-                <div className="match-card-actions">
-                  <button
-                    className="match-card-apply-btn is-applied"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (job.id) navigate(`/dashboard/jobs/${job.id}`);
-                      else navigate('/dashboard/applications');
-                    }}
-                  >
-                    View application <ArrowRight size={13} />
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
 
       <ActivityTable
         jobs={[...scored, ...appliedJobs]}

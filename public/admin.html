@@ -42,17 +42,47 @@
           <span class="stat-value" id="jobsCountBadge">0</span>
           <span class="stat-label">active postings</span>
         </div>
-        <a href="#candidatesSection" class="btn btn-outline btn-sm">Candidates ↓</a>
-        <a href="#jobAutomationSection" class="btn btn-outline btn-sm">Job feed ↓</a>
-        <a href="#subscriptionsSection" class="btn btn-outline btn-sm">Subscriptions ↓</a>
         <a href="/" class="btn btn-outline btn-sm" id="backToDashboardBtn">← Back to dashboard</a>
       </div>
     </div>
   </header>
 
-  <main class="admin-container">
-    <div class="admin-grid">
-      <!-- ── Left: create a posting ── -->
+  <div class="admin-shell">
+    <aside class="admin-sidebar" aria-label="Admin menu">
+      <span class="admin-sidebar-label">Menu</span>
+      <button type="button" class="admin-nav-item is-active" data-page="post-job">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        Post a job
+      </button>
+      <button type="button" class="admin-nav-item" data-page="postings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        All postings
+      </button>
+      <button type="button" class="admin-nav-item" data-page="contacts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Employee contacts
+      </button>
+      <button type="button" class="admin-nav-item" data-page="candidates">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>
+        Candidates
+      </button>
+      <button type="button" class="admin-nav-item" data-page="job-feed">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        Job feed &amp; digest
+      </button>
+      <button type="button" class="admin-nav-item" data-page="subscriptions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+        Subscriptions
+      </button>
+      <div class="admin-nav-sep"></div>
+      <a href="/" class="admin-nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        Back to dashboard
+      </a>
+    </aside>
+    <main class="admin-container">
+      <div class="admin-page is-active" data-page="post-job" id="page-post-job">
+      <!-- ── Create a posting ── -->
       <section class="card post-card">
         <div class="card-head">
           <div>
@@ -206,8 +236,11 @@
         </form>
       </section>
 
-      <!-- ── Right: postings ── -->
-      <aside class="card jobs-list-card">
+      </div>
+
+      <div class="admin-page" data-page="postings" id="page-postings">
+      <!-- ── All postings ── -->
+      <aside class="card jobs-list-card" id="postingsSection">
         <div class="card-head">
           <div>
             <h2>All job postings</h2>
@@ -222,10 +255,11 @@
           </div>
         </div>
       </aside>
-    </div>
+      </div>
 
+      <div class="admin-page" data-page="contacts" id="page-contacts">
     <!-- ── Contacts ── -->
-    <section class="card contacts-card">
+    <section class="card contacts-card" id="contactsSection">
       <div class="card-head contacts-head">
         <div>
           <h2>Employee contacts</h2>
@@ -273,6 +307,9 @@
       </div>
     </section>
 
+      </div>
+
+      <div class="admin-page" data-page="candidates" id="page-candidates">
     <!-- ── Candidates ── -->
     <section class="card candidates-card" id="candidatesSection">
       <div class="card-head contacts-head">
@@ -299,6 +336,7 @@
               <th>Batch</th>
               <th class="hide-sm">Top skills</th>
               <th class="hide-sm">Registered</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody id="candidatesBody"></tbody>
@@ -352,6 +390,9 @@
       </div>
     </section>
 
+      </div>
+
+      <div class="admin-page" data-page="job-feed" id="page-job-feed">
     <!-- ── Automatic fresher job feed + daily digest ── -->
     <section class="card contacts-card" id="jobAutomationSection">
       <div class="card-head contacts-head">
@@ -392,6 +433,9 @@
       </div>
     </section>
 
+      </div>
+
+      <div class="admin-page" data-page="subscriptions" id="page-subscriptions">
     <!-- ── Subscriptions & premium control ── -->
     <section class="card subs-card" id="subscriptionsSection">
       <div class="card-head contacts-head">
@@ -575,7 +619,9 @@
         </div>
       </div>
     </section>
-  </main>
+      </div>
+    </main>
+  </div>
 
   <!-- Grant premium modal -->
   <div class="subs-modal hidden" id="grantModal" role="dialog" aria-modal="true" aria-labelledby="grantTitle">

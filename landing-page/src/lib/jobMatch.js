@@ -1,3 +1,5 @@
+import { graduationYearFrom } from './educationYears.js';
+
 /**
  * Job Match Engine — personalised, evidence-based match scoring.
  *
@@ -652,7 +654,7 @@ export function buildUserEvidence(profile, resume) {
     institution: item.institution || '',
     degree: item.degree || '',
     branch: item.branch || '',
-    graduationYear: Number(String(item.graduationYear || '').match(/\d{4}/)?.[0]) || null,
+    graduationYear: Number(graduationYearFrom(item.graduationYear || item.dates)) || null,
     cgpa: item.cgpa || '',
   }));
 
@@ -687,7 +689,7 @@ export function buildUserEvidence(profile, resume) {
 
   const evidenceText = `${profileText}\n${resumeText}`;
   const batchYears = (String(safeProfile.batch || '').match(/\b20\d{2}\b/g) || [])
-    .map(Number)
+    .map((year) => Number(graduationYearFrom(year)))
     .filter((year) => year >= 2015 && year <= 2035);
   const graduationYears = [...new Set([
     ...education.map((item) => item.graduationYear).filter(Boolean),
