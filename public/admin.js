@@ -1770,6 +1770,216 @@ document.addEventListener('DOMContentLoaded', async () => {
     userModal.classList.add('hidden');
   });
 
+  /* ─── Automatic job feed + daily digest controls ─── */
+  const jobFeedStatusBadge = document.getElementById('jobFeedStatusBadge');
+  const jobAutomationStatus = document.getElementById('jobAutomationStatus');
+  const jobAutomationSummary = document.getElementById('jobAutomationSummary');
+  const jobFeedSources = document.getElementById('jobFeedSources');
+  const jobFeedDryRun = document.getElementById('jobFeedDryRun');
+  const jobFeedRunBtn = document.getElementById('jobFeedRunBtn');
+  const jobFeedRefreshBtn = document.getElementById('jobFeedRefreshBtn');
+  const jobDigestPreviewBtn = document.getElementById('jobDigestPreviewBtn');
+  const jobDigestSendBtn = document.getElementById('jobDigestSendBtn');
+  const jobDigestForce = document.getElementById('jobDigestForce');
+  const reviewQueueList = document.getElementById('reviewQueueList');
+  const reviewQueueCount = document.getElementById('reviewQueueCount');
+  const reviewQueueRefreshBtn = document.getElementById('reviewQueueRefreshBtn');
+
+  function setJobAutomationStatus(message, isError = false) {
+    if (!jobAutomationStatus) return;
+    jobAutomationStatus.textContent = message || '';
+    jobAutomationStatus.classList.toggle('hidden', !message);
+    jobAutomationStatus.classList.toggle('is-error', Boolean(isError));
+  }
+
+  async function jobAdminJson(url, options = {}) {
+    const res = await fetch(url, {
+      cache: 'no-store',
+      ...options,
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const error = new Error(data.error || `Request failed (${res.status})`);
+      error.status = res.status;
+      error.payload = data;
+      throw error;
+    }
+    return data;
+  }
+
+  function renderJobAutomationSummary(feed, digest) {
+    if (!jobAutomationSummary) return;
+    const last = feed.lastRun;
+    const failed = Array.isArray(last?.sources) ? last.sources.filter((source) => !source.ok) : [];
+    const lines = [];
+    lines.push(`<strong>Feed:</strong> ${feed.jobs.total} jobs (${feed.jobs.auto} auto) · ${feed.sources.enabled} enabled sources · ${feed.review.pending} pending review`);
+    if (last) {
+      lines.push(`Last collection: ${escapeHtml(new Date(last.finishedAt || last.startedAt).toLocaleString())}${last.dryRun ? ' (dry run)' : ''} · ${last.totals?.published || 0} published · ${last.totals?.queued || 0} queued · ${last.totals?.expired || 0} expired · ${failed.length} source failures`);
+    } else {
+      lines.push('No collection has run yet.');
+    }
+    if (digest) {
+      const smtp = digest.smtp?.configured ? `${digest.smtp.provider} (${digest.smtp.fromEmail})` : 'NOT CONFIGURED';
+      lines.push(`<strong>Digest:</strong> ${digest.users} users · ${digest.profilesSynced} synced profiles · threshold ${digest.threshold}% · ${escapeHtml(digest.timezone)} · ${digest.hour}:00 · today sent ${digest.today?.sent || 0} / failed ${digest.today?.failed || 0}`);
+      lines.push(`SMTP: ${escapeHtml(smtp)}${digest.lastRun ? ` · last run ${escapeHtml(new Date(digest.lastRun.at).toLocaleString())} (${digest.lastRun.sent || 0} sent, ${digest.lastRun.failed || 0} failed)` : ''}`);
+    }
+  }
+
+  async function loadReviewQueue() {
+    if (!reviewQueueList) return;
+    try {
+      const data = await jobAdminJson('/api/admin/job-feed/review?status=pending&limit=100');
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (reviewQueueCount) reviewQueueCount.textContent = `(${data.counts?.pending || items.length} pending)`;
+      if (!items.length) {
+        reviewQueueList.innerHTML = '<div class="empty-state"><span class="empty-icon">📋</span><p>No pending review items.</p></div>';
+        return;
+      }
+      reviewQueueList.innerHTML = items.map((item) => {
+        const job = item.job || {};
+        const skills = Array.isArray(job.mustHaveSkills) ? job.mustHaveSkills.slice(0, 6).join(', ') : '';
+        const confidence = job.ingestion?.confidence || 'unknown';
+        const reason = job.ingestion?.reason || '';
+        const location = job.filters?.location || '';
+        const apply = job.applyLink || '';
+        return `
+          <div class="contact-item" style="align-items:flex-start;gap:12px;">
+            <div class="contact-info" style="min-width:0;flex:1;">
+              <strong>${escapeHtml(job.role || 'Fresher role')} · ${escapeHtml(job.company || 'Company')}</strong>
+              <div class="contact-meta">${escapeHtml([location, confidence + ' confidence', reason, item.sourceId].filter(Boolean).join(' · '))}</div>
+              ${skills ? `<div class="contact-details">Skills: ${escapeHtml(skills)}</div>` : ''}
+              ${apply ? `<div class="contact-details"><a href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer">View original posting</a></div>` : ''}
+              <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm review-approve" data-id="${escapeHtml(item.id)}">Approve &amp; publish</button>
+                <button type="button" class="btn btn-ghost btn-sm review-reject" data-id="${escapeHtml(item.id)}">Reject</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+      reviewQueueList.querySelectorAll('.review-approve').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await jobAdminJson(`/api/admin/job-feed/review/${encodeURIComponent(btn.dataset.id)}/approve`, { method: 'POST', body: '{}' });
+            showToast('Job approved and published.');
+            await loadJobAutomation();
+          } catch (err) {
+            setJobAutomationStatus(err.message, true);
+            btn.disabled = false;
+          }
+        });
+      });
+      reviewQueueList.querySelectorAll('.review-reject').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await jobAdminJson(`/api/admin/job-feed/review/${encodeURIComponent(btn.dataset.id)}/reject`, { method: 'POST', body: JSON.stringify({ reason: 'Rejected from admin review queue' }) });
+            showToast('Job rejected.');
+            await loadJobAutomation();
+          } catch (err) {
+            setJobAutomationStatus(err.message, true);
+            btn.disabled = false;
+          }
+        });
+      });
+    } catch (err) {
+      reviewQueueList.innerHTML = `<div class="empty-state"><p>${escapeHtml(err.message || 'Could not load review queue.')}</p></div>`;
+    }
+  }
+
+  async function loadJobAutomation() {
+    try {
+      const [feed, digest] = await Promise.all([
+        jobAdminJson('/api/admin/job-feed/status'),
+        jobAdminJson('/api/admin/job-digest/status').catch(() => null),
+      ]);
+      if (jobFeedStatusBadge) {
+        jobFeedStatusBadge.textContent = `${feed.sources.enabled} sources · ${feed.jobs.total} jobs${feed.running ? ' · collecting…' : ''}`;
+      }
+      renderJobAutomationSummary(feed, digest);
+      await loadReviewQueue();
+      if (typeof fetchJobs === 'function') fetchJobs();
+    } catch (err) {
+      if (jobFeedStatusBadge) jobFeedStatusBadge.textContent = 'Status error';
+      setJobAutomationStatus(err.message || 'Could not load job automation status.', true);
+    }
+  }
+
+  if (jobFeedRunBtn) {
+    jobFeedRunBtn.addEventListener('click', async () => {
+      const dryRun = Boolean(jobFeedDryRun?.checked);
+      jobFeedRunBtn.disabled = true;
+      setJobAutomationStatus(dryRun ? 'Running collection dry-run…' : 'Collecting fresher jobs from public ATS boards…');
+      try {
+        const summary = await jobAdminJson('/api/admin/job-feed/collect', {
+          method: 'POST',
+          body: JSON.stringify({ dryRun, sourceFilter: jobFeedSources?.value.trim() || '' }),
+        });
+        const t = summary.totals || {};
+        setJobAutomationStatus(`Collection ${dryRun ? 'dry run ' : ''}done: ${t.published || 0} published, ${t.queued || 0} queued, ${t.expired || 0} expired, ${t.sourcesFailed || 0} failed sources.`);
+        await loadJobAutomation();
+      } catch (err) {
+        setJobAutomationStatus(err.message || 'Collection failed.', true);
+      } finally {
+        jobFeedRunBtn.disabled = false;
+      }
+    });
+  }
+
+  if (jobFeedRefreshBtn) jobFeedRefreshBtn.addEventListener('click', () => { setJobAutomationStatus(''); loadJobAutomation(); });
+  if (reviewQueueRefreshBtn) reviewQueueRefreshBtn.addEventListener('click', () => loadReviewQueue());
+
+  if (jobDigestPreviewBtn) {
+    jobDigestPreviewBtn.addEventListener('click', async () => {
+      jobDigestPreviewBtn.disabled = true;
+      setJobAutomationStatus('Building today\'s digest preview…');
+      try {
+        const summary = await jobAdminJson('/api/admin/job-digest/preview', { method: 'POST', body: '{}' });
+        const results = Array.isArray(summary.results) ? summary.results : [];
+        const lines = results.slice(0, 8).map((item) => {
+          const matches = (item.topMatches || []).map((m) => `${m.score ?? '?'}% ${escapeHtml(m.role)} @ ${escapeHtml(m.company)}`).join('; ');
+          return `<div>• ${escapeHtml(item.email)} — ${item.postedTodayCount || 0} jobs today, ${item.strongMatchCount || 0} strong matches${matches ? ` (${matches})` : ''}${item.alreadySent ? ' · already sent' : ''}</div>`;
+        });
+        setJobAutomationStatus(`Preview: ${summary.processed || 0} user${summary.processed === 1 ? '' : 's'}, threshold ${summary.threshold || 70}%, no emails sent.`);
+        if (jobAutomationSummary) {
+          jobAutomationSummary.insertAdjacentHTML('beforeend', `<div style="margin-top:10px;padding:10px;border:1px solid #e5e7eb;border-radius:8px;background:#fafafa;">${lines.join('') || 'No users to preview.'}</div>`);
+        }
+      } catch (err) {
+        setJobAutomationStatus(err.message || 'Preview failed.', true);
+      } finally {
+        jobDigestPreviewBtn.disabled = false;
+      }
+    });
+  }
+
+  if (jobDigestSendBtn) {
+    jobDigestSendBtn.addEventListener('click', async () => {
+      const force = Boolean(jobDigestForce?.checked);
+      if (!confirm(force ? 'Force resend today\'s digest to all users?' : 'Send today\'s digest emails now?')) return;
+      jobDigestSendBtn.disabled = true;
+      setJobAutomationStatus('Sending digest emails…');
+      try {
+        const summary = await jobAdminJson('/api/admin/job-digest/send', {
+          method: 'POST',
+          body: JSON.stringify({ force }),
+        });
+        setJobAutomationStatus(`Digest run: ${summary.sent || 0} sent, ${summary.skipped || 0} skipped, ${summary.failed || 0} failed${summary.dryRun ? ' (dry run)' : ''}.`, Boolean(summary.failed));
+        await loadJobAutomation();
+      } catch (err) {
+        const payload = err.payload || {};
+        if (payload.code === 'SMTP_NOT_CONFIGURED') {
+          setJobAutomationStatus('SMTP is not configured. Add COMPANY_MAIL_PASS or GMAIL_USER + GMAIL_APP_PASS to .env, then restart the server.', true);
+        } else {
+          const failed = (payload.results || []).filter((r) => r.status === 'failed').map((r) => r.error).filter(Boolean);
+          setJobAutomationStatus(`${err.message}${failed.length ? ` (${failed[0]})` : ''}`, true);
+        }
+      } finally {
+        jobDigestSendBtn.disabled = false;
+      }
+    });
+  }
+
   loadBilling();
 
   // ─── Toast ───

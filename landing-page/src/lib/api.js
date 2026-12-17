@@ -1,5 +1,5 @@
-import { readScoped, writeScoped } from './accountStorage';
-import { DEFAULT_PROFILE } from './mockData';
+import { readScoped, writeScoped, currentAccountId } from './accountStorage.js';
+import { DEFAULT_PROFILE } from './mockData.js';
 
 const HAMZOOH_API = '';
 const LINKEDIN_API = '/linkedin-api';
@@ -279,6 +279,141 @@ export const candidateStore = {
   },
   sentBroadcasts() {
     return apiFetch(HAMZOOH_API, '/api/admin/sent-broadcasts');
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Daily job digest sync                                               */
+/* ------------------------------------------------------------------ */
+
+const DIGEST_DATA_URL_RE = /data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi;
+
+function digestText(value, max = 500) {
+  return String(value ?? '').replace(DIGEST_DATA_URL_RE, ' ').trim().slice(0, max);
+}
+
+function digestUrl(value) {
+  const raw = digestText(value, 500);
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    return /^https?:$/i.test(url.protocol) ? url.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+function digestStringList(value, max = 80) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .slice(0, max)
+    .map((item) => digestText(typeof item === 'string' ? item : item?.name, 80))
+    .filter(Boolean);
+}
+
+/** Build a compact digest payload without PDF/base64 blobs. */
+export function buildDigestPayload(profile, resume) {
+  const src = profile && typeof profile === 'object' ? profile : {};
+  const links = src.links && typeof src.links === 'object' ? src.links : {};
+  const prefs = src.preferences && typeof src.preferences === 'object' ? src.preferences : {};
+  const cleanProfile = {
+    fullName: digestText(src.fullName, 120),
+    email: digestText(src.email, 160).toLowerCase(),
+    phone: digestText(src.phone, 40),
+    location: digestText(src.location, 120),
+    batch: digestText(src.batch, 20),
+    yearsOfExperience: Number.isFinite(Number(src.yearsOfExperience)) ? Number(src.yearsOfExperience) : 0,
+    skills: digestStringList(src.skills, 100),
+    education: Array.isArray(src.education)
+      ? src.education.slice(0, 12).map((item) => ({
+          institution: digestText(item?.institution, 160),
+          degree: digestText(item?.degree, 120),
+          branch: digestText(item?.branch || item?.field || item?.specialization, 120),
+          graduationYear: digestText(item?.graduationYear || item?.endYear || item?.year, 20),
+          cgpa: digestText(item?.cgpa || item?.grade || item?.percentage, 30),
+        })).filter((item) => item.institution || item.degree || item.branch || item.graduationYear)
+      : [],
+    experience: Array.isArray(src.experience)
+      ? src.experience.slice(0, 20).map((item) => ({
+          title: digestText(item?.title || item?.role, 140),
+          company: digestText(item?.company, 140),
+          duration: digestText(item?.duration || item?.period, 80),
+          description: digestText(item?.description, 2500),
+        })).filter((item) => item.title || item.company || item.description)
+      : [],
+    projects: Array.isArray(src.projects)
+      ? src.projects.slice(0, 20).map((item) => ({
+          title: digestText(item?.title || item?.name, 140),
+          technologies: digestText(item?.technologies || item?.techStack || item?.tech, 240),
+          description: digestText(item?.description, 2500),
+          link: digestUrl(item?.link || item?.url),
+        })).filter((item) => item.title || item.description || item.technologies)
+      : [],
+    links: {
+      github: digestUrl(links.github),
+      linkedin: digestUrl(links.linkedin),
+      portfolio: digestUrl(links.portfolio),
+      other: digestUrl(links.other),
+    },
+    preferences: {
+      roles: digestStringList(prefs.roles, 20),
+      locations: digestStringList(prefs.locations, 20),
+      jobTypes: digestStringList(prefs.jobTypes, 10),
+      minExperience: Number.isFinite(Number(prefs.minExperience)) ? Number(prefs.minExperience) : 0,
+    },
+  };
+
+  let cleanResume = null;
+  const resumeText = digestText(resume?.text, 80000);
+  if (resumeText) {
+    cleanResume = {
+      name: digestText(resume?.name || resume?.fileName, 160),
+      uploadedAt: digestText(resume?.uploadedAt, 60),
+      text: resumeText,
+    };
+  } else {
+    const profileResumeText = digestText(src.resume?.text, 80000);
+    if (profileResumeText) {
+      cleanResume = {
+        name: digestText(src.resume?.fileName || src.resume?.name, 160),
+        uploadedAt: digestText(src.resume?.uploadedAt, 60),
+        text: profileResumeText,
+      };
+    }
+  }
+  return { profile: cleanProfile, resume: cleanResume };
+}
+
+let lastDigestSyncSignature = '';
+let digestSyncInFlight = null;
+
+export const digestStore = {
+  /** Push the signed-in user's profile + active resume for daily matching. */
+  sync() {
+    const token = getToken();
+    if (!token || token === 'demo_token') return Promise.resolve({ ok: false, skipped: true, reason: 'not-signed-in' });
+    const profile = profileStore.get() || {};
+    const resumes = resumeStore.getAll();
+    const active = resumes.find((item) => item.isActive) || resumes[0] || null;
+    const payload = buildDigestPayload(profile, active);
+    const signature = `${currentAccountId()}|${JSON.stringify(payload)}`;
+    if (signature === lastDigestSyncSignature) return Promise.resolve({ ok: true, skipped: true, reason: 'unchanged' });
+    if (digestSyncInFlight && digestSyncInFlight.signature === signature) return digestSyncInFlight.promise;
+    const promise = apiFetch(HAMZOOH_API, '/api/me/digest', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }).then((result) => {
+      if (result?.ok) lastDigestSyncSignature = signature;
+      return result;
+    }).finally(() => {
+      if (digestSyncInFlight && digestSyncInFlight.signature === signature) digestSyncInFlight = null;
+    });
+    digestSyncInFlight = { signature, promise };
+    return promise;
+  },
+  resetForTests() {
+    lastDigestSyncSignature = '';
+    digestSyncInFlight = null;
   },
 };
 

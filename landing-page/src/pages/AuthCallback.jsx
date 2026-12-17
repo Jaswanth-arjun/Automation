@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import VideoLoader from '../components/VideoLoader';
 import { adoptLegacyAccountData, readScoped, writeScoped } from '../lib/accountStorage';
+import { consumePostLoginRedirect } from '../lib/postLoginRedirect';
 
 const USER_KEY = 'wayin_user';
 
@@ -58,7 +59,7 @@ export default function AuthCallback() {
 
     if (token && login !== 'true') {
       handleCallback(token).then(() => {
-        navigate('/dashboard', { replace: true });
+        navigate(consumePostLoginRedirect() || '/dashboard', { replace: true });
       });
       return;
     }
@@ -95,7 +96,7 @@ export default function AuthCallback() {
         const signedIn = cachedUser();
         if (signedIn) adoptLegacyAccountData(signedIn);
         applyGoogleName(name, email);
-        navigate('/dashboard', { replace: true });
+        navigate(consumePostLoginRedirect() || '/dashboard', { replace: true });
       });
       return;
     }

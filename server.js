@@ -62,6 +62,9 @@ import { campaignStore, setLegacyCampaignOwner, isStaleUnfinishedCampaign } from
 import { ReferralCampaignEngine } from './lib/referral-campaign-engine.js';
 import { LiveView } from './lib/live-view.js';
 import { connectMongo, isMongoActive, CandidateModel } from './lib/mongodb.js';
+import { readJobs, writeJobs, normalizeJobLinkKey } from './lib/jobs-store.js';
+import { registerJobAutomationRoutes } from './lib/job-automation-routes.js';
+import { startJobScheduler } from './lib/job-scheduler.js';
 
 connectMongo().catch((err) => console.error('MongoDB startup error:', err.message));
 
@@ -522,34 +525,6 @@ const uploadLogo = multer({
   },
 });
 
-// ─── Jobs JSON Data Helper ───
-const jobsFilePath = path.join(__dirname, 'data', 'jobs.json');
-if (!fs.existsSync(path.dirname(jobsFilePath))) fs.mkdirSync(path.dirname(jobsFilePath), { recursive: true });
-if (!fs.existsSync(jobsFilePath)) fs.writeFileSync(jobsFilePath, '[]', 'utf8');
-
-function readJobs() {
-  try { return JSON.parse(fs.readFileSync(jobsFilePath, 'utf8')); } catch { return []; }
-}
-function writeJobs(jobs) {
-  fs.writeFileSync(jobsFilePath, JSON.stringify(jobs, null, 2), 'utf8');
-}
-
-// Canonical form of a job link so tracking params/protocol/case do not hide duplicates.
-function normalizeJobLinkKey(value) {
-  try {
-    const url = new URL(String(value));
-    url.hash = '';
-    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'gclid', 'fbclid', 'ref', 'source', 'refId', 'trackingId', 'position', 'pageNum', 'trk', 'originalSubdomain']
-      .forEach((p) => url.searchParams.delete(p));
-    let s = url.toString();
-    while (s.endsWith('/')) s = s.slice(0, -1);
-    return s.toLowerCase();
-  } catch {
-    const raw = String(value || '').trim().toLowerCase();
-    return raw || null;
-  }
-}
-
 // ─── Admin dashboard gate (email OTP session) ───
 registerAdminAccess(app);
 
@@ -559,6 +534,9 @@ app.get('/admin', (req, res) => {
 });
 
 // ─── Job Posting API ───
+// Jobs are stored in data/jobs.json through lib/jobs-store.js so the admin API,
+// automatic fresher-job importer and daily digest all read the same file.
+registerJobAutomationRoutes(app);
 app.get('/api/jobs', (req, res) => {
   res.json(readJobs());
 });
@@ -8116,6 +8094,7 @@ server.on('error', (err) => {
 });
 
 server.on('listening', () => {
+  startJobScheduler();
   console.log('');
   console.log('╔═══════════════════════════════════════════════════════════════╗');
   console.log(`║  🌐 LinkedIn Cloud Automation Web Dashboard Server Running!   ║`);

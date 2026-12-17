@@ -41,6 +41,8 @@ data/linkedin-company-slugs.json
 data/answer_memory.json
 data/application_tasks.json
 data/ai_usage.json
+data/job-feed/
+data/digests/
 MailMind AI/
 hamster-whirl-loader/
 landing-page/public/company-logos/*.pdf

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { adoptLegacyAccountData } from './accountStorage';
+import { clearPostLoginRedirect } from './postLoginRedirect';
 
 const AuthContext = createContext(null);
 
@@ -156,6 +157,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('wayin_resumes');
     localStorage.removeItem('wayin_applications');
     localStorage.removeItem('wayin_apply_progress');
+    clearPostLoginRedirect();
   }, [setToken]);
 
   const isAuthenticated = Boolean(token || user);

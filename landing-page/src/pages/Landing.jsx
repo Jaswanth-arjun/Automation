@@ -27,6 +27,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { consumePostLoginRedirect } from '../lib/postLoginRedirect';
 import PawLogo from '../components/PawLogo';
 import AutoApplyWalkthrough from '../components/AutoApplyWalkthrough';
 import OutreachWalkthrough from '../components/OutreachWalkthrough';
@@ -1828,7 +1829,7 @@ export default function Landing() {
     <div className="hmz-page">
       <div className="hmz-ambient" aria-hidden="true"><i className="b1" /><i className="b2" /><i className="b3" /><i className="b4" /></div>
       <TopBar onGetStarted={() => go()} authed={isAuthenticated} />
-      <EmailOtpModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} onSuccess={() => { setShowAuthModal(false); navigate('/dashboard'); }} />
+      <EmailOtpModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} onSuccess={() => { setShowAuthModal(false); navigate(consumePostLoginRedirect() || '/dashboard'); }} />
       <main>
         <Hero onGetStarted={() => go()} onOpen={(r) => go(isAuthenticated ? r : undefined)} />
         <LogoMarquee />

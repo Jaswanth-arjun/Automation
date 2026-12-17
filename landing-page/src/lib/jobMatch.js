@@ -327,18 +327,46 @@ function parseGraduationYears(text) {
   return [...years].filter((year) => year >= 2015 && year <= 2035);
 }
 
+function isCompanyExperienceBoilerplate(source, match) {
+  const before = source.slice(Math.max(0, match.index - 45), match.index).toLowerCase();
+  const matched = match[0].toLowerCase();
+  if (/\b(?:minimum|at least|min\.?|requires?|required)\b/.test(matched)) return false;
+  if (/\b(?:our|the)\s+(?:company|team|firm|organi[sz]ation|business|platform|bank)\b/.test(before)) return true;
+  if (/\b(?:we|company|firm|organi[sz]ation|business|platform)\s+(?:have|has|bring|brings|boast|boasts|offer|offers|operate|operates|serve|serves)\b/.test(before)) return true;
+  if (/\b(?:over|more than)\s*$/.test(before)) return true;
+  return false;
+}
+
 function parseMinExperience(text) {
   const source = String(text || '').toLowerCase();
   let min = 0;
+  // Ranges ("0-2 years") contribute their lower bound. Record their spans so
+  // the single-number patterns cannot re-read the upper bound ("2 years") as
+  // the minimum, which would wrongly make fresher-friendly roles ineligible.
+  const rangePattern = /(\d+(?:\.\d+)?)\s*\+?\s*(?:to|-|–|—)\s*(\d+(?:\.\d+)?)\s*years?/g;
+  const rangeSpans = [];
+  let rangeMatch = rangePattern.exec(source);
+  while (rangeMatch) {
+    const value = Number(rangeMatch[1]) || 0;
+    if (value >= 0 && value <= 20) min = Math.max(min, value);
+    rangeSpans.push([rangeMatch.index, rangeMatch.index + rangeMatch[0].length]);
+    rangeMatch = rangePattern.exec(source);
+  }
+  const inRange = (index) => rangeSpans.some(([start, end]) => index >= start && index < end);
   const patterns = [
-    /(\d+(?:\.\d+)?)\s*\+?\s*(?:to|-|–)\s*(\d+(?:\.\d+)?)\s*years?/,
-    /(\d+(?:\.\d+)?)\s*\+\s*years?/,
-    /(?:minimum|at least|min\.?)\s*(\d+(?:\.\d+)?)\s*years?/,
-    /(\d+(?:\.\d+)?)\s*years?\s*(?:of\s*)?(?:experience|exp)\b/,
+    /(\d+(?:\.\d+)?)\s*\+\s*years?/g,
+    /(?:minimum|at least|min\.?)\s*(\d+(?:\.\d+)?)\s*years?/g,
+    /(\d+(?:\.\d+)?)\s*years?\s*(?:of\s*)?(?:experience|exp)\b/g,
   ];
   patterns.forEach((pattern) => {
-    const match = pattern.exec(source);
-    if (match) min = Math.max(min, Number(match[1]) || 0);
+    let match = pattern.exec(source);
+    while (match) {
+      const value = Number(match[1]) || 0;
+      if (!inRange(match.index) && !isCompanyExperienceBoilerplate(source, match) && value >= 0 && value <= 20) {
+        min = Math.max(min, value);
+      }
+      match = pattern.exec(source);
+    }
   });
   return min;
 }

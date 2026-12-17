@@ -21,6 +21,7 @@ import Subscription from './pages/Subscription';
 import VideoLoader from './components/VideoLoader';
 import DashboardRAGEntrance from './components/DashboardRAGEntrance';
 import MaintenanceNotice from './components/MaintenanceNotice';
+import { rememberPostLoginRedirect } from './lib/postLoginRedirect';
 
 // The admin panel is a separate page served by the API server. While running
 // the Vite dev server on :5173, /admin only exists on :3000.
@@ -73,6 +74,7 @@ function clearDashboardLocalData() {
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
   if (typeof window !== 'undefined' && !localStorage.getItem(CLEANUP_FLAG)) {
     clearDashboardLocalData();
     localStorage.setItem(CLEANUP_FLAG, '1');
@@ -87,7 +89,11 @@ function ProtectedRoute({ children }) {
       window.location.replace(next);
     }
   }, []);
-  if (!isAuthenticated && !loading) return <Navigate to="/" replace />;
+  if (!isAuthenticated && !loading) {
+    // Email digest apply links and other protected pages survive sign-in.
+    rememberPostLoginRedirect(`${location.pathname}${location.search}${location.hash}`);
+    return <Navigate to="/" replace />;
+  }
   return (
     <>
       {children}

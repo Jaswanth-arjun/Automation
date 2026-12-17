@@ -43,6 +43,7 @@
           <span class="stat-label">active postings</span>
         </div>
         <a href="#candidatesSection" class="btn btn-outline btn-sm">Candidates ↓</a>
+        <a href="#jobAutomationSection" class="btn btn-outline btn-sm">Job feed ↓</a>
         <a href="#subscriptionsSection" class="btn btn-outline btn-sm">Subscriptions ↓</a>
         <a href="/" class="btn btn-outline btn-sm" id="backToDashboardBtn">← Back to dashboard</a>
       </div>
@@ -348,6 +349,43 @@
             <button type="button" class="btn btn-ghost" id="batchMailCancel">Cancel</button>
           </div>
         </form>
+      </div>
+    </section>
+
+    <!-- ── Automatic fresher job feed + daily digest ── -->
+    <section class="card contacts-card" id="jobAutomationSection">
+      <div class="card-head contacts-head">
+        <div>
+          <h2>Automatic job feed &amp; daily digest</h2>
+          <p>Fresher openings are collected automatically from public ATS boards. High-confidence roles publish immediately; medium/low-confidence fresher roles wait in the review queue. Each signed-in user gets one personalised digest per day.</p>
+        </div>
+        <span class="contacts-count" id="jobFeedStatusBadge">Loading…</span>
+      </div>
+
+      <div class="contacts-actions" style="flex-wrap:wrap;gap:8px;align-items:center;">
+        <input type="text" id="jobFeedSources" placeholder="Optional source filter, e.g. greenhouse:groww" aria-label="Source filter" style="min-width:240px;flex:1;" />
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="jobFeedDryRun" /> Dry run</label>
+        <button type="button" class="btn btn-primary" id="jobFeedRunBtn">Run collection now</button>
+        <button type="button" class="btn btn-secondary" id="jobFeedRefreshBtn">Refresh status</button>
+      </div>
+      <div class="contacts-actions" style="flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
+        <button type="button" class="btn btn-secondary" id="jobDigestPreviewBtn">Preview today's digest</button>
+        <button type="button" class="btn btn-primary" id="jobDigestSendBtn">Send digest now</button>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="jobDigestForce" /> Force resend (already-sent users)</label>
+      </div>
+
+      <p class="contacts-status hidden" id="jobAutomationStatus"></p>
+      <div id="jobAutomationSummary" style="margin-top:14px;font-size:13px;line-height:1.65;color:#374151;"></div>
+
+      <div class="batch-mail-head" style="margin-top:22px;">
+        <div>
+          <h3>Review queue <span id="reviewQueueCount" style="font-weight:500;color:#6b7280;"></span></h3>
+          <p>Medium and low-confidence fresher roles stay unpublished until you approve them.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="reviewQueueRefreshBtn">Refresh queue</button>
+      </div>
+      <div class="contacts-list" id="reviewQueueList">
+        <div class="empty-state"><span class="empty-icon">📋</span><p>No pending review items.</p></div>
       </div>
     </section>
 

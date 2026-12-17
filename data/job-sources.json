@@ -1,0 +1,951 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-17T00:00:00.000Z",
+  "notes": "Verified public ATS board tokens. Providers: Greenhouse, Lever, Ashby, SmartRecruiters. Do not add unverified tokens; the collector records failures per source.",
+  "sources": [
+    {
+      "id": "greenhouse:hackerrank",
+      "provider": "greenhouse",
+      "token": "hackerrank",
+      "name": "HackerRank",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:groww",
+      "provider": "greenhouse",
+      "token": "groww",
+      "name": "Groww",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:jetbrains",
+      "provider": "greenhouse",
+      "token": "jetbrains",
+      "name": "JetBrains",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:canonical",
+      "provider": "greenhouse",
+      "token": "canonical",
+      "name": "Canonical",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:gocardless",
+      "provider": "greenhouse",
+      "token": "gocardless",
+      "name": "GoCardless",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:monzo",
+      "provider": "greenhouse",
+      "token": "monzo",
+      "name": "Monzo",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:faire",
+      "provider": "greenhouse",
+      "token": "faire",
+      "name": "Faire",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:turing",
+      "provider": "greenhouse",
+      "token": "turing",
+      "name": "Turing",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:discord",
+      "provider": "greenhouse",
+      "token": "discord",
+      "name": "Discord",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:descript",
+      "provider": "greenhouse",
+      "token": "descript",
+      "name": "Descript",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:brex",
+      "provider": "greenhouse",
+      "token": "brex",
+      "name": "Brex",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:agoda",
+      "provider": "greenhouse",
+      "token": "agoda",
+      "name": "Agoda",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:riotgames",
+      "provider": "greenhouse",
+      "token": "riotgames",
+      "name": "Riot Games",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:zenoti",
+      "provider": "greenhouse",
+      "token": "zenoti",
+      "name": "Zenoti",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:epicgames",
+      "provider": "greenhouse",
+      "token": "epicgames",
+      "name": "Epic Games",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:wise",
+      "provider": "greenhouse",
+      "token": "wise",
+      "name": "Wise",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:twitch",
+      "provider": "greenhouse",
+      "token": "twitch",
+      "name": "Twitch",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:airtable",
+      "provider": "greenhouse",
+      "token": "airtable",
+      "name": "Airtable",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:instacart",
+      "provider": "greenhouse",
+      "token": "instacart",
+      "name": "Instacart",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:samsara",
+      "provider": "greenhouse",
+      "token": "samsara",
+      "name": "Samsara",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:databricks",
+      "provider": "greenhouse",
+      "token": "databricks",
+      "name": "Databricks",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:roblox",
+      "provider": "greenhouse",
+      "token": "roblox",
+      "name": "Roblox",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:figma",
+      "provider": "greenhouse",
+      "token": "figma",
+      "name": "Figma",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:coinbase",
+      "provider": "greenhouse",
+      "token": "coinbase",
+      "name": "Coinbase",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:stripe",
+      "provider": "greenhouse",
+      "token": "stripe",
+      "name": "Stripe",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:dropbox",
+      "provider": "greenhouse",
+      "token": "dropbox",
+      "name": "Dropbox",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:twilio",
+      "provider": "greenhouse",
+      "token": "twilio",
+      "name": "Twilio",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:gitlab",
+      "provider": "greenhouse",
+      "token": "gitlab",
+      "name": "GitLab",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:airbnb",
+      "provider": "greenhouse",
+      "token": "airbnb",
+      "name": "Airbnb",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:reddit",
+      "provider": "greenhouse",
+      "token": "reddit",
+      "name": "Reddit",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:mongodb",
+      "provider": "greenhouse",
+      "token": "mongodb",
+      "name": "MongoDB",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:elastic",
+      "provider": "greenhouse",
+      "token": "elastic",
+      "name": "Elastic",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:scaleai",
+      "provider": "greenhouse",
+      "token": "scaleai",
+      "name": "Scale AI",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:cloudflare",
+      "provider": "greenhouse",
+      "token": "cloudflare",
+      "name": "Cloudflare",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:anthropic",
+      "provider": "greenhouse",
+      "token": "anthropic",
+      "name": "Anthropic",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:pinterest",
+      "provider": "greenhouse",
+      "token": "pinterest",
+      "name": "Pinterest",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:asana",
+      "provider": "greenhouse",
+      "token": "asana",
+      "name": "Asana",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:lyft",
+      "provider": "greenhouse",
+      "token": "lyft",
+      "name": "Lyft",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:okta",
+      "provider": "greenhouse",
+      "token": "okta",
+      "name": "Okta",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:chime",
+      "provider": "greenhouse",
+      "token": "chime",
+      "name": "Chime",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:carta",
+      "provider": "greenhouse",
+      "token": "carta",
+      "name": "Carta",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:gusto",
+      "provider": "greenhouse",
+      "token": "gusto",
+      "name": "Gusto",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:flexport",
+      "provider": "greenhouse",
+      "token": "flexport",
+      "name": "Flexport",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:nextdoor",
+      "provider": "greenhouse",
+      "token": "nextdoor",
+      "name": "Nextdoor",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:upwork",
+      "provider": "greenhouse",
+      "token": "upwork",
+      "name": "Upwork",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "lever:drivetrain",
+      "provider": "lever",
+      "token": "drivetrain",
+      "name": "Drivetrain",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "lever:supermove",
+      "provider": "lever",
+      "token": "supermove",
+      "name": "Supermove",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "lever:meesho",
+      "provider": "lever",
+      "token": "meesho",
+      "name": "Meesho",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "lever:weekdayworks",
+      "provider": "lever",
+      "token": "weekdayworks",
+      "name": "Weekday Works",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "lever:gohighlevel",
+      "provider": "lever",
+      "token": "gohighlevel",
+      "name": "HighLevel",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "lever:cred",
+      "provider": "lever",
+      "token": "cred",
+      "name": "CRED",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "lever:palantir",
+      "provider": "lever",
+      "token": "palantir",
+      "name": "Palantir",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "lever:jobgether",
+      "provider": "lever",
+      "token": "jobgether",
+      "name": "Jobgether",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "lever:mindtickle",
+      "provider": "lever",
+      "token": "mindtickle",
+      "name": "Mindtickle",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:certa",
+      "provider": "ashby",
+      "token": "certa",
+      "name": "Certa",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:confido",
+      "provider": "ashby",
+      "token": "confido",
+      "name": "Confido",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:sentra",
+      "provider": "ashby",
+      "token": "sentra",
+      "name": "Sentra",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:secfix",
+      "provider": "ashby",
+      "token": "secfix",
+      "name": "Secfix",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:sentilink",
+      "provider": "ashby",
+      "token": "sentilink",
+      "name": "Sentilink",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:gigaml",
+      "provider": "ashby",
+      "token": "gigaml",
+      "name": "Gigaml",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:aiprise",
+      "provider": "ashby",
+      "token": "aiprise",
+      "name": "AiPrise",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:navi",
+      "provider": "ashby",
+      "token": "navi",
+      "name": "Navi",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:scaler",
+      "provider": "ashby",
+      "token": "scaler",
+      "name": "Scaler",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:posthog",
+      "provider": "ashby",
+      "token": "posthog",
+      "name": "PostHog",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:linear",
+      "provider": "ashby",
+      "token": "linear",
+      "name": "Linear",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:supabase",
+      "provider": "ashby",
+      "token": "supabase",
+      "name": "Supabase",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:ramp",
+      "provider": "ashby",
+      "token": "ramp",
+      "name": "Ramp",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:notion",
+      "provider": "ashby",
+      "token": "notion",
+      "name": "Notion",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:perplexity",
+      "provider": "ashby",
+      "token": "perplexity",
+      "name": "Perplexity",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:8vc",
+      "provider": "ashby",
+      "token": "8vc",
+      "name": "8VC",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:runway",
+      "provider": "ashby",
+      "token": "runway",
+      "name": "Runway",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:quora",
+      "provider": "ashby",
+      "token": "quora",
+      "name": "Quora",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:replit",
+      "provider": "ashby",
+      "token": "replit",
+      "name": "Replit",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:snyk",
+      "provider": "ashby",
+      "token": "snyk",
+      "name": "Snyk",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:openai",
+      "provider": "ashby",
+      "token": "openai",
+      "name": "OpenAI",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:benchling",
+      "provider": "ashby",
+      "token": "benchling",
+      "name": "Benchling",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:zapier",
+      "provider": "ashby",
+      "token": "zapier",
+      "name": "Zapier",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:clickhouse",
+      "provider": "ashby",
+      "token": "clickhouse",
+      "name": "ClickHouse",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:docker",
+      "provider": "ashby",
+      "token": "docker",
+      "name": "Docker",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:elevenlabs",
+      "provider": "ashby",
+      "token": "elevenlabs",
+      "name": "ElevenLabs",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:n8n",
+      "provider": "ashby",
+      "token": "n8n",
+      "name": "n8n",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:snowflake",
+      "provider": "ashby",
+      "token": "snowflake",
+      "name": "Snowflake",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:decagon",
+      "provider": "ashby",
+      "token": "decagon",
+      "name": "Decagon",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:resend",
+      "provider": "ashby",
+      "token": "resend",
+      "name": "Resend",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:harvey",
+      "provider": "ashby",
+      "token": "harvey",
+      "name": "Harvey",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:sierra",
+      "provider": "ashby",
+      "token": "sierra",
+      "name": "Sierra",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:clerk",
+      "provider": "ashby",
+      "token": "clerk",
+      "name": "Clerk",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:neon",
+      "provider": "ashby",
+      "token": "neon",
+      "name": "Neon",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:railway",
+      "provider": "ashby",
+      "token": "railway",
+      "name": "Railway",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:render",
+      "provider": "ashby",
+      "token": "render",
+      "name": "Render",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:pinecone",
+      "provider": "ashby",
+      "token": "pinecone",
+      "name": "Pinecone",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:inngest",
+      "provider": "ashby",
+      "token": "inngest",
+      "name": "Inngest",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:modal",
+      "provider": "ashby",
+      "token": "modal",
+      "name": "Modal",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:langchain",
+      "provider": "ashby",
+      "token": "langchain",
+      "name": "LangChain",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:anyscale",
+      "provider": "ashby",
+      "token": "anyscale",
+      "name": "Anyscale",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:suno",
+      "provider": "ashby",
+      "token": "suno",
+      "name": "Suno",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:cognition",
+      "provider": "ashby",
+      "token": "cognition",
+      "name": "Cognition",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:hex",
+      "provider": "ashby",
+      "token": "hex",
+      "name": "Hex",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:hightouch",
+      "provider": "ashby",
+      "token": "hightouch",
+      "name": "Hightouch",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:airbyte",
+      "provider": "ashby",
+      "token": "airbyte",
+      "name": "Airbyte",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:attio",
+      "provider": "ashby",
+      "token": "attio",
+      "name": "Attio",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:apollo",
+      "provider": "ashby",
+      "token": "apollo",
+      "name": "Apollo",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:lemlist",
+      "provider": "ashby",
+      "token": "lemlist",
+      "name": "Lemlist",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:vapi",
+      "provider": "ashby",
+      "token": "vapi",
+      "name": "Vapi",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:helpscout",
+      "provider": "ashby",
+      "token": "helpscout",
+      "name": "Help Scout",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:plain",
+      "provider": "ashby",
+      "token": "plain",
+      "name": "Plain",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:appcues",
+      "provider": "ashby",
+      "token": "appcues",
+      "name": "Appcues",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:clickup",
+      "provider": "ashby",
+      "token": "clickup",
+      "name": "ClickUp",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:vitally",
+      "provider": "ashby",
+      "token": "vitally",
+      "name": "Vitally",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:gainsight",
+      "provider": "ashby",
+      "token": "gainsight",
+      "name": "Gainsight",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:planhat",
+      "provider": "ashby",
+      "token": "planhat",
+      "name": "Planhat",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:miro",
+      "provider": "ashby",
+      "token": "miro",
+      "name": "Miro",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:thumbtack",
+      "provider": "ashby",
+      "token": "thumbtack",
+      "name": "Thumbtack",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "smartrecruiters:Wise",
+      "provider": "smartrecruiters",
+      "token": "Wise",
+      "name": "Wise",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "smartrecruiters:ServiceNow",
+      "provider": "smartrecruiters",
+      "token": "ServiceNow",
+      "name": "ServiceNow",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "smartrecruiters:Grab",
+      "provider": "smartrecruiters",
+      "token": "Grab",
+      "name": "Grab",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "smartrecruiters:Wayfair",
+      "provider": "smartrecruiters",
+      "token": "Wayfair",
+      "name": "Wayfair",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    },
+    {
+      "id": "smartrecruiters:Continental",
+      "provider": "smartrecruiters",
+      "token": "Continental",
+      "name": "Continental",
+      "enabled": true,
+      "addedAt": "2026-12-17T00:00:00.000Z"
+    }
+  ]
+}

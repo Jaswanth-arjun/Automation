@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { consumePostLoginRedirect } from '../lib/postLoginRedirect';
 
 export default function Auth() {
   const { isAuthenticated, loginGoogle, loginDemo } = useAuth();
@@ -10,7 +11,7 @@ export default function Auth() {
   const [errorMsg, setErrorMsg] = useState('');
 
   if (isAuthenticated) {
-    navigate('/dashboard', { replace: true });
+    navigate(consumePostLoginRedirect() || '/dashboard', { replace: true });
     return null;
   }
 
