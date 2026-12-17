@@ -1,5 +1,14 @@
 import { readScoped, writeScoped, currentAccountId } from './accountStorage.js';
 import { DEFAULT_PROFILE } from './mockData.js';
+import {
+  EXPIRED_APPLICATIONS_KEY,
+  buildJobSnapshot,
+  extractDeadlineAt,
+  reconcileApplications,
+  applicationToJob,
+  isAppliedApplication,
+  tombstoneMatches,
+} from './applicationLifecycle.js';
 
 const HAMZOOH_API = '';
 const LINKEDIN_API = '/linkedin-api';
@@ -560,34 +569,176 @@ function saveApplications(all) {
   return all;
 }
 
+function readApplicationTombstones() {
+  try {
+    const raw = readScoped(EXPIRED_APPLICATIONS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((item) => item && typeof item === 'object') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeApplicationTombstones(list) {
+  try {
+    writeScoped(EXPIRED_APPLICATIONS_KEY, JSON.stringify((Array.isArray(list) ? list : []).slice(-200)));
+  } catch { /* storage blocked/full: expiry still hides the removed application */ }
+}
+
+function mergeApplicationTombstones(existing, added) {
+  const next = [...(Array.isArray(existing) ? existing : [])];
+  for (const item of Array.isArray(added) ? added : []) {
+    if (!item) continue;
+    const index = next.findIndex((current) => tombstoneMatches(current, item) || tombstoneMatches(item, current));
+    if (index >= 0) next[index] = { ...next[index], ...item };
+    else next.push(item);
+  }
+  return next.slice(-200);
+}
+
+function clearMatchingApplicationTombstones(candidate) {
+  const current = readApplicationTombstones();
+  const next = current.filter((item) => !tombstoneMatches(item, candidate));
+  if (next.length !== current.length) writeApplicationTombstones(next);
+}
+
+function applicationTombstoneCandidate(application, snapshot) {
+  return {
+    jobId: application?.jobId || snapshot?.id || '',
+    jobUrl: application?.jobUrl || snapshot?.applyLink || snapshot?.sourceUrl || '',
+    company: application?.company || snapshot?.company || '',
+    title: application?.title || snapshot?.title || '',
+    jobSnapshot: snapshot || application?.jobSnapshot,
+  };
+}
+
 export const applicationStore = {
   getAll() {
     const raw = readScoped('wayin_applications');
     return raw ? JSON.parse(raw) : [];
   },
-  add(application) {
+
+  /** Applied records only (referral/outreach-only records are not applications). */
+  getApplied() {
+    return this.getAll().filter(isAppliedApplication);
+  },
+
+  /** Applied roles shaped as job cards, including postings closed server-side. */
+  getAppliedJobs(now = new Date()) {
+    return this.getApplied()
+      .map((app) => applicationToJob(app, now))
+      .filter(Boolean)
+      .sort((a, b) => new Date(b.appliedAt || 0).getTime() - new Date(a.appliedAt || 0).getTime());
+  },
+
+  /** Applied snapshot for one job (used when the live posting was removed). */
+  getAppliedJob(jobId) {
+    if (jobId == null || jobId === '') return null;
+    const target = String(jobId);
+    const app = this.getApplied().find((record) => String(record.jobId || record.jobSnapshot?.id || '') === target);
+    return app ? applicationToJob(app) : null;
+  },
+
+  getTombstones() {
+    return readApplicationTombstones();
+  },
+
+  isTombstoned(candidate) {
+    if (!candidate) return false;
+    return readApplicationTombstones().some((tombstone) => tombstoneMatches(tombstone, candidate));
+  },
+
+  add(application, options = {}) {
+    const raw = application && typeof application === 'object' ? application : {};
+    const sourceJob = options?.job || raw.job || null;
+    const { job: _omitJob, ...fields } = raw;
+    const snapshot = fields.jobSnapshot || (sourceJob ? buildJobSnapshot(sourceJob) : null);
+    const candidate = applicationTombstoneCandidate(fields, snapshot);
+
+    // Stale email/task/detection reconciliation must never recreate a role
+    // whose application already expired for this user. Explicit apply actions
+    // (normal add) are allowed and clear the old tombstone instead.
+    if (options?.reconcile && this.isTombstoned(candidate)) {
+      return this.getAll();
+    }
+    if (!options?.reconcile) clearMatchingApplicationTombstones(candidate);
+
+    const deadlineAt = fields.deadlineAt || snapshot?.deadlineAt || extractDeadlineAt(snapshot) || null;
     const all = this.getAll();
     all.unshift({
-      ...application,
+      ...fields,
+      ...(snapshot ? { jobSnapshot: snapshot } : {}),
+      ...(deadlineAt ? { deadlineAt } : {}),
       // Unique even when several records are created in the same millisecond
       // (e.g. a batch of application-status emails).
       id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
-      appliedAt: application.appliedAt || new Date().toISOString(),
-      status: application.status || 'Applied',
+      jobId: fields.jobId || snapshot?.id || undefined,
+      appliedAt: fields.appliedAt || new Date().toISOString(),
+      status: fields.status || 'Applied',
     });
     return saveApplications(all);
   },
+
   updateStatus(id, status) {
     const all = this.getAll().map(a => a.id === id ? { ...a, status, lastActivity: new Date().toISOString() } : a);
     return saveApplications(all);
   },
+
   update(id, patch) {
-    const all = this.getAll().map(a => a.id === id ? { ...a, ...patch, lastActivity: new Date().toISOString() } : a);
+    const all = this.getAll().map((a) => {
+      if (a.id !== id) return a;
+      const sourceJob = patch?.job || null;
+      const { job: _omitJob, ...rest } = patch || {};
+      const jobSnapshot = rest.jobSnapshot || (sourceJob ? buildJobSnapshot(sourceJob) : a.jobSnapshot);
+      const merged = {
+        ...a,
+        ...rest,
+        ...(jobSnapshot ? { jobSnapshot } : {}),
+        lastActivity: new Date().toISOString(),
+      };
+      const deadlineAt = rest.deadlineAt || jobSnapshot?.deadlineAt || extractDeadlineAt(jobSnapshot) || merged.deadlineAt || '';
+      if (deadlineAt) merged.deadlineAt = deadlineAt;
+      return merged;
+    });
     return saveApplications(all);
   },
+
   remove(id) {
     const all = this.getAll().filter(a => a.id !== id);
     return saveApplications(all);
+  },
+
+  /**
+   * Per-account reconciliation:
+   *   - enrich snapshots from live jobs,
+   *   - mark missing postings closed only when `authoritative` (server sync),
+   *   - delete expired applications and remember per-user tombstones,
+   *   - clear only the expired apply stage (tailored resumes stay intact).
+   */
+  reconcile({ activeJobs = [], authoritative = false, closedJobIds = [], now = new Date() } = {}) {
+    const apps = this.getAll();
+    if (!apps.length) return { removed: [], changed: false, remaining: apps };
+    const result = reconcileApplications(apps, {
+      activeJobs,
+      authoritative,
+      closedJobIds,
+      now,
+    });
+    if (!result.changed && !result.removed.length) {
+      return { removed: [], changed: false, remaining: apps };
+    }
+    if (result.tombstones.length) {
+      writeApplicationTombstones(mergeApplicationTombstones(readApplicationTombstones(), result.tombstones));
+    }
+    for (const item of result.removed) {
+      const jobId = String(item?.app?.jobId || item?.app?.jobSnapshot?.id || item?.tombstone?.jobId || '').trim();
+      if (!jobId) continue;
+      try {
+        if (applyProgressStore.get(jobId)?.apply) applyProgressStore.unmark(jobId, 'apply');
+      } catch { /* progress store is optional */ }
+    }
+    if (result.changed) saveApplications(result.apps);
+    return { removed: result.removed, changed: result.changed, remaining: result.apps };
   },
 };
 
@@ -848,6 +999,17 @@ export async function reconcileDetectedSubmissions({
       if (!match) match = scoped.find((candidate) => detectionMatchesRole(detection, candidate));
       if (!match) continue;
 
+      const tombstoneCandidate = {
+        jobId: match.jobId || '',
+        jobUrl: match.jobUrl || detection.url || '',
+        company: match.company || detection.company || '',
+        title: match.title || detection.title || '',
+      };
+      if (applicationStore.isTombstoned(tombstoneCandidate)) {
+        clearExtensionDetection(detection.id);
+        continue;
+      }
+
       const appliedAt = detection.at || new Date().toISOString();
       const existing = applicationStore.getAll().find((app) => (
         (match.jobId && String(app.jobId || '') === match.jobId)
@@ -890,7 +1052,7 @@ export async function reconcileDetectedSubmissions({
           detectedAt: appliedAt,
           appliedAt,
           statusSource: 'extension-detection',
-        });
+        }, { reconcile: true });
         changed = true;
       }
 
@@ -932,6 +1094,16 @@ export async function reconcileSubmittedApplications({ limit = 25, jobId = '', j
         && norm(jobCompany) === norm(company);
       const matchesCurrentJob = Boolean(jobId) && ((jobUrl && sameJobPage(jobUrl, task.url)) || sameRole);
       const resolvedJobId = matchesCurrentJob ? String(jobId) : (task.job?.id ? String(task.job.id) : '');
+      const taskJob = task.job && typeof task.job === 'object'
+        ? { ...task.job, id: resolvedJobId || task.job.id, title: task.job.title || title, company: task.job.company || company }
+        : (resolvedJobId || title || company ? { id: resolvedJobId, title, company, applyLink: task.url || '' } : null);
+      const tombstoneCandidate = {
+        jobId: resolvedJobId,
+        jobUrl: task.url || taskJob?.applyLink || '',
+        company,
+        title,
+      };
+      if (applicationStore.isTombstoned(tombstoneCandidate)) continue;
       const match = existing.find((app) => (
         (task.id && String(app.taskId || '') === String(task.id))
         || (resolvedJobId && String(app.jobId || '') === resolvedJobId)
@@ -949,7 +1121,7 @@ export async function reconcileSubmittedApplications({ limit = 25, jobId = '', j
           appliedViaManualSubmission: task.result?.reasonCode === 'MANUAL_SUBMISSION',
           taskId: task.id,
           resumeUsed: task.resumeName || task.selectedResume?.name || 'Tailored Resume (AI agent)',
-        });
+        }, { reconcile: true, job: taskJob });
         existing.push({ taskId: task.id, jobId: resolvedJobId, company, title, appliedViaExtension: true, status: 'Applied' });
         changed = true;
       } else if (match && !APPLIED_APPLICATION_STATUSES.has(match.status || 'Applied')) {
@@ -964,6 +1136,7 @@ export async function reconcileSubmittedApplications({ limit = 25, jobId = '', j
           jobId: match.jobId || resolvedJobId || undefined,
           jobUrl: match.jobUrl || task.url || '',
           appliedAt: match.appliedAt || task.result?.at || task.updatedAt || new Date().toISOString(),
+          ...(taskJob ? { job: taskJob } : {}),
         });
         Object.assign(match, {
           status: 'Applied',
@@ -972,6 +1145,9 @@ export async function reconcileSubmittedApplications({ limit = 25, jobId = '', j
           appliedViaExtension: true,
         });
         changed = true;
+      } else if (match && taskJob && !match.jobSnapshot) {
+        applicationStore.update(match.id, { job: taskJob });
+        Object.assign(match, { jobSnapshot: buildJobSnapshot(taskJob) });
       }
       if (resolvedJobId && !applyProgressStore.get(resolvedJobId)?.apply) {
         applyProgressStore.mark(resolvedJobId, 'apply', { company, title });

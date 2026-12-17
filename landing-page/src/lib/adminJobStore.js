@@ -2,6 +2,8 @@
  * Admin Job Store — localStorage + backend API synchronization.
  * Authoritative source: Backend API (/api/jobs).
  */
+import { applicationStore } from './api';
+
 const STORAGE_KEY = 'hamzooh_admin_jobs';
 
 export const adminJobStore = {
@@ -103,6 +105,20 @@ export const adminJobStore = {
           .join('|');
         const hasChanged = signature(serverJobs) !== signature(currentLocal);
         const serverIds = new Set(serverJobs.map((j) => String(j.id)));
+
+        // Reconcile every user's applied jobs against the complete server list
+        // on every successful fetch (not only when jobs changed): closed
+        // postings are timestamped +7 days, deadline jobs expire on time, and
+        // live postings refresh the stored snapshot.
+        try {
+          applicationStore.reconcile({
+            activeJobs: serverJobs,
+            authoritative: true,
+            now: new Date(),
+          });
+        } catch (err) {
+          console.warn('Application lifecycle reconcile failed:', err?.message || err);
+        }
 
         if (hasChanged) {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(serverJobs));
@@ -218,6 +234,19 @@ export const adminJobStore = {
     // 1. Immediately update localStorage and notify all UI components
     localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
     window.dispatchEvent(new Event('admin_jobs_updated'));
+
+    // 1b. Remember closures for this user's applied jobs (visible until the
+    // application deadline, or 7 days after closure when no deadline exists).
+    try {
+      applicationStore.reconcile({
+        activeJobs: remaining,
+        authoritative: false,
+        closedJobIds: [stringId],
+        now: new Date(),
+      });
+    } catch (err) {
+      console.warn('Application closure reconcile failed:', err?.message || err);
+    }
 
     // 2. Also remove from savedJobsStore if saved
     try {

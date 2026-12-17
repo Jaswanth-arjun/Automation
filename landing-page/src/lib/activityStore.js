@@ -533,8 +533,9 @@ export const activityStore = {
       company: row.company,
       companyMark: row.companyMark,
       jobId: row.jobId,
+      jobUrl: row.applyLink || row.jobUrl || '',
       matchScore: row.matchScore,
-    });
+    }, { job: row.app?.jobSnapshot || row.jobSnapshot || null });
     const created = all[0];
     if (created?.id) applicationStore.updateStatus(created.id, status);
     return status;

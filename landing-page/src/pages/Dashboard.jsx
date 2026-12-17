@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Link2, Crown, X, Check, Bookmark } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { adminJobStore } from '../lib/adminJobStore';
-import { profileStore, resumeStore, getUserName } from '../lib/api';
+import { profileStore, resumeStore, getUserName, applicationStore } from '../lib/api';
 import { DEMO_JOBS } from '../lib/mockData';
 import { computeJobScores } from '../lib/matchScore';
 import { rankMatchedJobs } from '../lib/jobRanking';
@@ -13,6 +13,18 @@ import CompleteProfileModal from '../components/CompleteProfileModal';
 import ActivityTable from '../components/ActivityTable';
 import ConnectAccounts from '../components/ConnectAccounts';
 import CompanyLogo from '../components/CompanyLogo';
+
+const shortDate = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+const sameRole = (left, right) => (
+  String(left?.company || '').trim().toLowerCase() === String(right?.company || '').trim().toLowerCase()
+  && String(left?.title || '').trim().toLowerCase() === String(right?.title || '').trim().toLowerCase()
+);
 
 // Resumes can be uploaded from the Resume page, which stores them in the resume
 // list instead of the profile record. Both places count, otherwise a user who
@@ -148,6 +160,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState(() => profileStore.get());
   const [adminJobs, setAdminJobs] = useState(() => adminJobStore.getWithFreshDates());
+  const [appliedJobs, setAppliedJobs] = useState(() => applicationStore.getAppliedJobs());
 
   // Modal states
   const [showJobUrlModal, setShowJobUrlModal] = useState(false);
@@ -189,16 +202,29 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    adminJobStore.syncWithBackend();
-    const refreshJobs = () => setAdminJobs(adminJobStore.getWithFreshDates());
+    const refreshJobs = () => {
+      setAdminJobs(adminJobStore.getWithFreshDates());
+      setAppliedJobs(applicationStore.getAppliedJobs());
+    };
+    const refreshApplied = () => setAppliedJobs(applicationStore.getAppliedJobs());
     const refreshProfile = () => setProfile(profileStore.get());
     window.addEventListener('admin_jobs_updated', refreshJobs);
     window.addEventListener('profile_updated', refreshProfile);
     window.addEventListener('storage', refreshProfile);
+    window.addEventListener('storage', refreshApplied);
+    window.addEventListener('applications_updated', refreshApplied);
+    applicationStore.reconcile({
+      activeJobs: adminJobStore.getWithFreshDates(),
+      authoritative: false,
+      now: new Date(),
+    });
+    adminJobStore.syncWithBackend();
     return () => {
       window.removeEventListener('admin_jobs_updated', refreshJobs);
       window.removeEventListener('profile_updated', refreshProfile);
       window.removeEventListener('storage', refreshProfile);
+      window.removeEventListener('storage', refreshApplied);
+      window.removeEventListener('applications_updated', refreshApplied);
     };
   }, []);
 
@@ -242,10 +268,21 @@ export default function Dashboard() {
       .filter((value) => typeof value === 'number' && Number.isFinite(value));
     return values.length ? Math.max(...values) : null;
   }, [scoredOnly]);
-  const topMatches = useMemo(
-    () => rankMatchedJobs(scored, profile || {}, { limit: 4 }),
-    [scored, profile],
-  );
+  const topMatches = useMemo(() => {
+    const ranked = rankMatchedJobs(scored, profile || {}, { limit: 4 });
+    if (!appliedJobs.length) return ranked;
+    return ranked.map((job) => {
+      const hit = appliedJobs.find((applied) => String(applied.id) === String(job.id) || sameRole(applied, job));
+      if (!hit) return job;
+      return {
+        ...job,
+        applied: true,
+        applicationStatus: hit.applicationStatus,
+        closed: Boolean(hit.closed),
+        expiresAt: hit.expiresAt,
+      };
+    });
+  }, [scored, profile, appliedJobs]);
 
   return (
     <div className="page-overview">
@@ -288,16 +325,23 @@ export default function Dashboard() {
             </p>
           )}
           {topMatches.map(job => (
-            <article key={job.id} className="match-card" onClick={() => navigate(`/dashboard/jobs/${job.id}`)}>
+            <article key={job.id} className={`match-card ${job.applied ? 'is-applied' : ''} ${job.closed ? 'is-closed' : ''}`} onClick={() => navigate(`/dashboard/jobs/${job.id}`)}>
               <div className="match-card-header-row">
                 <CompanyLogo job={job} />
-                <ScoreCircle
-                  score={
-                    job.matchResult?.status === 'scored' || job.matchResult?.status === 'ineligible'
-                      ? job.matchResult.score
-                      : null
-                  }
-                />
+                <div className="match-card-header-meta">
+                  {job.applied && (
+                    <span className={`job-applied-badge ${job.closed ? 'is-closed' : ''}`}>
+                      {job.closed ? 'Closed · Applied' : 'Applied'}
+                    </span>
+                  )}
+                  <ScoreCircle
+                    score={
+                      job.matchResult?.status === 'scored' || job.matchResult?.status === 'ineligible'
+                        ? job.matchResult.score
+                        : null
+                    }
+                  />
+                </div>
               </div>
               <div className="match-card-body">
                 <h4 title={job.title}>{job.title}</h4>
@@ -305,13 +349,13 @@ export default function Dashboard() {
               </div>
               <div className="match-card-actions">
                 <button
-                  className="match-card-apply-btn"
+                  className={`match-card-apply-btn ${job.applied ? 'is-applied' : ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     navigate(`/dashboard/jobs/${job.id}`);
                   }}
                 >
-                  Apply <ArrowRight size={13} />
+                  {job.applied ? 'Applied' : 'Apply'} <ArrowRight size={13} />
                 </button>
                 <button
                   type="button"
@@ -331,8 +375,58 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {appliedJobs.length > 0 && (
+        <section className="dash-section applied-jobs-section">
+          <div className="section-header">
+            <h2>Applied Jobs</h2>
+            <button className="btn-ghost" onClick={() => navigate('/dashboard/applications')}>
+              Job Tracker <ArrowRight size={14} />
+            </button>
+          </div>
+          <div className="top-matches-grid">
+            {appliedJobs.map((job) => (
+              <article
+                key={job.applicationId || job.id}
+                className={`match-card is-applied ${job.closed ? 'is-closed' : ''}`}
+                onClick={() => (job.id ? navigate(`/dashboard/jobs/${job.id}`) : navigate('/dashboard/applications'))}
+              >
+                <div className="match-card-header-row">
+                  <CompanyLogo job={job} />
+                  <span className={`job-applied-badge ${job.closed ? 'is-closed' : ''}`}>
+                    {job.closed ? 'Closed · Applied' : (job.applicationStatus || 'Applied')}
+                  </span>
+                </div>
+                <div className="match-card-body">
+                  <h4 title={job.title}>{job.title}</h4>
+                  <p>{job.company} · {job.location || 'Remote'}</p>
+                  <p className="applied-job-note">
+                    {job.closed
+                      ? `Posting closed${job.expiresAt ? ` · kept until ${shortDate(job.expiresAt)}` : ''}`
+                      : job.deadlineAt
+                        ? `Application deadline ${shortDate(job.deadlineAt)}`
+                        : `Applied ${shortDate(job.appliedAt)}`}
+                  </p>
+                </div>
+                <div className="match-card-actions">
+                  <button
+                    className="match-card-apply-btn is-applied"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (job.id) navigate(`/dashboard/jobs/${job.id}`);
+                      else navigate('/dashboard/applications');
+                    }}
+                  >
+                    View application <ArrowRight size={13} />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       <ActivityTable
-        jobs={scored}
+        jobs={[...scored, ...appliedJobs]}
         matchedCount={scored.length}
         onStartOutreach={() => navigate('/dashboard/jobs')}
       />

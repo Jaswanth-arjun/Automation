@@ -13,7 +13,13 @@
  * Outreach is optional: a job only shows email/LinkedIn numbers when real
  * records exist for it, so the tracker is never padded with noise.
  */
-import { api, applicationStore, resumeStore, applyProgressStore, tailorReportStore } from './api';
+import { api, applicationStore, resumeStore, applyProgressStore, tailorReportStore } from './api.js';
+import {
+  applicationDeadline,
+  applicationExpiresAt,
+  applicationToJob,
+  tombstoneMatches,
+} from './applicationLifecycle.js';
 
 export const norm = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -202,6 +208,15 @@ export function applyEmailStatusUpdates(received = []) {
         && (!resume.title || roleMatches(haystack, resume.title)));
       const seed = seeds.length === 1 ? seeds[0] : seeds.find((resume) => roleMatches(haystack, resume.title));
       if (!seed) continue;
+      const seedCandidate = {
+        jobId: seed.jobId || '',
+        jobUrl: seed.jobUrl || '',
+        company: seed.company || '',
+        title: seed.title || '',
+      };
+      // An application that already expired for this user must not be
+      // resurrected by an old inbox email.
+      if (applicationStore.isTombstoned(seedCandidate)) continue;
       applicationStore.add({
         title: seed.title || '',
         company: seed.company || '',
@@ -216,7 +231,7 @@ export function applyEmailStatusUpdates(received = []) {
         emailSignal: mail.signal,
         emailSubject: mail.subject || '',
         ...(seed.matchScore ? { matchScore: seed.matchScore } : {}),
-      });
+      }, { reconcile: true });
       created += 1;
       continue;
     }
@@ -349,6 +364,9 @@ export function buildTrackerEntries(sources = {}) {
   const received = Array.isArray(sources.received) ? sources.received : [];
   const progressAll = applyProgressStore.getAll();
   const reportsAll = tailorReportStore.getAll();
+  const tombstones = typeof applicationStore.getTombstones === 'function'
+    ? applicationStore.getTombstones()
+    : [];
 
   const map = new Map();
 
@@ -556,6 +574,9 @@ export function buildTrackerEntries(sources = {}) {
     const beforeScore = typeof atsObj.beforeScore === 'number' ? atsObj.beforeScore : null;
     const afterScore = typeof atsObj.afterScore === 'number' ? atsObj.afterScore : null;
     const hasCoverage = beforeScore !== null && afterScore !== null;
+    const appliedDeadline = appliedRecord ? applicationDeadline(appliedRecord) : null;
+    const appliedExpiresAt = appliedRecord ? applicationExpiresAt(appliedRecord) : '';
+    const appliedClosed = Boolean(appliedRecord?.closedAt);
 
     return {
       key: entry.key,
@@ -575,8 +596,13 @@ export function buildTrackerEntries(sources = {}) {
       linkedin: linkedinStats,
       detected,
       applied: appliedRecord,
+      appliedJob: appliedRecord ? applicationToJob(appliedRecord) : null,
       appliedAt: appliedRecord?.appliedAt || progress.apply || null,
       appliedFlag: applyDone,
+      closed: appliedClosed,
+      closedAt: appliedRecord?.closedAt || '',
+      deadlineAt: appliedDeadline ? appliedDeadline.toISOString() : (appliedRecord?.deadlineAt || ''),
+      expiresAt: appliedExpiresAt || '',
       status,
       statusSource,
       stages: {
@@ -589,7 +615,12 @@ export function buildTrackerEntries(sources = {}) {
       progress,
       lastActivityAt,
     };
-  });
+  }).filter((entry) => !tombstones.some((tombstone) => tombstoneMatches(tombstone, {
+    jobId: entry.jobId,
+    jobUrl: entry.jobUrl,
+    company: entry.company,
+    title: entry.title,
+  })));
 
   return entries.sort((a, b) => time(b.lastActivityAt) - time(a.lastActivityAt));
 }

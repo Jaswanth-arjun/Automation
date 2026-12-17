@@ -47,6 +47,8 @@ const api = await import('../landing-page/src/lib/api.js');
 const redirect = await import('../landing-page/src/lib/postLoginRedirect.js');
 const jobRanking = await import('../landing-page/src/lib/jobRanking.js');
 const jobMatch = await import('../landing-page/src/lib/jobMatch.js');
+const lifecycle = await import('../landing-page/src/lib/applicationLifecycle.js');
+const jobTracker = await import('../landing-page/src/lib/jobTracker.js');
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                           */
@@ -1297,5 +1299,225 @@ test('safePostLoginPath only accepts same-app dashboard paths', () => {
     assert.equal(memory.size, 0);
   } finally {
     globalThis.localStorage = previousStorage;
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Applied-job lifecycle: visibility, expiry, per-user isolation      */
+/* ------------------------------------------------------------------ */
+
+test('application deadline parsing supports direct fields, jobDetails and description formats', () => {
+  assert.equal(
+    lifecycle.extractDeadlineAt({ description: 'Fresher role\n⏳ Deadline\n30 Dec 2026' }),
+    '2026-12-30T23:59:59.999Z',
+  );
+  assert.equal(
+    lifecycle.extractDeadlineAt({ description: 'Apply before 30 Dec 2026' }),
+    '2026-12-30T23:59:59.999Z',
+  );
+  assert.equal(
+    lifecycle.extractDeadlineAt({ jobDetails: [{ label: 'Application Deadline', value: '15 Jan 2027' }] }),
+    '2027-01-15T23:59:59.999Z',
+  );
+  assert.equal(lifecycle.extractDeadlineAt({ deadlineAt: '2027-02-03' }), '2027-02-03T23:59:59.999Z');
+  assert.equal(lifecycle.extractDeadlineAt({ description: 'No closing date mentioned here.' }), null);
+});
+
+test('closed posting without deadline expires 7 days after closure; non-authoritative sync keeps it open', () => {
+  const job = {
+    id: 'job_no_deadline',
+    title: 'Analyst',
+    company: 'Acme',
+    applyLink: 'https://example.com/apply/no-deadline',
+    description: 'Fresher analyst role',
+  };
+  const app = {
+    id: 'app_nd',
+    jobId: job.id,
+    title: job.title,
+    company: job.company,
+    status: 'Applied',
+    appliedAt: '2026-12-10T00:00:00.000Z',
+    jobSnapshot: lifecycle.buildJobSnapshot(job),
+  };
+
+  // A partial local list (not authoritative) must not close a missing posting.
+  const nonAuth = lifecycle.reconcileApplications([app], {
+    activeJobs: [],
+    authoritative: false,
+    now: new Date('2026-12-20T00:00:00.000Z'),
+  });
+  assert.equal(nonAuth.apps.length, 1);
+  assert.equal(nonAuth.apps[0].closedAt, undefined);
+
+  // Admin removal passes explicit closedJobIds.
+  const explicit = lifecycle.reconcileApplications([app], {
+    activeJobs: [],
+    authoritative: false,
+    closedJobIds: [job.id],
+    now: new Date('2026-12-20T00:00:00.000Z'),
+  });
+  assert.equal(explicit.apps[0].closedAt, '2026-12-20T00:00:00.000Z');
+
+  // Authoritative server sync marks the missing posting closed.
+  const closed = lifecycle.reconcileApplications([app], {
+    activeJobs: [],
+    authoritative: true,
+    now: new Date('2026-12-20T00:00:00.000Z'),
+  });
+  assert.equal(closed.apps.length, 1);
+  assert.equal(closed.apps[0].closedAt, '2026-12-20T00:00:00.000Z');
+  assert.equal(closed.apps[0].expiresAt, '2026-12-27T00:00:00.000Z');
+
+  const shaped = lifecycle.applicationToJob(closed.apps[0]);
+  assert.equal(shaped.applied, true);
+  assert.equal(shaped.closed, true);
+  assert.equal(shaped.expiresAt, '2026-12-27T00:00:00.000Z');
+
+  // Stays visible through 7 days, expires at the 7-day boundary.
+  assert.equal(lifecycle.isApplicationExpired(closed.apps[0], new Date('2026-12-26T23:59:59.999Z')), false);
+  assert.equal(lifecycle.isApplicationExpired(closed.apps[0], new Date('2026-12-27T00:00:00.000Z')), true);
+
+  const expired = lifecycle.reconcileApplications(closed.apps, {
+    activeJobs: [],
+    authoritative: true,
+    now: new Date('2026-12-27T00:00:00.000Z'),
+  });
+  assert.equal(expired.apps.length, 0);
+  assert.equal(expired.removed.length, 1);
+  assert.equal(expired.tombstones[0].jobId, job.id);
+  assert.equal(expired.tombstones[0].reason, 'closed');
+
+  // A live posting that reappears clears the closure marker.
+  const reopened = lifecycle.reconcileApplications(closed.apps, {
+    activeJobs: [job],
+    authoritative: true,
+    now: new Date('2026-12-21T00:00:00.000Z'),
+  });
+  assert.equal(reopened.apps.length, 1);
+  assert.equal(reopened.apps[0].closedAt, undefined);
+  assert.equal(reopened.apps[0].expiresAt, undefined);
+});
+
+test('expired applied job is removed per user, tombstoned, hidden from tracker, and not resurrected', () => {
+  const memory = new Map();
+  const previousStorage = globalThis.localStorage;
+  const previousWindow = globalThis.window;
+  globalThis.localStorage = {
+    getItem: (key) => (memory.has(key) ? memory.get(key) : null),
+    setItem: (key, value) => memory.set(key, String(value)),
+    removeItem: (key) => memory.delete(key),
+    key: (index) => [...memory.keys()][index] ?? null,
+    get length() { return memory.size; },
+  };
+  globalThis.window = { dispatchEvent: () => true };
+
+  const signIn = (id) => globalThis.localStorage.setItem('wayin_user', JSON.stringify({ id }));
+  const job = {
+    id: 'job_lifecycle',
+    title: 'Software Engineer - Fresher',
+    company: 'Acme',
+    location: 'Bengaluru',
+    applyLink: 'https://example.com/apply/lifecycle',
+    description: 'Fresher role\n⏳ Deadline\n30 Dec 2026',
+    skills: ['React'],
+    requiredSkills: ['React'],
+  };
+  const appPayload = {
+    title: job.title,
+    company: job.company,
+    jobId: job.id,
+    jobUrl: job.applyLink,
+    status: 'Applied',
+    stage: 'apply',
+  };
+
+  try {
+    signIn('user_a');
+    api.applyProgressStore.mark(job.id, 'tailor');
+    api.applyProgressStore.mark(job.id, 'apply');
+    api.applicationStore.add(appPayload, { job });
+    assert.equal(api.applicationStore.getApplied().length, 1);
+    assert.equal(api.applicationStore.getAppliedJobs()[0].deadlineAt, '2026-12-30T23:59:59.999Z');
+
+    // User B has their own application for the same posting.
+    signIn('user_b');
+    api.applicationStore.add(appPayload, { job });
+    assert.equal(api.applicationStore.getApplied().length, 1);
+
+    signIn('user_a');
+    // Live posting: snapshot refreshed, not closed.
+    let result = api.applicationStore.reconcile({
+      activeJobs: [job],
+      authoritative: true,
+      now: new Date('2026-12-20T00:00:00.000Z'),
+    });
+    assert.equal(result.remaining.length, 1);
+    assert.equal(result.remaining[0].closedAt, undefined);
+
+    // Posting removed server-side: kept as Applied + closed through the deadline.
+    result = api.applicationStore.reconcile({
+      activeJobs: [],
+      authoritative: true,
+      now: new Date('2026-12-21T00:00:00.000Z'),
+    });
+    assert.equal(result.removed.length, 0);
+    const shaped = api.applicationStore.getAppliedJobs(new Date('2026-12-22T00:00:00.000Z'))[0];
+    assert.equal(shaped.applied, true);
+    assert.equal(shaped.closed, true);
+    assert.equal(shaped.id, job.id);
+    assert.equal(shaped.expiresAt, '2026-12-30T23:59:59.999Z');
+
+    const entriesClosed = jobTracker.buildTrackerEntries({});
+    assert.equal(entriesClosed.length, 1);
+    assert.equal(entriesClosed[0].closed, true);
+    assert.equal(entriesClosed[0].status, 'Applied');
+    assert.equal(entriesClosed[0].expiresAt, '2026-12-30T23:59:59.999Z');
+
+    // Still visible one millisecond before the deadline.
+    api.applicationStore.reconcile({
+      activeJobs: [],
+      authoritative: true,
+      now: new Date('2026-12-30T23:59:59.000Z'),
+    });
+    assert.equal(api.applicationStore.getApplied().length, 1);
+
+    // After the deadline: removed for user A only; apply stage cleared; resume stage kept.
+    result = api.applicationStore.reconcile({
+      activeJobs: [],
+      authoritative: true,
+      now: new Date('2026-12-31T00:00:00.000Z'),
+    });
+    assert.equal(result.removed.length, 1);
+    assert.equal(api.applicationStore.getApplied().length, 0);
+    assert.equal(api.applyProgressStore.get(job.id).apply, undefined);
+    assert.ok(api.applyProgressStore.get(job.id).tailor);
+    assert.equal(jobTracker.buildTrackerEntries({}).length, 0);
+
+    const tombstonesA = JSON.parse(localStorage.getItem('hamzooh_acct:user_a:wayin_expired_applications') || '[]');
+    assert.equal(tombstonesA.length, 1);
+    assert.equal(tombstonesA[0].jobId, job.id);
+    assert.equal(tombstonesA[0].reason, 'deadline');
+    assert.equal(localStorage.getItem('hamzooh_acct:user_b:wayin_expired_applications'), null);
+
+    // Stale reconciliation (email/task/detection) cannot recreate the expired application.
+    api.applicationStore.add(
+      { ...appPayload, appliedViaExtension: true },
+      { job, reconcile: true },
+    );
+    assert.equal(api.applicationStore.getApplied().length, 0);
+
+    // User B's own record is untouched by A's expiry.
+    signIn('user_b');
+    assert.equal(api.applicationStore.getApplied().length, 1);
+
+    // An explicit re-apply clears the old tombstone for that user.
+    signIn('user_a');
+    api.applicationStore.add(appPayload, { job });
+    assert.equal(api.applicationStore.getApplied().length, 1);
+    assert.equal(api.applicationStore.isTombstoned({ jobId: job.id }), false);
+  } finally {
+    globalThis.localStorage = previousStorage;
+    globalThis.window = previousWindow;
   }
 });

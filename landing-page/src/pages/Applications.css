@@ -344,6 +344,22 @@ img.jt-logo {
   text-overflow: ellipsis;
 }
 
+.jt-closed-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  border: 1px solid #fca5a5;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
 .jt-match {
   font-size: 11px;
   font-weight: 800;

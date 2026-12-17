@@ -4,7 +4,7 @@ import JobCard from '../components/JobCard';
 import EmptyState from '../components/EmptyState';
 import { DEMO_JOBS } from '../lib/mockData';
 import { adminJobStore } from '../lib/adminJobStore';
-import { profileStore } from '../lib/api';
+import { profileStore, applicationStore } from '../lib/api';
 import { computeJobScores, getProfileReadiness, getActiveResume } from '../lib/matchScore';
 import { rankMatchedJobs } from '../lib/jobRanking';
 import { savedJobsStore } from '../lib/savedJobsStore';
@@ -20,6 +20,7 @@ export default function Jobs() {
   const [savedJobs, setSavedJobs] = useState(() => savedJobsStore.get());
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [adminJobs, setAdminJobs] = useState(() => adminJobStore.getWithFreshDates());
+  const [appliedJobs, setAppliedJobs] = useState(() => applicationStore.getAppliedJobs());
 
   const [profile, setProfile] = useState(() => profileStore.get());
   const [resumeTick, setResumeTick] = useState(0);
@@ -27,25 +28,38 @@ export default function Jobs() {
   useEffect(() => {
     const refreshProfile = () => setProfile(profileStore.get());
     const refreshSaved = () => setSavedJobs(savedJobsStore.get());
+    const refreshApplied = () => setAppliedJobs(applicationStore.getAppliedJobs());
     const bump = () => setResumeTick((value) => value + 1);
 
     window.addEventListener('profile_updated', refreshProfile);
     window.addEventListener('storage', refreshProfile);
+    window.addEventListener('storage', refreshApplied);
     window.addEventListener('resumes_updated', bump);
     window.addEventListener('saved_jobs_updated', refreshSaved);
+    window.addEventListener('applications_updated', refreshApplied);
 
     return () => {
       window.removeEventListener('profile_updated', refreshProfile);
       window.removeEventListener('storage', refreshProfile);
+      window.removeEventListener('storage', refreshApplied);
       window.removeEventListener('resumes_updated', bump);
       window.removeEventListener('saved_jobs_updated', refreshSaved);
+      window.removeEventListener('applications_updated', refreshApplied);
     };
   }, []);
 
   // Listen for admin job updates and sync with backend API
   useEffect(() => {
+    applicationStore.reconcile({
+      activeJobs: adminJobStore.getWithFreshDates(),
+      authoritative: false,
+      now: new Date(),
+    });
     adminJobStore.syncWithBackend();
-    const refresh = () => setAdminJobs(adminJobStore.getWithFreshDates());
+    const refresh = () => {
+      setAdminJobs(adminJobStore.getWithFreshDates());
+      setAppliedJobs(applicationStore.getAppliedJobs());
+    };
     window.addEventListener('admin_jobs_updated', refresh);
     return () => window.removeEventListener('admin_jobs_updated', refresh);
   }, []);
@@ -74,8 +88,51 @@ export default function Jobs() {
   );
   const baseJobs = profileReady ? rankedMatches : scoredJobs;
 
+  // Applied roles are always shown to that user — even after the posting was
+  // closed/removed from the active list — until their application expires.
+  const baseJobsWithApplied = useMemo(() => {
+    if (!appliedJobs.length) return baseJobs;
+    const norm = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const roleKey = (job) => `${norm(job.company)}::${norm(job.title)}`;
+    const appliedById = new Map();
+    const appliedByRole = new Map();
+    appliedJobs.forEach((item) => {
+      if (item.id) appliedById.set(String(item.id), item);
+      appliedByRole.set(roleKey(item), item);
+    });
+    const hitFor = (job) => appliedById.get(String(job.id)) || appliedByRole.get(roleKey(job)) || null;
+    const decorated = baseJobs.map((job) => {
+      const hit = hitFor(job);
+      if (!hit) return job;
+      return {
+        ...job,
+        applied: true,
+        applicationId: hit.applicationId,
+        applicationStatus: hit.applicationStatus,
+        appliedAt: hit.appliedAt,
+        deadlineAt: hit.deadlineAt || job.deadlineAt,
+        expiresAt: hit.expiresAt,
+        closed: Boolean(hit.closed || job.closed),
+        closedAt: hit.closedAt || job.closedAt || '',
+        postingClosed: Boolean(hit.closed || job.postingClosed),
+      };
+    });
+    const presentIds = new Set(decorated.map((job) => String(job.id)));
+    const presentRoles = new Set(decorated.map(roleKey));
+    const missingApplied = appliedJobs.filter((job) => (
+      !presentIds.has(String(job.id)) && !presentRoles.has(roleKey(job))
+    ));
+    if (!missingApplied.length) return decorated;
+    const scoredMissing = computeJobScores(profile || {}, missingApplied, {
+      userId: user?.id || user?.email || 'anon',
+    });
+    // Keep ranked live matches first; closed/removed applied roles stay visible
+    // at the end until they expire for this user.
+    return [...decorated, ...scoredMissing];
+  }, [baseJobs, appliedJobs, profile, user, resumeTick]);
+
   const filtered = useMemo(() => {
-    let list = baseJobs;
+    let list = baseJobsWithApplied;
 
     if (search) {
       const q = search.toLowerCase();
@@ -117,7 +174,7 @@ export default function Jobs() {
     });
 
     return list;
-  }, [baseJobs, search, typeFilter, sortBy, profileReady]);
+  }, [baseJobsWithApplied, search, typeFilter, sortBy, profileReady]);
 
   const toggleSave = (id) => {
     savedJobsStore.toggle(id);

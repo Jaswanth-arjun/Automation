@@ -137,10 +137,26 @@ export default function Apply() {
   const location = useLocation();
   const { user } = useAuth();
 
-  // Find job from admin store or demo jobs
+  // Find job from admin store or demo jobs; a closed applied job is still
+  // available from this account's application snapshot.
   const adminJobs = adminJobStore.getWithFreshDates();
   const allJobs = useMemo(() => [...adminJobs, ...DEMO_JOBS], [adminJobs]);
-  const job = allJobs.find(j => j.id === jobId);
+  const activeJob = allJobs.find(j => j.id === jobId);
+  const appliedJobSnapshot = jobId ? applicationStore.getAppliedJob(jobId) : null;
+  const job = activeJob
+    ? (appliedJobSnapshot
+      ? {
+        ...activeJob,
+        applied: true,
+        applicationStatus: appliedJobSnapshot.applicationStatus,
+        appliedAt: appliedJobSnapshot.appliedAt,
+        closed: Boolean(appliedJobSnapshot.closed),
+        closedAt: appliedJobSnapshot.closedAt,
+        deadlineAt: appliedJobSnapshot.deadlineAt,
+        expiresAt: appliedJobSnapshot.expiresAt,
+      }
+      : activeJob)
+    : appliedJobSnapshot;
 
   const profile = profileStore.get() || {};
   const resumes = resumeStore.getAll();
@@ -208,6 +224,26 @@ export default function Apply() {
   useEffect(() => () => {
     activePollsRef.current.forEach((id) => clearInterval(id));
     activePollsRef.current = [];
+  }, []);
+
+  // Applied roles stay reachable from this page after the posting closes, and
+  // disappear once the application expires for this account.
+  const [, setJobLifecycleTick] = useState(0);
+  useEffect(() => {
+    applicationStore.reconcile({
+      activeJobs: adminJobStore.getWithFreshDates(),
+      authoritative: false,
+      now: new Date(),
+    });
+    const refresh = () => setJobLifecycleTick((value) => value + 1);
+    window.addEventListener('applications_updated', refresh);
+    window.addEventListener('admin_jobs_updated', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('applications_updated', refresh);
+      window.removeEventListener('admin_jobs_updated', refresh);
+      window.removeEventListener('storage', refresh);
+    };
   }, []);
 
   // Cover Letter state
@@ -786,12 +822,13 @@ export default function Apply() {
         company: job?.company,
         companyMark: job?.companyMark,
         jobId: job?.id,
+        jobUrl: job?.applyLink || job?.sourceUrl || '',
         status: 'Outreach',
         stage: 'referral',
         ...(hasMatchScore ? { matchScore: matchResult.score } : {}),
         resumeUsed: resumeNameForEmail,
         referralSentTo: (sentNames.length ? sentNames : selectedEmployees.map(e => e.name)).join(', ')
-      });
+      }, { job });
       applyProgressStore.mark(jobId || job?.id, 'referral', {
         company: job?.company || '',
         title: job?.title || '',
@@ -1149,12 +1186,13 @@ export default function Apply() {
             company: ctx.job?.company,
             companyMark: ctx.job?.companyMark,
             jobId: ctx.job?.id,
+            jobUrl: ctx.job?.applyLink || ctx.job?.sourceUrl || '',
             status: 'Applied',
             stage: 'apply',
             appliedViaExtension: true,
             ...(ctx.hasMatchScore ? { matchScore: ctx.matchResult.score } : {}),
             resumeUsed: 'Tailored Resume (Extension Auto-Applied)',
-          });
+          }, { job: ctx.job });
           applyProgressStore.mark(jobId || ctx.job?.id, 'apply', {
             company: ctx.job?.company || '',
             title: ctx.job?.title || '',
@@ -1260,13 +1298,14 @@ export default function Apply() {
           company: ctx.job?.company,
           companyMark: ctx.job?.companyMark,
           jobId: ctx.job?.id,
+          jobUrl: ctx.job?.applyLink || ctx.job?.sourceUrl || '',
           status: 'Applied',
           stage: 'apply',
           appliedViaExtension: true,
           taskId: task.id,
           ...(ctx.hasMatchScore ? { matchScore: ctx.matchResult.score } : {}),
           resumeUsed: task.selectedResume?.name || task.review?.resumeName || 'Tailored Resume (AI agent)',
-        });
+        }, { job: ctx.job });
         applyProgressStore.mark(jobId || ctx.job?.id, 'apply', {
           company: ctx.job?.company || '',
           title: ctx.job?.title || '',
@@ -2022,6 +2061,31 @@ export default function Apply() {
       <button className="btn-ghost back-btn" onClick={() => navigate(-1)} style={{ marginBottom: '20px' }}>
         <ArrowLeft size={16} /> Back to Job Details
       </button>
+
+      {job?.applied && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '12px 16px',
+            marginBottom: '18px',
+            borderRadius: '12px',
+            border: `1px solid ${job.closed ? '#fecaca' : '#bbf7d0'}`,
+            background: job.closed ? '#fef2f2' : '#f0fdf4',
+            color: job.closed ? '#991b1b' : '#166534',
+            fontSize: '13px',
+            fontWeight: 600,
+          }}
+        >
+          <CheckCircle2 size={16} />
+          <span>
+            {job.closed ? 'This posting is closed. ' : ''}
+            You applied to this role{job.appliedAt ? ` on ${new Date(job.appliedAt).toLocaleDateString()}` : ''}.
+            {job.expiresAt ? ` Your application stays in your account until ${new Date(job.expiresAt).toLocaleDateString()}.` : ''}
+          </span>
+        </div>
+      )}
 
       {/* Header Banner */}
       <div

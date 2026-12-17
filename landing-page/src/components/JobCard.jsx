@@ -11,6 +11,9 @@ export default function JobCard({ job, matchResult, saved, onSave }) {
     ? matchResult.score
     : (matchResult?.score ?? job.matchScore ?? null);
 
+  const isApplied = Boolean(job.applied);
+  const isClosed = Boolean(job.closed || job.postingClosed);
+
   const handleApply = (e) => {
     e.stopPropagation();
     navigate(`/dashboard/jobs/${job.id}`);
@@ -21,9 +24,13 @@ export default function JobCard({ job, matchResult, saved, onSave }) {
     onSave?.(job.id);
   };
 
+  const expiryNote = isApplied && isClosed && job.expiresAt
+    ? `Kept until ${new Date(job.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+    : '';
+
   return (
     <article
-      className="match-card"
+      className={`match-card ${isApplied ? 'is-applied' : ''} ${isClosed ? 'is-closed' : ''}`}
       onClick={() => navigate(`/dashboard/jobs/${job.id}`)}
     >
         <div className="match-card-header-row">
@@ -37,21 +44,29 @@ export default function JobCard({ job, matchResult, saved, onSave }) {
               padding: '4px',
             }}
           />
-          <MatchScore score={score} size="small" />
+          <div className="match-card-header-meta">
+            {isApplied && (
+              <span className={`job-applied-badge ${isClosed ? 'is-closed' : ''}`}>
+                {isClosed ? 'Closed · Applied' : (job.applicationStatus || 'Applied')}
+              </span>
+            )}
+            <MatchScore score={score} size="small" />
+          </div>
         </div>
 
         <div className="match-card-body">
           <h4 title={job.title}>{job.title}</h4>
           <p>{job.company} · {job.location || 'Remote'}</p>
+          {expiryNote && <p className="applied-job-note">{expiryNote}</p>}
         </div>
 
         <div className="match-card-actions">
           <button
             type="button"
-            className="match-card-apply-btn"
+            className={`match-card-apply-btn ${isApplied ? 'is-applied' : ''}`}
             onClick={handleApply}
           >
-            Apply <ArrowRight size={13} />
+            {isApplied ? (isClosed ? 'Applied · Closed' : 'Applied · View') : 'Apply'} <ArrowRight size={13} />
           </button>
           <button
             type="button"

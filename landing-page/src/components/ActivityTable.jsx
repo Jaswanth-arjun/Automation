@@ -94,12 +94,12 @@ export default function ActivityTable({ jobs = [], matchedCount = 0, onStartOutr
       const companyJob = job || jobs.find((item) => companyKey(item.company) === companyKey(row.company));
       return {
         ...row,
-        jobId: job?.id ?? row.app?.jobId,
+        jobId: job?.id ?? row.app?.jobId ?? row.app?.jobSnapshot?.id,
         // The same logo the Jobs/Top Matches cards show, found through the job
         // this tracker row belongs to; rows without a job fall back to the
         // company name inside CompanyLogo.
-        companyLogoUrl: companyJob?.companyLogoUrl || companyJob?.logo || row.app?.logo || '',
-        applyLink: companyJob?.applyLink || companyJob?.sourceUrl || '',
+        companyLogoUrl: companyJob?.companyLogoUrl || companyJob?.logo || row.app?.jobSnapshot?.companyLogoUrl || row.app?.jobSnapshot?.logo || row.app?.logo || '',
+        applyLink: companyJob?.applyLink || companyJob?.sourceUrl || row.app?.jobSnapshot?.applyLink || row.app?.jobUrl || '',
         matchScore: job?.matchResult?.score ?? row.app?.matchScore ?? row.matchScore,
       };
     });

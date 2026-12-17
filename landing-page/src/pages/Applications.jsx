@@ -11,7 +11,7 @@ import {
   TRACKER_FILTERS, TRACKER_STATUS_META, STAGE_ORDER, STAGE_LABELS,
 } from '../lib/jobTracker';
 import { adminJobStore } from '../lib/adminJobStore';
-import { profileStore, reconcileSubmittedApplications, reconcileDetectedSubmissions } from '../lib/api';
+import { profileStore, applicationStore, reconcileSubmittedApplications, reconcileDetectedSubmissions } from '../lib/api';
 import { DEMO_JOBS } from '../lib/mockData';
 import { calculateMatchScore } from '../lib/matchScore';
 import { useAuth } from '../lib/auth';
@@ -93,6 +93,14 @@ export default function Applications() {
 
   const loadSources = useCallback(async () => {
     setSourcesLoading(true);
+    // Pull the authoritative posting list first so expired applications are
+    // removed (per account) before the tracker is built.
+    await adminJobStore.syncWithBackend().catch(() => {});
+    applicationStore.reconcile({
+      activeJobs: adminJobStore.getWithFreshDates(),
+      authoritative: false,
+      now: new Date(),
+    });
     // Pull in applications the backend verified as submitted (including manual
     // submits in the job tab) before building the tracker.
     await reconcileSubmittedApplications().catch(() => false);
@@ -139,6 +147,11 @@ export default function Applications() {
       if (cancelled || busy || document.hidden) return;
       busy = true;
       try {
+        applicationStore.reconcile({
+          activeJobs: adminJobStore.getWithFreshDates(),
+          authoritative: false,
+          now: new Date(),
+        });
         const submitted = await reconcileSubmittedApplications().catch(() => false);
         const detected = await reconcileDetectedSubmissions().catch(() => false);
         if (!cancelled && (submitted || detected)) {
@@ -390,6 +403,11 @@ export default function Applications() {
                     <div className="jt-ident">
                       <div className="jt-title-row">
                         <h3 title={entry.title}>{entry.title}</h3>
+                        {entry.closed && (
+                          <span className="jt-closed-badge" title="Posting closed — your application stays visible until it expires">
+                            Posting closed
+                          </span>
+                        )}
                         {entry.hasCoverage ? (
                           <span
                             className="jt-match has-coverage"
@@ -404,9 +422,10 @@ export default function Applications() {
                           <span className="jt-match" title={`Job match: ${entry.matchScore}%`}>{entry.matchScore}%</span>
                         ) : null}
                       </div>
-                      <p title={`${entry.company}${entry.appliedAt ? ` · Applied ${shortDate(entry.appliedAt)}` : ''}`}>
+                      <p title={`${entry.company}${entry.appliedAt ? ` · Applied ${shortDate(entry.appliedAt)}` : ''}${entry.expiresAt && entry.appliedFlag ? ` · Kept until ${shortDate(entry.expiresAt)}` : ''}`}>
                         {entry.company}
                         {entry.appliedAt ? ` · Applied ${shortDate(entry.appliedAt)}` : entry.lastActivityAt ? ` · ${shortDate(entry.lastActivityAt)}` : ''}
+                        {entry.appliedFlag && entry.expiresAt ? ` · ${entry.closed ? 'Kept until' : 'Visible until'} ${shortDate(entry.expiresAt)}` : ''}
                       </p>
                     </div>
 
@@ -746,6 +765,15 @@ export default function Applications() {
                 <span>Applied on</span>
                 <strong>{alreadyApplied.appliedAt ? shortDate(alreadyApplied.appliedAt) : 'Recorded'}</strong>
               </div>
+              {(alreadyApplied.closed || (alreadyApplied.appliedFlag && alreadyApplied.expiresAt)) && (
+                <div className="jt-modal-row">
+                  <span>Posting</span>
+                  <strong style={{ maxWidth: '60%', textAlign: 'right' }}>
+                    {alreadyApplied.closed ? 'Closed' : 'Open'}
+                    {alreadyApplied.expiresAt ? ` · ${alreadyApplied.closed ? 'kept until' : 'visible until'} ${shortDate(alreadyApplied.expiresAt)}` : ''}
+                  </strong>
+                </div>
+              )}
               {alreadyApplied.detected && (
                 <div className="jt-modal-row">
                   <span>Latest email</span>

@@ -10,7 +10,7 @@ import CompanyLogo from '../components/CompanyLogo';
 import ApplyOptionsModal from '../components/ApplyOptionsModal';
 import { DEMO_JOBS } from '../lib/mockData';
 import { adminJobStore } from '../lib/adminJobStore';
-import { profileStore } from '../lib/api';
+import { profileStore, applicationStore } from '../lib/api';
 import { calculateMatchScore } from '../lib/matchScore';
 import { useAuth } from '../lib/auth';
 import { savedJobsStore } from '../lib/savedJobsStore';
@@ -83,12 +83,51 @@ export default function JobDetail() {
   }, []);
 
   const allJobs = useMemo(() => [...adminJobs, ...DEMO_JOBS], [adminJobs]);
-  const job = useMemo(() => allJobs.find(j => j.id === id), [allJobs, id]);
+  const activeJob = useMemo(() => allJobs.find(j => j.id === id), [allJobs, id]);
 
   const { user } = useAuth();
   const [profile, setProfile] = useState(() => profileStore.get() || {});
   const [resumeTick, setResumeTick] = useState(0);
   const [isSaved, setIsSaved] = useState(() => (id ? savedJobsStore.isSaved(id) : false));
+  const [appliedSnapshot, setAppliedSnapshot] = useState(() => (id ? applicationStore.getAppliedJob(id) : null));
+
+  useEffect(() => {
+    if (!id) return undefined;
+    applicationStore.reconcile({
+      activeJobs: adminJobStore.getWithFreshDates(),
+      authoritative: false,
+      now: new Date(),
+    });
+    const refreshApplied = () => setAppliedSnapshot(applicationStore.getAppliedJob(id));
+    refreshApplied();
+    window.addEventListener('applications_updated', refreshApplied);
+    window.addEventListener('admin_jobs_updated', refreshApplied);
+    window.addEventListener('storage', refreshApplied);
+    return () => {
+      window.removeEventListener('applications_updated', refreshApplied);
+      window.removeEventListener('admin_jobs_updated', refreshApplied);
+      window.removeEventListener('storage', refreshApplied);
+    };
+  }, [id]);
+
+  const job = useMemo(() => {
+    if (activeJob) {
+      if (!appliedSnapshot) return activeJob;
+      return {
+        ...activeJob,
+        applied: true,
+        applicationId: appliedSnapshot.applicationId,
+        applicationStatus: appliedSnapshot.applicationStatus,
+        appliedAt: appliedSnapshot.appliedAt,
+        deadlineAt: appliedSnapshot.deadlineAt || activeJob.deadlineAt,
+        expiresAt: appliedSnapshot.expiresAt,
+        closed: Boolean(appliedSnapshot.closed),
+        closedAt: appliedSnapshot.closedAt,
+        postingClosed: Boolean(appliedSnapshot.closed),
+      };
+    }
+    return appliedSnapshot;
+  }, [activeJob, appliedSnapshot]);
 
   useEffect(() => {
     const handleSavedUpdated = () => {
@@ -193,6 +232,32 @@ export default function JobDetail() {
               <p className="job-detail-company">{job.company}</p>
             </div>
           </div>
+
+          {job.applied && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '9px',
+                padding: '11px 14px',
+                margin: '12px 0 4px',
+                borderRadius: '10px',
+                border: `1px solid ${job.closed ? '#fecaca' : '#bbf7d0'}`,
+                background: job.closed ? '#fef2f2' : '#f0fdf4',
+                color: job.closed ? '#991b1b' : '#166534',
+                fontSize: '13px',
+                fontWeight: 600,
+                lineHeight: 1.45,
+              }}
+            >
+              <CheckCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>
+                {job.closed ? 'This posting is closed, but your application stays in your account. ' : 'You have applied to this role. '}
+                {job.appliedAt ? `Applied on ${new Date(job.appliedAt).toLocaleDateString()}. ` : ''}
+                {job.expiresAt ? `Visible until ${new Date(job.expiresAt).toLocaleDateString()}.` : ''}
+              </span>
+            </div>
+          )}
 
           <div className="job-detail-meta">
             <span><MapPin size={15} /> {job.location}</span>
@@ -630,9 +695,15 @@ export default function JobDetail() {
           </div>
 
           <div className="job-detail-actions">
-            <button className="btn-accent full" onClick={handleApply}>
-              Apply Now <ExternalLink size={14} style={{ marginLeft: '4px' }} />
-            </button>
+            {job.applied && job.closed ? (
+              <button className="btn-accent full" type="button" disabled style={{ opacity: 0.75, cursor: 'default' }}>
+                Applied · Posting closed
+              </button>
+            ) : (
+              <button className="btn-accent full" onClick={handleApply}>
+                {job.applied ? 'Applied · View application' : 'Apply Now'} <ExternalLink size={14} style={{ marginLeft: '4px' }} />
+              </button>
+            )}
             <button
               className={`btn-ghost full ${isSaved ? 'saved' : ''}`}
               onClick={() => job?.id && savedJobsStore.toggle(job.id)}
