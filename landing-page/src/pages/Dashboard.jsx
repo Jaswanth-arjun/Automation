@@ -6,6 +6,7 @@ import { adminJobStore } from '../lib/adminJobStore';
 import { profileStore, resumeStore, getUserName } from '../lib/api';
 import { DEMO_JOBS } from '../lib/mockData';
 import { computeJobScores } from '../lib/matchScore';
+import { rankMatchedJobs } from '../lib/jobRanking';
 import { savedJobsStore } from '../lib/savedJobsStore';
 import JobAnalyzerModal from '../components/JobAnalyzerModal';
 import CompleteProfileModal from '../components/CompleteProfileModal';
@@ -241,15 +242,10 @@ export default function Dashboard() {
       .filter((value) => typeof value === 'number' && Number.isFinite(value));
     return values.length ? Math.max(...values) : null;
   }, [scoredOnly]);
-  const topMatches = [...scored]
-    .sort((a, b) => {
-      const aScored = a.matchResult?.status === 'scored' || a.matchResult?.status === 'ineligible';
-      const bScored = b.matchResult?.status === 'scored' || b.matchResult?.status === 'ineligible';
-      if (aScored !== bScored) return aScored ? -1 : 1;
-      if (aScored && bScored) return (b.matchResult?.score || 0) - (a.matchResult?.score || 0);
-      return (a.postedDaysAgo ?? 99) - (b.postedDaysAgo ?? 99);
-    })
-    .slice(0, 4);
+  const topMatches = useMemo(
+    () => rankMatchedJobs(scored, profile || {}, { limit: 4 }),
+    [scored, profile],
+  );
 
   return (
     <div className="page-overview">
@@ -285,7 +281,11 @@ export default function Dashboard() {
         )}
         <div className="top-matches-grid">
           {topMatches.length === 0 && (
-            <p style={{ color: '#718096', fontSize: '14px' }}>No jobs posted yet. Jobs an admin posts will show up here.</p>
+            <p style={{ color: '#718096', fontSize: '14px' }}>
+              {matchesLocked
+                ? 'Complete your profile to unlock jobs ranked for your passed-out or upcoming batch.'
+                : 'No open jobs match your profile and graduation batch right now. New fresher roles are checked daily.'}
+            </p>
           )}
           {topMatches.map(job => (
             <article key={job.id} className="match-card" onClick={() => navigate(`/dashboard/jobs/${job.id}`)}>

@@ -45,6 +45,8 @@ const scheduler = await import('../lib/job-scheduler.js');
 const routes = await import('../lib/job-automation-routes.js');
 const api = await import('../landing-page/src/lib/api.js');
 const redirect = await import('../landing-page/src/lib/postLoginRedirect.js');
+const jobRanking = await import('../landing-page/src/lib/jobRanking.js');
+const jobMatch = await import('../landing-page/src/lib/jobMatch.js');
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                           */
@@ -70,6 +72,7 @@ const resume = {
 const DESCRIPTIONS = {
   high: 'We are hiring fresher software engineers to build web applications with React, Node.js, JavaScript, MongoDB and SQL. This is an entry level role for 2026 graduates with 0-1 years experience. You will work with senior engineers on real products and learn full stack development.',
   medium: 'Build and maintain web applications with React, Node.js, JavaScript, MongoDB and SQL. Collaborate with product and design teams to deliver reliable customer experiences every sprint.',
+  review: 'Support the marketing team with campaign coordination, vendor communication, content calendars and weekly reporting. Work with internal stakeholders to keep projects on schedule and maintain accurate records for the team.',
 };
 
 function rawJob(overrides = {}) {
@@ -141,18 +144,26 @@ test('minimum experience parsing reads range lower bounds and skips boilerplate'
   assert.equal(normalize.extractMinExperienceYears('Our company has 10+ years of industry experience and 5000 employees'), 0);
 });
 
-test('fresher classification separates high, medium and non-fresher postings', () => {
+test('fresher classification separates auto-publish technical roles, review-only roles and non-fresher postings', () => {
   const high = normalize.classifyFresher({ title: 'Software Engineer - Fresher', description: DESCRIPTIONS.high });
   assert.equal(high.fresher, true);
   assert.equal(high.confidence, 'high');
+  assert.equal(high.autoPublish, true);
 
   const intern = normalize.classifyFresher({ title: 'Frontend Intern', description: 'Work with senior engineers on React applications for six months, build reusable components and learn how production web apps are shipped and tested.' });
   assert.equal(intern.fresher, true);
   assert.equal(intern.confidence, 'high');
+  assert.equal(intern.autoPublish, true);
 
-  const medium = normalize.classifyFresher({ title: 'Software Engineer', description: DESCRIPTIONS.medium });
-  assert.equal(medium.fresher, true);
-  assert.equal(medium.confidence, 'medium');
+  const mediumTech = normalize.classifyFresher({ title: 'Software Engineer', description: DESCRIPTIONS.medium });
+  assert.equal(mediumTech.fresher, true);
+  assert.equal(mediumTech.confidence, 'medium');
+  assert.equal(mediumTech.autoPublish, true);
+
+  const mediumReview = normalize.classifyFresher({ title: 'Marketing Associate', description: DESCRIPTIONS.review });
+  assert.equal(mediumReview.fresher, true);
+  assert.equal(mediumReview.confidence, 'medium');
+  assert.equal(mediumReview.autoPublish, false);
 
   const senior = normalize.classifyFresher({ title: 'Senior Software Engineer', description: DESCRIPTIONS.high });
   assert.equal(senior.fresher, false);
@@ -278,10 +289,11 @@ test('fetchJson retries retryable statuses and fetchSourceJobs rejects unsupport
 /* Collection merge, dedupe, review queue, expiry                     */
 /* ------------------------------------------------------------------ */
 
-test('mergeCollection publishes high-confidence jobs, queues medium ones and skips ineligible jobs', () => {
+test('mergeCollection auto-publishes high + technical medium jobs, queues only review-only ones and skips ineligible jobs', () => {
   const rawJobs = [
     rawJob({ feedId: 'g-high', applyLink: 'https://boards.greenhouse.io/acme/jobs/1' }),
-    rawJob({ feedId: 'g-medium', role: 'Software Engineer', description: DESCRIPTIONS.medium, applyLink: 'https://boards.greenhouse.io/acme/jobs/2' }),
+    rawJob({ feedId: 'g-medium', role: 'Backend Developer', description: DESCRIPTIONS.medium, applyLink: 'https://boards.greenhouse.io/acme/jobs/2' }),
+    rawJob({ feedId: 'g-review', role: 'Marketing Associate', description: DESCRIPTIONS.review, applyLink: 'https://boards.greenhouse.io/acme/jobs/2b' }),
     rawJob({ feedId: 'g-remote', role: 'Frontend Engineer - Fresher', applyLink: 'https://boards.greenhouse.io/acme/jobs/3', location: 'Remote', isRemote: true, workplaceType: 'Remote' }),
     rawJob({ feedId: 'g-senior', role: 'Senior Software Engineer', applyLink: 'https://boards.greenhouse.io/acme/jobs/4' }),
     rawJob({ feedId: 'g-us', location: 'New York, United States', applyLink: 'https://boards.greenhouse.io/acme/jobs/5' }),
@@ -299,17 +311,18 @@ test('mergeCollection publishes high-confidence jobs, queues medium ones and ski
     sourceResults: [sourceResult({ jobs: rawJobs })],
     now: new Date('2026-12-17T04:00:00.000Z'),
   });
-  assert.equal(merged.totals.published, 2);
+  assert.equal(merged.totals.published, 3);
   assert.equal(merged.totals.queued, 1);
   assert.equal(merged.totals.skippedFresher, 1);
   assert.equal(merged.totals.skippedLocation, 2);
   assert.equal(merged.totals.expired, 0);
   const autoJobs = merged.jobs.filter((job) => job.source === 'auto');
-  assert.equal(autoJobs.length, 2);
+  assert.equal(autoJobs.length, 3);
   assert.ok(autoJobs.every((job) => job.ingestion.status === 'published'));
+  assert.ok(autoJobs.some((job) => job.role === 'Backend Developer' && job.ingestion.confidence === 'medium'));
   assert.equal(merged.queue.items.length, 1);
   assert.equal(merged.queue.items[0].status, 'pending');
-  assert.equal(merged.queue.items[0].job.role, 'Software Engineer');
+  assert.equal(merged.queue.items[0].job.role, 'Marketing Associate');
   assert.equal(merged.jobs.find((job) => job.id === 'legacy-1').ingestion, undefined);
 });
 
@@ -439,8 +452,8 @@ test('runCollection writes jobs/state on live run and writes nothing on dry run'
 
 test('review queue approve publishes the job and reject keeps it out', async () => {
   resetRuntime();
-  const mediumRaw = rawJob({ feedId: 'm1', role: 'Software Engineer', description: DESCRIPTIONS.medium, applyLink: 'https://boards.greenhouse.io/acme/jobs/m1' });
-  const secondRaw = rawJob({ feedId: 'm2', role: 'Backend Developer', description: DESCRIPTIONS.medium, applyLink: 'https://boards.greenhouse.io/acme/jobs/m2' });
+  const mediumRaw = rawJob({ feedId: 'm1', role: 'Marketing Associate', description: DESCRIPTIONS.review, applyLink: 'https://boards.greenhouse.io/acme/jobs/m1' });
+  const secondRaw = rawJob({ feedId: 'm2', role: 'Content Writer', description: DESCRIPTIONS.review, applyLink: 'https://boards.greenhouse.io/acme/jobs/m2' });
   const merged = collector.mergeCollection({
     existingJobs: [],
     sourceResults: [sourceResult({ jobs: [mediumRaw, secondRaw] })],
@@ -452,11 +465,13 @@ test('review queue approve publishes the job and reject keeps it out', async () 
   const pending = collector.listReviewQueue({ status: 'pending' });
   assert.equal(pending.counts.pending, 2);
 
-  const approve = collector.approveReviewItem(pending.items[0].id);
+  const approve = collector.approveReviewItem(pending.items[0].id, { now: new Date('2026-12-17T04:30:00.000Z') });
   assert.equal(approve.ok, true);
   const jobs = jobsStore.readJobs();
   assert.equal(jobs.length, 1);
   assert.equal(jobs[0].ingestion.status, 'published');
+  assert.equal(jobs[0].ingestion.reviewedAt, '2026-12-17T04:30:00.000Z');
+  assert.equal(jobs[0].ingestion.publishedAt, '2026-12-17T04:30:00.000Z');
 
   const reject = collector.rejectReviewItem(pending.items[1].id, { reason: 'Not a fresher role' });
   assert.equal(reject.ok, true);
@@ -469,8 +484,8 @@ test('review queue approve publishes the job and reject keeps it out', async () 
 
 test('approveAllReviewItems publishes every pending item and skips already-published duplicates', () => {
   resetRuntime();
-  const rawA = rawJob({ feedId: 'all1', role: 'Software Engineer', description: DESCRIPTIONS.medium, applyLink: 'https://boards.greenhouse.io/acme/jobs/all1' });
-  const rawB = rawJob({ feedId: 'all2', role: 'Backend Developer', description: DESCRIPTIONS.medium, applyLink: 'https://boards.greenhouse.io/acme/jobs/all2' });
+  const rawA = rawJob({ feedId: 'all1', role: 'Marketing Associate', description: DESCRIPTIONS.review, applyLink: 'https://boards.greenhouse.io/acme/jobs/all1' });
+  const rawB = rawJob({ feedId: 'all2', role: 'Content Writer', description: DESCRIPTIONS.review, applyLink: 'https://boards.greenhouse.io/acme/jobs/all2' });
   const merged = collector.mergeCollection({
     existingJobs: [],
     sourceResults: [sourceResult({ jobs: [rawA, rawB] })],
@@ -482,13 +497,13 @@ test('approveAllReviewItems publishes every pending item and skips already-publi
   // Simulate the first queued job already being published by another path.
   writeJobsFixture([{
     id: 'existing-all1',
-    role: 'Software Engineer',
+    role: 'Marketing Associate',
     company: 'Acme',
     applyLink: 'https://boards.greenhouse.io/acme/jobs/all1',
     postedAt: '2026-12-17T03:00:00.000Z',
   }]);
 
-  const bulk = collector.approveAllReviewItems({ reviewer: 'admin' });
+  const bulk = collector.approveAllReviewItems({ reviewer: 'admin', now: new Date('2026-12-17T04:30:00.000Z') });
   assert.equal(bulk.ok, true);
   assert.equal(bulk.totalPending, 2);
   assert.equal(bulk.approved, 1);
@@ -497,11 +512,67 @@ test('approveAllReviewItems publishes every pending item and skips already-publi
   const jobs = jobsStore.readJobs();
   assert.equal(jobs.length, 2);
   assert.ok(jobs.some((job) => job.id === 'existing-all1'));
-  assert.ok(jobs.some((job) => job.role === 'Backend Developer' && job.ingestion.status === 'published'));
+  assert.ok(jobs.some((job) => job.role === 'Content Writer' && job.ingestion.status === 'published'));
   const counts = collector.listReviewQueue({ status: 'all' });
   assert.equal(counts.counts.pending, 0);
   assert.equal(counts.counts.approved, 2);
   assert.equal(collector.approveAllReviewItems().approved, 0);
+});
+
+test('autoPromotePendingReview publishes legacy technical queue items without admin action and keeps review-only items', () => {
+  resetRuntime();
+  const addedAt = '2026-12-17T02:15:00.000Z';
+  const queuedItem = (id, raw, reason = 'no-minimum-stated') => {
+    const record = normalize.buildJobRecord(raw, {
+      source: { id: 'greenhouse:acme', provider: 'greenhouse', token: 'acme', name: 'Acme' },
+      now: new Date(addedAt),
+      id,
+    });
+    record.ingestion = {
+      ...record.ingestion,
+      status: 'pending-review',
+      confidence: 'medium',
+      autoPublish: false,
+      reason,
+    };
+    return { id: `review_${id}`, status: 'pending', sourceId: 'greenhouse:acme', addedAt, updatedAt: addedAt, job: record };
+  };
+  const techRaw = rawJob({
+    feedId: 'legacy-tech',
+    role: 'Backend Developer',
+    description: DESCRIPTIONS.medium,
+    applyLink: 'https://boards.greenhouse.io/acme/jobs/legacy-tech',
+  });
+  const reviewRaw = rawJob({
+    feedId: 'legacy-review',
+    role: 'Marketing Associate',
+    description: DESCRIPTIONS.review,
+    applyLink: 'https://boards.greenhouse.io/acme/jobs/legacy-review',
+  });
+  fs.writeFileSync(path.join(feedDir, 'review-queue.json'), JSON.stringify({
+    version: 1,
+    updatedAt: addedAt,
+    items: [queuedItem('legacy-tech', techRaw), queuedItem('legacy-review', reviewRaw, 'review-only')],
+  }, null, 2));
+
+  const at = new Date('2026-12-17T04:10:00.000Z');
+  const first = collector.autoPromotePendingReview({ now: at });
+  assert.equal(first.promoted, 1);
+  assert.equal(first.pending, 1);
+  const jobs = jobsStore.readJobs();
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].role, 'Backend Developer');
+  assert.equal(jobs[0].ingestion.status, 'published');
+  assert.equal(jobs[0].ingestion.autoApproved, true);
+  assert.equal(jobs[0].ingestion.reviewedAt, at.toISOString());
+  const counts = collector.listReviewQueue({ status: 'all' }).counts;
+  assert.equal(counts.pending, 1);
+  assert.equal(counts.approved, 1);
+
+  const second = collector.autoPromotePendingReview({ now: new Date('2026-12-17T04:20:00.000Z') });
+  assert.equal(second.promoted, 0);
+  assert.equal(second.pending, 1);
+  assert.equal(jobsStore.readJobs().length, 1);
 });
 
 /* ------------------------------------------------------------------ */
@@ -539,7 +610,7 @@ test('sanitizeResume drops data URLs and empty resumes', () => {
   assert.doesNotMatch(clean.text, /base64/);
 });
 
-test('digest matcher counts jobs by the user local day and keeps only strong matches', () => {
+test('digest matcher counts jobs by the user local day, ranks eligible matches and reports strong matches separately', () => {
   const now = new Date('2026-12-17T04:00:00.000Z'); // 09:30 IST
   const strongJob = {
     id: 'job_strong',
@@ -570,16 +641,75 @@ test('digest matcher counts jobs by the user local day and keeps only strong mat
   const byId = Object.fromEntries(digest.topMatches.map((match) => [match.jobId, match]));
   assert.ok(byId.job_strong.score >= 70, `expected strong score, got ${byId.job_strong.score}`);
   assert.equal(digest.strongMatchCount, 2);
+  assert.equal(digest.matchedCount, 2);
+  assert.equal(digest.batchMatchCount, 2);
   assert.equal(byId.job_yesterday, undefined);
   assert.equal(digest.topMatches[0].applyLink, 'https://example.com/apply/strong');
 
   const strict = matcher.buildDailyDigest({ profile, resume, jobs: [strongJob], now, timezone: 'Asia/Kolkata', threshold: 100 });
   assert.equal(strict.strongMatchCount, 0);
-  assert.equal(strict.topMatches.length, 0);
+  // The job still matches profile + batch; it is simply not a "strong" match.
+  assert.equal(strict.matchedCount, 1);
+  assert.equal(strict.topMatches.length, 1);
+  assert.equal(strict.topMatches[0].strong, false);
 
   const empty = matcher.buildDailyDigest({ profile: {}, resume: null, jobs: [strongJob], now, timezone: 'Asia/Kolkata' });
   assert.equal(empty.profileReady, false);
+  assert.equal(empty.matchedCount, 0);
   assert.equal(empty.strongMatchCount, 0);
+});
+
+test('digest orders explicit batch matches first, then remaining eligible matches; mismatched batch is excluded', () => {
+  const now = new Date('2026-12-17T04:00:00.000Z');
+  const base = {
+    company: 'Acme',
+    location: 'Bengaluru, India',
+    postedAt: '2026-12-17T02:30:00.000Z',
+    filters: { location: 'Bengaluru, India', experience: 'Freshers', workMode: 'On-site', type: 'Full Time', experienceLabel: '0-1 years', experienceMin: 0, experienceMax: 1 },
+  };
+  const batchLowerScore = {
+    ...base,
+    id: 'job_batch_lower',
+    role: 'Data Operations Associate',
+    description: 'Fresher role for the 2026 batch. Work with SQL, Python and spreadsheets to maintain reporting.',
+    applyLink: 'https://example.com/apply/batch-lower',
+    mustHaveSkills: ['SQL', 'Python'],
+  };
+  const genericHigherScore = {
+    ...base,
+    id: 'job_generic_higher',
+    role: 'Software Engineer - Fresher',
+    description: 'We are hiring fresher software engineers with React, Node.js, JavaScript, MongoDB, SQL and Git. 0-1 years experience.',
+    applyLink: 'https://example.com/apply/generic-higher',
+    mustHaveSkills: ['React', 'Node.js', 'JavaScript', 'MongoDB'],
+  };
+  const batchMismatch = {
+    ...base,
+    id: 'job_batch_mismatch',
+    role: 'Software Engineer - Fresher',
+    description: 'Only 2025 batch graduates should apply. React, Node.js, JavaScript, MongoDB, SQL and Git. 0-1 years experience.',
+    applyLink: 'https://example.com/apply/batch-mismatch',
+    mustHaveSkills: ['React', 'Node.js', 'JavaScript', 'MongoDB'],
+  };
+  const digest = matcher.buildDailyDigest({
+    profile: { ...profile, batch: '2026' },
+    resume,
+    jobs: [genericHigherScore, batchLowerScore, batchMismatch],
+    now,
+    timezone: 'Asia/Kolkata',
+    threshold: 70,
+    topN: 1,
+    maxMatches: 5,
+  });
+  assert.equal(digest.graduationYears.includes(2026), true);
+  assert.equal(digest.matchedCount, 2);
+  assert.equal(digest.batchMatchCount, 1);
+  assert.equal(digest.topMatches[0].jobId, 'job_batch_lower');
+  assert.equal(digest.topMatches[0].batchMatch, true);
+  assert.equal(digest.remainingMatches[0].jobId, 'job_generic_higher');
+  assert.equal(digest.remainingMatches[0].batchMatch, false);
+  assert.equal(digest.remainingMatches.some((m) => m.jobId === 'job_batch_mismatch'), false);
+  assert.ok(digest.topMatches[0].score < digest.remainingMatches[0].score, 'batch match must outrank a higher generic score');
 });
 
 test('digest day boundary follows the requested timezone', () => {
@@ -612,21 +742,106 @@ test('digest email contains counts and apply-flow links that escape HTML', () =>
       company: 'Acme & Co',
       location: 'Bengaluru',
       score: 84,
+      batchMatch: true,
+      matchedBatchYears: [2026],
       matchedSkills: ['React', 'Node.js'],
     }],
+    remainingMatches: [{
+      jobId: 'job-2',
+      role: 'Data Analyst',
+      company: 'Beta',
+      location: 'Hyderabad',
+      score: 61,
+      batchMatch: false,
+      matchedSkills: ['SQL'],
+    }],
+    matchedCount: 2,
+    batchMatchCount: 1,
   };
   const built = digestEmail.buildDigestEmail({ user: { email: 'u@example.com' }, profile, digest, now: new Date('2026-12-17T04:00:00Z') });
   assert.match(built.subject, /3 jobs today/);
   assert.match(built.subject, /2 strong matches/);
   assert.match(built.text, /Jobs posted today: 3/);
   assert.match(built.text, /Strong matches \(70%\+\): 2/);
+  assert.match(built.text, /Matching jobs for your profile & batch: 2 \(1 batch-matched\)/);
   assert.match(built.text, /https:\/\/hamzooh\.com\/dashboard\/apply\/job%20id%2F1\?/);
   assert.ok(built.html.includes('&lt;b&gt;Software Engineer - Fresher&lt;/b&gt;'));
   assert.ok(built.html.includes('Acme &amp; Co'));
   assert.ok(!built.html.includes('<b>Software Engineer'));
   assert.match(built.html, /Open apply flow/);
+  assert.ok(built.html.includes('Top matches for you'));
+  assert.ok(built.html.includes('Batch match (2026)'));
+  assert.ok(built.html.includes('More matching jobs, ranked next'));
+  assert.ok(built.text.indexOf('1. <b>Software Engineer - Fresher</b>') < built.text.indexOf('2. Data Analyst'));
   assert.equal(built.topMatches[0].jobId, 'job id/1');
+  assert.equal(built.remainingMatches[0].jobId, 'job-2');
+  assert.equal(built.remainingMatches[0].rank, undefined);
+
+  const updateMail = digestEmail.buildDigestEmail({ user: { email: 'u@example.com' }, profile, digest, now: new Date('2026-12-17T05:00:00Z'), update: true });
+  assert.match(updateMail.subject, /New fresher matches added today: 2 matches/);
+  assert.ok(updateMail.html.includes('New matches for you'));
   assert.equal(digestEmail.applyFlowUrl('abc', { baseUrl: 'https://app.example/', dayKey: '2026-12-17' }), 'https://app.example/dashboard/apply/abc?utm_source=job_digest&utm_medium=email&utm_campaign=daily_fresher_digest&utm_date=2026-12-17');
+});
+
+test('shared dashboard ranking puts batch matches first, then eligible score order, and excludes mismatched batches', () => {
+  assert.deepEqual(jobRanking.extractProfileGraduationYears({ batch: '2026', education: [{ graduationYear: '2024' }] }), [2024, 2026]);
+  assert.deepEqual(jobRanking.extractProfileGraduationYears({ batch: '2026' }), [2026]);
+  assert.deepEqual(jobMatch.parseGraduationYears('Open to 2025/2026/2027 batch'), [2025, 2026, 2027]);
+  assert.deepEqual(jobMatch.parseGraduationYears('2024-2026 graduates'), [2024, 2025, 2026]);
+  assert.deepEqual(jobMatch.parseGraduationYears('Only 2025 batch graduates'), [2025]);
+
+  const now = new Date('2026-12-17T04:00:00.000Z');
+  const jobBase = {
+    company: 'Acme',
+    location: 'Bengaluru, India',
+    postedAt: '2026-12-17T02:30:00.000Z',
+    filters: { location: 'Bengaluru, India', experience: 'Freshers', workMode: 'On-site', type: 'Full Time', experienceLabel: '0-1 years', experienceMin: 0, experienceMax: 1 },
+  };
+  const batchJob = {
+    ...jobBase,
+    id: 'batch_lower',
+    role: 'Data Operations Associate',
+    description: 'Fresher role for the 2026 batch. Work with SQL, Python and spreadsheets to maintain reporting.',
+    applyLink: 'https://example.com/apply/batch',
+    mustHaveSkills: ['SQL', 'Python'],
+  };
+  const genericJob = {
+    ...jobBase,
+    id: 'generic_higher',
+    role: 'Software Engineer - Fresher',
+    description: 'We are hiring fresher software engineers with React, Node.js, JavaScript, MongoDB, SQL and Git. 0-1 years experience.',
+    applyLink: 'https://example.com/apply/generic',
+    mustHaveSkills: ['React', 'Node.js', 'JavaScript', 'MongoDB'],
+  };
+  const mismatchJob = {
+    ...jobBase,
+    id: 'mismatch',
+    role: 'Software Engineer - Fresher',
+    description: 'Only 2025 batch graduates should apply. React, Node.js, JavaScript, MongoDB, SQL and Git. 0-1 years experience.',
+    applyLink: 'https://example.com/apply/mismatch',
+    mustHaveSkills: ['React', 'Node.js', 'JavaScript', 'MongoDB'],
+  };
+  const scored = [genericJob, batchJob, mismatchJob].map((job) => ({
+    ...job,
+    matchResult: jobMatch.scoreJobMatch(profile, job, { resume }),
+  }));
+  const ranked = jobRanking.rankMatchedJobs(scored, profile);
+  assert.equal(ranked.length, 2);
+  assert.equal(ranked[0].id, 'batch_lower');
+  assert.equal(ranked[0].matchRank, 1);
+  assert.equal(ranked[0].batchMatch, true);
+  assert.equal(ranked[1].id, 'generic_higher');
+  assert.equal(ranked[1].matchRank, 2);
+  assert.equal(ranked[1].batchMatch, false);
+  assert.ok(ranked[0].matchResult.score < ranked[1].matchResult.score);
+
+  // A profile that stores only `batch` (no education year) still passes the
+  // mandatory graduation-year eligibility check.
+  const batchOnlyProfile = { ...profile, batch: '2026', education: [] };
+  const batchOnlyScore = jobMatch.scoreJobMatch(batchOnlyProfile, batchJob, { resume });
+  assert.equal(batchOnlyScore.status, 'scored');
+  assert.equal(batchOnlyScore.eligibility.checks.find((check) => check.label === 'Graduation year')?.status, 'pass');
+  assert.ok(typeof now.getTime() === 'number');
 });
 
 /* ------------------------------------------------------------------ */
@@ -782,6 +997,113 @@ test('digest live send is idempotent per user/day, supports force and records fa
   });
   assert.equal(afterCooldown.sent, 1);
   assert.equal(digestStore.getDigestSendRecord('usr_fail', '2026-12-17').status, 'sent');
+});
+
+test('late-approved matching job sends a same-day digest update without duplicate emails', async () => {
+  resetRuntime();
+  setupDigestUser('usr_late');
+  seedTodayJob('job_initial');
+  const outbox = [];
+  const transporter = {
+    sendMail: async (message) => {
+      outbox.push(message);
+      return { messageId: `<late-${outbox.length}@test>` };
+    },
+  };
+  const initial = await digestService.runDailyDigests({
+    now: new Date('2026-12-17T04:00:00.000Z'),
+    userIds: ['usr_late'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+  });
+  assert.equal(initial.sent, 1);
+  assert.equal(outbox.length, 1);
+  assert.match(outbox[0].html, /dashboard\/apply\/job_initial/);
+
+  const addedAt = '2026-12-17T02:10:00.000Z';
+  const queueItem = (reviewId, jobId, raw) => {
+    const record = normalize.buildJobRecord(raw, {
+      source: { id: 'greenhouse:acme', provider: 'greenhouse', token: 'acme', name: 'Acme' },
+      now: new Date('2026-12-15T10:00:00.000Z'),
+      id: jobId,
+    });
+    record.ingestion = { ...record.ingestion, status: 'pending-review', autoPublish: false, confidence: 'medium' };
+    return { id: reviewId, status: 'pending', sourceId: 'greenhouse:acme', addedAt, updatedAt: addedAt, job: record };
+  };
+
+  const mismatchRaw = rawJob({
+    feedId: 'late-mismatch',
+    role: 'Software Engineer - Fresher',
+    company: 'Beta Labs',
+    description: `${DESCRIPTIONS.medium} Only 2025 batch graduates should apply.`,
+    postedAt: '2026-12-15T10:00:00.000Z',
+    applyLink: 'https://boards.greenhouse.io/acme/jobs/late-mismatch',
+  });
+  const matchRaw = rawJob({
+    feedId: 'late-match',
+    role: 'Software Engineer - Fresher',
+    company: 'Gamma Tech',
+    description: `${DESCRIPTIONS.high} This role targets the 2026 batch.`,
+    postedAt: '2026-12-15T10:00:00.000Z',
+    applyLink: 'https://boards.greenhouse.io/acme/jobs/late-match',
+  });
+  const mismatchItem = queueItem('review_mismatch', 'job_late_mismatch', mismatchRaw);
+  const matchItem = queueItem('review_match', 'job_late_match', matchRaw);
+  fs.writeFileSync(path.join(feedDir, 'review-queue.json'), JSON.stringify({
+    version: 1,
+    updatedAt: addedAt,
+    items: [mismatchItem, matchItem],
+  }, null, 2));
+
+  // Approving a job for a different batch must not send a pointless update.
+  const approvedMismatch = collector.approveReviewItem('review_mismatch', { now: new Date('2026-12-17T04:15:00.000Z') });
+  assert.equal(approvedMismatch.ok, true);
+  const afterMismatch = await digestService.runDailyDigests({
+    now: new Date('2026-12-17T04:16:00.000Z'),
+    userIds: ['usr_late'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+    respectHour: true,
+  });
+  assert.equal(afterMismatch.sent, 0);
+  assert.equal(afterMismatch.results[0].reason, 'already-sent');
+  assert.equal(afterMismatch.results[0].newJobsChecked, 1);
+  assert.equal(outbox.length, 1);
+
+  // Approving after the 8 AM digest publishes a same-day update email.
+  const approvedMatch = collector.approveReviewItem('review_match', { now: new Date('2026-12-17T04:30:00.000Z') });
+  assert.equal(approvedMatch.ok, true);
+  const update = await digestService.runDailyDigests({
+    now: new Date('2026-12-17T04:31:00.000Z'),
+    userIds: ['usr_late'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+    respectHour: true,
+  });
+  assert.equal(update.sent, 1);
+  assert.equal(update.results[0].update, true);
+  assert.equal(update.results[0].matchedCount, 1);
+  assert.match(update.results[0].subject, /New fresher matches added today: 1 match/);
+  assert.equal(outbox.length, 2);
+  assert.match(outbox[1].html, /dashboard\/apply\/job_late_match/);
+  assert.doesNotMatch(outbox[1].html, /dashboard\/apply\/job_initial/);
+  const record = digestStore.getDigestSendRecord('usr_late', '2026-12-17');
+  assert.equal(record.status, 'sent');
+  assert.ok(record.deliveredJobIds.includes('job_initial'));
+  assert.ok(record.deliveredJobIds.includes('job_late_match'));
+  assert.equal(record.update, true);
+
+  // No new matching jobs -> no duplicate update on the next tick.
+  const nextTick = await digestService.runDailyDigests({
+    now: new Date('2026-12-17T04:40:00.000Z'),
+    userIds: ['usr_late'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+    respectHour: true,
+  });
+  assert.equal(nextTick.sent, 0);
+  assert.equal(nextTick.results[0].reason, 'already-sent');
+  assert.equal(outbox.length, 2);
 });
 
 test('digest service reports SMTP_NOT_CONFIGURED instead of pretending to send', async () => {

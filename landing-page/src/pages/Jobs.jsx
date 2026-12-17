@@ -5,7 +5,8 @@ import EmptyState from '../components/EmptyState';
 import { DEMO_JOBS } from '../lib/mockData';
 import { adminJobStore } from '../lib/adminJobStore';
 import { profileStore } from '../lib/api';
-import { computeJobScores } from '../lib/matchScore';
+import { computeJobScores, getProfileReadiness, getActiveResume } from '../lib/matchScore';
+import { rankMatchedJobs } from '../lib/jobRanking';
 import { savedJobsStore } from '../lib/savedJobsStore';
 import { useAuth } from '../lib/auth';
 
@@ -57,8 +58,24 @@ export default function Jobs() {
     [profile, allJobs, user, resumeTick],
   );
 
+  const profileReady = useMemo(() => {
+    try {
+      return Boolean(getProfileReadiness(profile || {}, getActiveResume()).ready);
+    } catch {
+      return false;
+    }
+  }, [profile, resumeTick]);
+
+  // Once a profile is ready, show only eligible profile + batch matches in
+  // shared dashboard/email order (batch matches first, then score descending).
+  const rankedMatches = useMemo(
+    () => rankMatchedJobs(scoredJobs, profile || {}),
+    [scoredJobs, profile],
+  );
+  const baseJobs = profileReady ? rankedMatches : scoredJobs;
+
   const filtered = useMemo(() => {
-    let list = scoredJobs;
+    let list = baseJobs;
 
     if (search) {
       const q = search.toLowerCase();
@@ -75,14 +92,17 @@ export default function Jobs() {
     }
 
     if (sortBy === 'match') {
-      // Scored jobs first, highest score first; unscored jobs keep posting order.
-      list = [...list].sort((a, b) => {
-        const aScored = typeof a.matchResult?.score === 'number';
-        const bScored = typeof b.matchResult?.score === 'number';
-        if (aScored !== bScored) return aScored ? -1 : 1;
-        if (aScored && bScored) return b.matchResult.score - a.matchResult.score;
-        return (a.postedDaysAgo ?? 99) - (b.postedDaysAgo ?? 99);
-      });
+      if (!profileReady) {
+        // Scored jobs first, highest score first; unscored jobs keep posting order.
+        list = [...list].sort((a, b) => {
+          const aScored = typeof a.matchResult?.score === 'number';
+          const bScored = typeof b.matchResult?.score === 'number';
+          if (aScored !== bScored) return aScored ? -1 : 1;
+          if (aScored && bScored) return b.matchResult.score - a.matchResult.score;
+          return (a.postedDaysAgo ?? 99) - (b.postedDaysAgo ?? 99);
+        });
+      }
+      // When profileReady, baseJobs is already ranked batch-first then score.
     } else if (sortBy === 'recent') {
       list = [...list].sort((a, b) => (a.postedDaysAgo || 99) - (b.postedDaysAgo || 99));
     }
@@ -97,7 +117,7 @@ export default function Jobs() {
     });
 
     return list;
-  }, [scoredJobs, search, typeFilter, sortBy]);
+  }, [baseJobs, search, typeFilter, sortBy, profileReady]);
 
   const toggleSave = (id) => {
     savedJobsStore.toggle(id);
@@ -149,9 +169,11 @@ export default function Jobs() {
       {filtered.length === 0 ? (
         <EmptyState
           icon={Search}
-          title="No jobs found"
-          description="Try adjusting your search or filters."
-          actionLabel="Clear filters"
+          title={profileReady ? 'No matching jobs yet' : 'No jobs found'}
+          description={profileReady
+            ? 'No open roles match your profile details and graduation batch right now. New fresher roles are checked daily.'
+            : 'Try adjusting your search or filters.'}
+          actionLabel={profileReady ? 'Clear filters' : 'Clear filters'}
           onAction={() => { setSearch(''); setTypeFilter('All'); }}
         />
       ) : (

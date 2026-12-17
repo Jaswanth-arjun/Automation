@@ -306,12 +306,50 @@ function findEvidence(text, skillLabel) {
 
 const DEGREE_WORDS = /\b(b\.?\s?tech|b\.?\s?e\b|be\b|bachelor|b\.?\s?sc|bca|mca|m\.?\s?tech|master|mba|phd|b\.?\s?com|bcom|diploma)\b/gi;
 
-function parseGraduationYears(text) {
+export function parseGraduationYears(text) {
   const source = String(text || '');
   const years = new Set();
+  const addYear = (value) => {
+    const year = Number(value);
+    if (Number.isFinite(year) && year >= 2015 && year <= 2035) years.add(year);
+  };
+  // Add list/range segments such as "2025/2026/2027 batch" or
+  // "2024-2027 graduates". A range of up to five years is treated as every
+  // eligible batch in that window.
+  const addSegment = (segment) => {
+    const tokens = String(segment || '').match(/20\d{2}|[-–—]|to|or|and|[\/,&]/gi) || [];
+    let previousYear = null;
+    let pendingRange = false;
+    tokens.forEach((token) => {
+      if (/^20\d{2}$/.test(token)) {
+        const year = Number(token);
+        if (pendingRange && previousYear && year >= previousYear && year - previousYear <= 5) {
+          for (let value = previousYear + 1; value <= year; value += 1) addYear(value);
+        } else {
+          addYear(year);
+        }
+        previousYear = year;
+        pendingRange = false;
+      } else if (/^[-–—]$|^to$/i.test(token)) {
+        pendingRange = true;
+      } else {
+        pendingRange = false;
+      }
+    });
+  };
+
   // Only years that sit next to graduation wording count as a batch requirement.
-  // Bare ranges ("2021 – 2027") are ambiguous and would wrongly make people
-  // ineligible, so they are deliberately ignored.
+  // Bare ranges ("2021 – 2027") without batch wording are deliberately ignored.
+  const listBeforeKeyword = /\b(20\d{2}(?:\s*(?:[\/,&]|or|and|to|-|–|—)\s*20\d{2})+)\s*(?:graduates?|graduating|graduation|batch|pass\s?outs?|passout|passing)\b/gi;
+  const listAfterKeyword = /\b(?:graduat\w*|batch|pass\s?outs?|passout|passing\s*out|class\s*of)\b\D{0,25}(20\d{2}(?:\s*(?:[\/,&]|or|and|to|-|–|—)\s*20\d{2})+)/gi;
+  [listBeforeKeyword, listAfterKeyword].forEach((pattern) => {
+    let match = pattern.exec(source);
+    while (match) {
+      addSegment(match[1]);
+      match = pattern.exec(source);
+    }
+  });
+
   const patterns = [
     /\b(20\d{2})\s*(?:graduat|passout|pass\s?out|batch|passing)/gi,
     /(?:graduat\w*|batch|passout|passing\s*out|class\s*of)\D{0,25}(20\d{2})/gi,
@@ -319,12 +357,12 @@ function parseGraduationYears(text) {
   patterns.forEach((pattern) => {
     let match = pattern.exec(source);
     while (match) {
-      if (match[1]) years.add(Number(match[1]));
-      if (match[2]) years.add(Number(match[2]));
+      if (match[1]) addYear(match[1]);
+      if (match[2]) addYear(match[2]);
       match = pattern.exec(source);
     }
   });
-  return [...years].filter((year) => year >= 2015 && year <= 2035);
+  return [...years].sort((a, b) => a - b);
 }
 
 function isCompanyExperienceBoilerplate(source, match) {
@@ -637,6 +675,7 @@ export function buildUserEvidence(profile, resume) {
   const profileText = [
     safeProfile.fullName,
     safeProfile.location,
+    safeProfile.batch,
     safeProfile.summary,
     ...skills,
     ...education.map((item) => `${item.degree} ${item.branch} ${item.institution} ${item.graduationYear || ''}`),
@@ -647,7 +686,13 @@ export function buildUserEvidence(profile, resume) {
     .join('\n');
 
   const evidenceText = `${profileText}\n${resumeText}`;
-  const graduationYears = education.map((item) => item.graduationYear).filter(Boolean);
+  const batchYears = (String(safeProfile.batch || '').match(/\b20\d{2}\b/g) || [])
+    .map(Number)
+    .filter((year) => year >= 2015 && year <= 2035);
+  const graduationYears = [...new Set([
+    ...education.map((item) => item.graduationYear).filter(Boolean),
+    ...batchYears,
+  ])].sort((a, b) => a - b);
   const declaredYears = Number(safeProfile.yearsOfExperience) || 0;
   const computedYears = experience.reduce((sum, item) => sum + (item.years || 0), 0);
 
@@ -660,8 +705,12 @@ export function buildUserEvidence(profile, resume) {
     resumeText,
     evidenceText,
     tokens: tokenize(evidenceText),
+    // Primary year kept for display/backward compatibility; eligibility uses
+    // every year from education plus the profile batch so passed-out and
+    // upcoming batches both match correctly.
     graduationYear: graduationYears.length ? Math.max(...graduationYears) : null,
     graduationYears,
+    batchYears,
     yearsOfExperience: Math.max(declaredYears, Math.round(computedYears * 10) / 10),
     // Exact (unrounded) value for display. Scoring/eligibility keep using the
     // rounded `yearsOfExperience` so match behaviour is unchanged.
@@ -958,14 +1007,15 @@ export function scoreJobMatch(profile, job, options = {}) {
   let eligible = true;
 
   if (normalized.gradYears.length) {
-    const year = evidence.graduationYear;
-    const pass = year !== null && normalized.gradYears.includes(year);
+    const candidateYears = evidence.graduationYears || [];
+    const matchedYears = candidateYears.filter((year) => normalized.gradYears.includes(year));
+    const pass = matchedYears.length > 0;
     if (!pass) eligible = false;
     checks.push({
       label: 'Graduation year',
       status: pass ? 'pass' : 'fail',
-      detail: year
-        ? `Job targets ${normalized.gradYears.join(' / ')} graduates — you graduate in ${year}.`
+      detail: candidateYears.length
+        ? `Job targets ${normalized.gradYears.join(' / ')} graduates — your batch is ${candidateYears.join(' / ')}.`
         : `Job targets ${normalized.gradYears.join(' / ')} graduates — your graduation year is missing.`,
       mandatory: true,
     });
@@ -1120,6 +1170,7 @@ export function scoreJobMatch(profile, job, options = {}) {
       score: educationScore === null ? null : Math.round(educationScore * 100),
       degree: evidence.education[0] ? `${evidence.education[0].degree} ${evidence.education[0].branch}`.trim() : '',
       graduationYear: evidence.graduationYear,
+      graduationYears: evidence.graduationYears,
       reason: educationReason,
     },
     eligibility: { eligible, checks },
@@ -1155,7 +1206,7 @@ export function scoreJobMatch(profile, job, options = {}) {
 /* Cached entry points                                                  */
 /* ------------------------------------------------------------------ */
 
-const MATCH_CACHE_VERSION = 'v2'; // bumped when result fields change (e.g. exact years)
+const MATCH_CACHE_VERSION = 'v3'; // bumped when result fields or batch matching change
 
 export function cacheKeyFor(userId, job, profile, resume) {
   return [
