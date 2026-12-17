@@ -1,5 +1,3869 @@
 [
   {
+    "id": "154ec6f2-2639-42ad-8b43-9aabb88c2b30",
+    "sno": 4085,
+    "name": "Rohit Prajapati",
+    "company": "Gvrinfotek",
+    "role": "BA & QA roles",
+    "email": "rohit@gvrinfotek.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: USA (multiple) · Posted by: Rohit Prajapati",
+    "source": "pdf",
+    "companies": [
+      "Gvrinfotek"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "f998750b-4583-40b4-b251-12eeeffa9c47",
+    "sno": 4084,
+    "name": "Swetha Duggisetty",
+    "company": "Kforcetechsolution",
+    "role": "Senior Technical Consultants",
+    "email": "indu@kforcetechsolution.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: USA · Posted by: Swetha Duggisetty · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Kforcetechsolution"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "177f5def-ab34-4e07-97c0-bb134201ca70",
+    "sno": 4083,
+    "name": "Rahid Khan",
+    "company": "Squareyards",
+    "role": "Property Consultants",
+    "email": "rahid.khan@squareyards.ae",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: UAE · Posted by: Rahid Khan",
+    "source": "pdf",
+    "companies": [
+      "Squareyards"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "1915879f-e049-4599-ba00-cd28d12cd529",
+    "sno": 4082,
+    "name": "UAE Job Opportunities",
+    "company": "Almadallah",
+    "role": "Al Madallah openings",
+    "email": "recruitment@almadallah.ae",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: UAE · Posted by: UAE Job Opportunities · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Almadallah"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "1cddd5a4-196a-4350-8ba2-4b5c6b7748ee",
+    "sno": 4081,
+    "name": "Rajan Malhotra",
+    "company": "Smsoftconsulting",
+    "role": "Systems Testing / QA Specialist",
+    "email": "mishra.neha@smsoftconsulting.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Toronto, Canada · Posted by: Rajan Malhotra",
+    "source": "pdf",
+    "companies": [
+      "Smsoftconsulting"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "d2d653ff-6e13-484c-bcd0-d3404943a941",
+    "sno": 4080,
+    "name": "Mitra Visual Group",
+    "company": "Mitravisualgroup",
+    "role": "Warehouse Staff",
+    "email": "hrd@mitravisualgroup.co.id",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Surabaya, Indonesia · Posted by: Mitra Visual Group",
+    "source": "pdf",
+    "companies": [
+      "Mitravisualgroup"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "e0e11036-09f1-4e4f-889d-6cf5c641cc67",
+    "sno": 4079,
+    "name": "MTW Training",
+    "company": "Mtwtraining",
+    "role": "MTW Training openings",
+    "email": "dion@mtwtraining.co.za",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: South Africa · Posted by: MTW Training · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Mtwtraining"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "268ba025-c0c8-4d5a-a71f-5c44319eb6cf",
+    "sno": 4078,
+    "name": "Kgaogelo Kay-Gee",
+    "company": "Quadrantsystems",
+    "role": "Full Stack Java Developer",
+    "email": "kgaogelo@quadrantsystems.co.za",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: South Africa · Posted by: Kgaogelo Kay-Gee",
+    "source": "pdf",
+    "companies": [
+      "Quadrantsystems"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "6d4cc6e0-3a8c-46dc-b79b-3e9d7bfb1ee1",
+    "sno": 4077,
+    "name": "Nomfundo Gugu Masina",
+    "company": "Cartrack",
+    "role": "Collections Agent – Cartrack",
+    "email": "nomfundo.masina@cartrack.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Rosebank, South Africa · Posted by: Nomfundo Gugu Masina · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Cartrack"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "aa03551f-3a12-4042-b184-51b542329f15",
+    "sno": 4076,
+    "name": "Fahad D.",
+    "company": "NITX",
+    "role": "Business Development Specialist",
+    "email": "talent@nitx.io",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Riyadh & Khobar, Saudi Arabia · Posted by: Fahad D. · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "NITX"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "430cc68c-b8fb-4c24-ac8a-f11bf2f0f9f3",
+    "sno": 4075,
+    "name": "Vikram Bhatnagar",
+    "company": "Infotreesol",
+    "role": "US IT roles",
+    "email": "vikram.bhatnagar@infotreesol.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Richmond, Virginia, USA · Posted by: Vikram Bhatnagar",
+    "source": "pdf",
+    "companies": [
+      "Infotreesol"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "36066bdb-e114-465b-946f-87122d9d9dc7",
+    "sno": 4074,
+    "name": "Swetha S.",
+    "company": "Atashenterprises",
+    "role": "Software Tester / QA Analyst – Automation",
+    "email": "swetha.sammeta@atashenterprises.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Richmond, VA, USA · Posted by: Swetha S. · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Atashenterprises"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "361af8a5-3058-42c6-bdc3-7b8a9d5d8fef",
+    "sno": 4073,
+    "name": "Jay G",
+    "company": "Adventglobal",
+    "role": "Lead Healthcare Data Analyst (W2)",
+    "email": "jayadeep.g@adventglobal.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Remote, USA · Posted by: Jay G",
+    "source": "pdf",
+    "companies": [
+      "Adventglobal"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "71836e26-cf42-4f93-96aa-8bd165458b38",
+    "sno": 4072,
+    "name": "Smart IT Solutions",
+    "company": "Smartit",
+    "role": "Smart IT openings",
+    "email": "hr@smartit.qa",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Qatar · Posted by: Smart IT Solutions",
+    "source": "pdf",
+    "companies": [
+      "Smartit"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "ae66f604-7f18-407f-a797-6b680455e8e6",
+    "sno": 4071,
+    "name": "Muhammad Sajjad",
+    "company": "Theibos",
+    "role": "Supervisory Senior Auditor",
+    "email": "yusra.jamal@theibos.co.uk",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Qatar · Posted by: Muhammad Sajjad · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Theibos"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "7b594cf8-bcd1-4e23-a36c-9d60eae65c89",
+    "sno": 4070,
+    "name": "Suraj Yadav",
+    "company": "Datalabinfotech",
+    "role": "Data Engineer",
+    "email": "priti@datalabinfotech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Piscataway, NJ, USA · Posted by: Suraj Yadav",
+    "source": "pdf",
+    "companies": [
+      "Datalabinfotech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "e8ad01d3-6a5a-425d-8121-5ae8fb60ad5a",
+    "sno": 4069,
+    "name": "Gudise Lakshmi",
+    "company": "Kloudhire",
+    "role": "AI Engineer",
+    "email": "radhika@kloudhire.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Phoenix, AZ, USA · Posted by: Gudise Lakshmi · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Kloudhire"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "f1298727-237c-4225-bc70-9d639c9ef6b8",
+    "sno": 4068,
+    "name": "Rose Ann Atienza",
+    "company": "Alfamart",
+    "role": "Store Leaders / Shift Leaders",
+    "email": "careers@alfamart.com.ph",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Philippines · Posted by: Rose Ann Atienza",
+    "source": "pdf",
+    "companies": [
+      "Alfamart"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "05a3e642-61de-4e3b-9b8f-7bf94d8e66a7",
+    "sno": 4067,
+    "name": "Madhuri Raghav",
+    "company": "Vizoninc",
+    "role": "Senior Epic Revenue Cycle Data Analyst",
+    "email": "madhuri.raghav@vizoninc.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Philadelphia, PA, USA · Posted by: Madhuri Raghav",
+    "source": "pdf",
+    "companies": [
+      "Vizoninc"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "59c0f446-e0d4-4525-892a-316063021a70",
+    "sno": 4066,
+    "name": "Afiq Asyraf",
+    "company": "Cenergi Sea",
+    "role": "Senior Executive, Finance Reporting",
+    "email": "talent@cenergi-sea.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Malaysia · Posted by: Afiq Asyraf",
+    "source": "pdf",
+    "companies": [
+      "Cenergi Sea"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "777db403-ae51-4ab1-ace4-9b1759caeb9d",
+    "sno": 4065,
+    "name": "Michael Safwat",
+    "company": "Masecc",
+    "role": "Engineering team roles",
+    "email": "gehan.khalaf@masecc.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Maadi, Cairo · Posted by: Michael Safwat",
+    "source": "pdf",
+    "companies": [
+      "Masecc"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "ee5a30db-ca0d-463a-9c51-211fbdc01d3c",
+    "sno": 4064,
+    "name": "Maryam K.",
+    "company": "Flairstech",
+    "role": "Sales Development Representative",
+    "email": "maryam.hamed@flairstech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Maadi, Cairo · Posted by: Maryam K.",
+    "source": "pdf",
+    "companies": [
+      "Flairstech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "bbf299ad-0726-46a1-b75f-eb01e7e3ec86",
+    "sno": 4063,
+    "name": "RemoStart",
+    "company": "Remostarts",
+    "role": "Mid-Level SaaS Sales Manager",
+    "email": "info@remostarts.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Lagos, Nigeria · Posted by: RemoStart",
+    "source": "pdf",
+    "companies": [
+      "Remostarts"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "abb83963-3bc2-4b6d-9865-2cc00766b18c",
+    "sno": 4062,
+    "name": "Divya Bhagwat",
+    "company": "Dabster",
+    "role": "Senior Oracle Database Administrator",
+    "email": "divya.bhagwat@dabster.net",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Krakow, Poland · Posted by: Divya Bhagwat",
+    "source": "pdf",
+    "companies": [
+      "Dabster"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "f1cffcfc-fdf5-4011-8e40-eec01a738219",
+    "sno": 4061,
+    "name": "Green Transfo SAS",
+    "company": "Green Transfo",
+    "role": "Erection & Commissioning roles",
+    "email": "hiring.tr@green-transfo.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Kocaeli, Türkiye · Posted by: Green Transfo SAS",
+    "source": "pdf",
+    "companies": [
+      "Green Transfo"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "6d36187b-da72-4b41-93bf-e0632b8e0701",
+    "sno": 4060,
+    "name": "Grand Dafam Ancol",
+    "company": "Granddafamancol",
+    "role": "Grand Dafam Ancol openings",
+    "email": "hrm@granddafamancol.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Indonesia · Posted by: Grand Dafam Ancol",
+    "source": "pdf",
+    "companies": [
+      "Granddafamancol"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "c7a2e5f3-3a78-4910-a6bf-e48b73b40184",
+    "sno": 4059,
+    "name": "Wilda Angelique N. Manurung",
+    "company": "BSS",
+    "role": "BSS openings",
+    "email": "recruiter01@bss.co.id",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Indonesia · Posted by: Wilda Angelique N. Manurung · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "BSS"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "de7cc7c8-e6b3-439b-9d24-1308b9684783",
+    "sno": 4058,
+    "name": "Michael Safwat",
+    "company": "Dorra",
+    "role": "Senior Technical Office Engineer – Structural",
+    "email": "jobs@dorra.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Giza, Egypt · Posted by: Michael Safwat · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Dorra"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "9aa80780-e09c-4cca-8872-ccc92e85151f",
+    "sno": 4057,
+    "name": "Sniha Narayan",
+    "company": "Smdid",
+    "role": "Senior Architect",
+    "email": "hr@smdid.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Dubai, UAE · Posted by: Sniha Narayan",
+    "source": "pdf",
+    "companies": [
+      "Smdid"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "82036d38-72f1-4b88-847e-b7d345e61f47",
+    "sno": 4056,
+    "name": "Vishnuvardhan Reddy",
+    "company": "Cis Tec",
+    "role": "Python Full Stack Developer",
+    "email": "vishnu.r@cis-tec.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Dallas, Texas, USA · Posted by: Vishnuvardhan Reddy",
+    "source": "pdf",
+    "companies": [
+      "Cis Tec"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "c62e0a4a-055c-4e27-a63e-31ffdce0eaba",
+    "sno": 4055,
+    "name": "Swetha S.",
+    "company": "Xoveconsulting",
+    "role": "AWS Full Stack Developer",
+    "email": "swethas@xoveconsulting.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Dallas, TX (Remote) · Posted by: Swetha S. · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Xoveconsulting"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "70249fa4-f42b-4ee4-9747-7d18fafabcc2",
+    "sno": 4054,
+    "name": "Noor Ali",
+    "company": "Recruitroots",
+    "role": "Production Manager",
+    "email": "aceinternational@recruitroots.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: DR Congo, Africa · Posted by: Noor Ali",
+    "source": "pdf",
+    "companies": [
+      "Recruitroots"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "8b050e0d-864c-4a9e-96d1-323f188e3ef3",
+    "sno": 4053,
+    "name": "Gowtham Palvai",
+    "company": "Gacsol",
+    "role": "Test Performance Engineer – L3",
+    "email": "gowtham@gacsol.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Chicago, USA · Posted by: Gowtham Palvai",
+    "source": "pdf",
+    "companies": [
+      "Gacsol"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "7878998b-6f63-4e73-931a-4cb07f6d4676",
+    "sno": 4052,
+    "name": "Mohit Mathur",
+    "company": "Kraftheinz",
+    "role": "Kraft Heinz opening",
+    "email": "arig.moharam@kraftheinz.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Cairo, Egypt · Posted by: Mohit Mathur",
+    "source": "pdf",
+    "companies": [
+      "Kraftheinz"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "35e9645d-b551-4f92-83ce-cbe69d8c17bc",
+    "sno": 4051,
+    "name": "Sreejith Suresh",
+    "company": "Docgi",
+    "role": "Multiple positions – ADNOC project",
+    "email": "faisal@docgi.cn",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Abu Dhabi, UAE · Posted by: Sreejith Suresh · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Docgi"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "8bde7ca6-2ce2-4b9e-b662-b2d339bff256",
+    "sno": 4050,
+    "name": "Sreejith Suresh",
+    "company": "Docgi",
+    "role": "Multiple positions – ADNOC project",
+    "email": "lala@docgi.cn",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Location: Abu Dhabi, UAE · Posted by: Sreejith Suresh · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Docgi"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "ef9ba31e-3e55-4cf6-9f97-dbebfe407e79",
+    "sno": 4049,
+    "name": "Pearl Event Management Services",
+    "company": "PEMS",
+    "role": "Pearl Event Management openings",
+    "email": "admin@pems.me",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Posted by: Pearl Event Management Services",
+    "source": "pdf",
+    "companies": [
+      "PEMS"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "17e1a5e4-d885-45ec-8157-b237584ad510",
+    "sno": 4048,
+    "name": "Nida Shabbir",
+    "company": "Devsarch",
+    "role": "Devsarch openings",
+    "email": "nida.shabbir@devsarch.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Posted by: Nida Shabbir",
+    "source": "pdf",
+    "companies": [
+      "Devsarch"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "8f61c94b-12c9-42a9-965e-2aaf762df8da",
+    "sno": 4047,
+    "name": "Sunshine Holdings PLC",
+    "company": "Sunshineholdings",
+    "role": "Accountant",
+    "email": "careers.healthcare@sunshineholdings.lk",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Posted by: Sunshine Holdings PLC",
+    "source": "pdf",
+    "companies": [
+      "Sunshineholdings"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "ead06796-5324-4d03-af5a-5ad8cd5967f0",
+    "sno": 4046,
+    "name": "Sangchai Group",
+    "company": "Sangchaigroup",
+    "role": "Project & Design Engineer",
+    "email": "hr@sangchaigroup.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Posted by: Sangchai Group",
+    "source": "pdf",
+    "companies": [
+      "Sangchaigroup"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "1f4ee479-fe6b-4e84-a0bd-29c979d5adcc",
+    "sno": 4045,
+    "name": "Janice Peñalosa Kingking",
+    "company": "Sunlife",
+    "role": "Sun Life openings",
+    "email": "janice.p.kingking@sunlife.com.ph",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Posted by: Janice Peñalosa Kingking",
+    "source": "pdf",
+    "companies": [
+      "Sunlife"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "3e776cb7-0d71-438c-9da9-f91e31d47da1",
+    "sno": 4044,
+    "name": "Aruna M",
+    "company": "VNV",
+    "role": "Multiple positions – Venu and Vinay Chartered Accountants",
+    "email": "aruna@vnv.ca",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – outside India · Posted by: Aruna M",
+    "source": "pdf",
+    "companies": [
+      "VNV"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "b36144d4-63ee-4d39-89cb-99e91c68d79a",
+    "sno": 4043,
+    "name": "Anjum Kakar",
+    "company": "LTIMindtree",
+    "role": "LTM openings",
+    "email": "anjumashfak.kakar2@ltm.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Mumbai / Pune · Posted by: Anjum Kakar",
+    "source": "pdf",
+    "companies": [
+      "LTIMindtree"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "2cd44f31-420e-47bb-bf82-e7a7d0c38e84",
+    "sno": 4042,
+    "name": "Harika M",
+    "company": "People Prime",
+    "role": "People Prime openings",
+    "email": "harika.m@people-prime.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bangalore · Posted by: Harika M",
+    "source": "pdf",
+    "companies": [
+      "People Prime"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "c9c5e6ff-c060-4150-8129-3a7e58fbf1f6",
+    "sno": 4041,
+    "name": "Sunil Penagalapati",
+    "company": "Innominds",
+    "role": "Innominds openings",
+    "email": "spenagalapati@innominds.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Hyderabad · Posted by: Sunil Penagalapati",
+    "source": "pdf",
+    "companies": [
+      "Innominds"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "2bd199a9-1336-4d3c-a9b2-6294f1330a7e",
+    "sno": 4040,
+    "name": "Aravind J",
+    "company": "Genixcyber",
+    "role": "Web Access Management Support",
+    "email": "aravind.j@genixcyber.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Chennai · Posted by: Aravind J",
+    "source": "pdf",
+    "companies": [
+      "Genixcyber"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "77ada418-937e-49ee-88b2-042c497f5ce1",
+    "sno": 4039,
+    "name": "Swetha Duggisetty",
+    "company": "Edurungroup",
+    "role": "EduRun Group openings",
+    "email": "bhavani@edurungroup.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Hyderabad · Posted by: Swetha Duggisetty",
+    "source": "pdf",
+    "companies": [
+      "Edurungroup"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "fdb3f677-24ab-412f-9f95-9dadd42f6959",
+    "sno": 4038,
+    "name": "Suraj Bohara",
+    "company": "Conseroglobal",
+    "role": "Consero Global openings",
+    "email": "suraj.bohara@conseroglobal.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bengaluru · Posted by: Suraj Bohara",
+    "source": "pdf",
+    "companies": [
+      "Conseroglobal"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "635c9618-f16a-4c7f-96b2-c7782d3f1e9c",
+    "sno": 4037,
+    "name": "Libin Raj",
+    "company": "Xilligence",
+    "role": "C2H / Permanent roles",
+    "email": "libin.raj@xilligence.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Trivandrum / Remote · Posted by: Libin Raj",
+    "source": "pdf",
+    "companies": [
+      "Xilligence"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "b53f5c03-f30f-47eb-b3f3-08d4dbe56124",
+    "sno": 4036,
+    "name": "Mahidhar A",
+    "company": "Bitcot",
+    "role": "Bitcot openings",
+    "email": "aparnashrivastava@bitcot.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Indore · Posted by: Mahidhar A",
+    "source": "pdf",
+    "companies": [
+      "Bitcot"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "23de6c32-aca7-4fa6-9e1c-08340475904b",
+    "sno": 4035,
+    "name": "Isha Ghugare",
+    "company": "Brezq",
+    "role": "GCC roles",
+    "email": "isha.ghugare@brezq.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Hyderabad · Posted by: Isha Ghugare",
+    "source": "pdf",
+    "companies": [
+      "Brezq"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "44bb886c-c0c1-489f-85fd-8e8452408fc7",
+    "sno": 4034,
+    "name": "Shruti Mujbaile",
+    "company": "Vitric",
+    "role": "IT roles",
+    "email": "shruti@vitric.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Pune · Posted by: Shruti Mujbaile",
+    "source": "pdf",
+    "companies": [
+      "Vitric"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "8e6fe4ba-61bb-4b3d-9f61-118b95758d9e",
+    "sno": 4033,
+    "name": "Mohini Kaparapu",
+    "company": "Tachyontech",
+    "role": "IT roles",
+    "email": "mohini.kaparapu@tachyontech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Mohini Kaparapu",
+    "source": "pdf",
+    "companies": [
+      "Tachyontech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "0edc4539-611e-4a26-8ab5-434f38f79a90",
+    "sno": 4032,
+    "name": "Shrinidhi V Hiremath",
+    "company": "Aarti Industries",
+    "role": "Research Officer – R&D Process Safety",
+    "email": "artc.hrsupport@aarti-industries.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Mumbai · Posted by: Shrinidhi V Hiremath · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Aarti Industries"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "a50487c4-b1f1-4e3b-a06d-4bdb7d251102",
+    "sno": 4031,
+    "name": "Raju M",
+    "company": "Aisect",
+    "role": "AISECT India openings",
+    "email": "raju.m@aisect.org",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Coimbatore · Posted by: Raju M",
+    "source": "pdf",
+    "companies": [
+      "Aisect"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "d64f4ff0-a042-4f43-aee8-af721ee87082",
+    "sno": 4030,
+    "name": "Antara Dekate",
+    "company": "Ashutec",
+    "role": "Ashutec openings",
+    "email": "people@ashutec.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Antara Dekate · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Ashutec"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "5e907bd5-3879-4a0e-a2a4-41d561f77d2f",
+    "sno": 4029,
+    "name": "Mirza Mahiuddin",
+    "company": "Soipoi",
+    "role": "Soipoi openings",
+    "email": "mirza_mohiuddin@soipoi.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Mirza Mahiuddin",
+    "source": "pdf",
+    "companies": [
+      "Soipoi"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "67c297b5-2076-4ba8-9ec9-6235587a3ce0",
+    "sno": 4028,
+    "name": "Geeta Joshi",
+    "company": "Talentoj",
+    "role": "TalentOJ openings",
+    "email": "shivangi@talentoj.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Gurgaon · Posted by: Geeta Joshi",
+    "source": "pdf",
+    "companies": [
+      "Talentoj"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "885abd5d-f7e5-4c7d-ab53-e303497b8e41",
+    "sno": 4027,
+    "name": "Ambika T.",
+    "company": "ValueLabs",
+    "role": "ValueLabs openings",
+    "email": "jobs.bfs1@valuelabs.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bengaluru · Posted by: Ambika T. · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "ValueLabs"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "1283f78d-2418-4d75-8724-1b7d9d47c0d9",
+    "sno": 4026,
+    "name": "Dr Bhargav Srinivas Kalagara",
+    "company": "Deepiping",
+    "role": "Deep Piping openings",
+    "email": "deep.shikha@deepiping.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Anjar, Gujarat · Posted by: Dr Bhargav Srinivas Kalagara",
+    "source": "pdf",
+    "companies": [
+      "Deepiping"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "a46d1321-80de-4e10-89ba-eb31ec03352f",
+    "sno": 4025,
+    "name": "M M Abhishek",
+    "company": "Dvgts",
+    "role": "IT roles",
+    "email": "abhishek@dvgts.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Chennai · Posted by: M M Abhishek",
+    "source": "pdf",
+    "companies": [
+      "Dvgts"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "97d0be6b-1a53-4fb4-9b74-14b7ea70ac12",
+    "sno": 4024,
+    "name": "Sushmitha U",
+    "company": "Q1tech",
+    "role": "IT and Non-IT roles",
+    "email": "sushmitha.u@q1tech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Mumbai, Pune · Posted by: Sushmitha U",
+    "source": "pdf",
+    "companies": [
+      "Q1tech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "d83da47c-de45-4f35-bcc6-9f8c79fba70b",
+    "sno": 4023,
+    "name": "Janwhi Shekhawat",
+    "company": "Hirealphatech",
+    "role": "HireAlpha openings",
+    "email": "recruit@hirealphatech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bangalore · Posted by: Janwhi Shekhawat",
+    "source": "pdf",
+    "companies": [
+      "Hirealphatech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "03486a8b-900f-479c-a7b4-2ed52021d29e",
+    "sno": 4022,
+    "name": "Krishna Thakkar",
+    "company": "Vintelix",
+    "role": "Vintelix openings",
+    "email": "hr@vintelix.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Ahmedabad · Posted by: Krishna Thakkar",
+    "source": "pdf",
+    "companies": [
+      "Vintelix"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "df4f75b0-4d5f-4839-8f9c-f4ee57e8413a",
+    "sno": 4021,
+    "name": "Deepak Chaudhari",
+    "company": "Capgemini",
+    "role": "Capgemini referrals",
+    "email": "deepak.chaudhari@capgemini.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Pune · Posted by: Deepak Chaudhari",
+    "source": "pdf",
+    "companies": [
+      "Capgemini"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "d9ba4e43-9600-48db-94dc-822025cfbb12",
+    "sno": 4020,
+    "name": "Uday Kumar",
+    "company": "Cygnuspro",
+    "role": "Cygnus openings",
+    "email": "uday@cygnuspro.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Hyderabad · Posted by: Uday Kumar",
+    "source": "pdf",
+    "companies": [
+      "Cygnuspro"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "ade79bab-b3c8-4fd4-bc09-4030289d350c",
+    "sno": 4019,
+    "name": "Anupama Koduru",
+    "company": "Ftprotech",
+    "role": "IT roles",
+    "email": "anupama.koduru@ftprotech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Hyderabad · Posted by: Anupama Koduru",
+    "source": "pdf",
+    "companies": [
+      "Ftprotech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "4ecf1f27-902d-4266-8fe1-34b2edf20e9e",
+    "sno": 4018,
+    "name": "Harish G",
+    "company": "Careersoftusa",
+    "role": "Akraya openings",
+    "email": "harsha.g@careersoftusa.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Hyderabad · Posted by: Harish G",
+    "source": "pdf",
+    "companies": [
+      "Careersoftusa"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "66ed3221-dbca-47fe-9da6-7357c4cf026a",
+    "sno": 4017,
+    "name": "Techopus Innovations",
+    "company": "Techopusin",
+    "role": "Techopus Innovations openings",
+    "email": "career@techopusin.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Techopus Innovations",
+    "source": "pdf",
+    "companies": [
+      "Techopusin"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "16979f94-a732-4905-90d7-db5fbee95171",
+    "sno": 4016,
+    "name": "Selvarani Panneerselvam",
+    "company": "Connectproconsultants",
+    "role": "Connectpro openings",
+    "email": "selvarani@connectproconsultants.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bangalore (Hybrid) · Posted by: Selvarani Panneerselvam",
+    "source": "pdf",
+    "companies": [
+      "Connectproconsultants"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "e5f85a23-3bd2-40e5-9bde-c99cbe9696d9",
+    "sno": 4015,
+    "name": "Veena Bayya",
+    "company": "Nexwave",
+    "role": "Roles for MNC companies",
+    "email": "veena@nexwave.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Noida · Posted by: Veena Bayya · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Nexwave"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "b05cac55-5090-426f-b465-dbb47167943f",
+    "sno": 4014,
+    "name": "Sesha Sai Talam",
+    "company": "Nteksol",
+    "role": "IT roles",
+    "email": "seshasai@nteksol.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bengaluru · Posted by: Sesha Sai Talam · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Nteksol"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "7272489c-0f2a-4c67-b604-430934b02942",
+    "sno": 4013,
+    "name": "Karthick Kumar",
+    "company": "Sandfits",
+    "role": "Sandfits Exports – Machine Shop",
+    "email": "karthickkumar.kuppanan@sandfits.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Coimbatore · Posted by: Karthick Kumar",
+    "source": "pdf",
+    "companies": [
+      "Sandfits"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "df07f199-3d18-4884-b41e-f8cc650a1ba9",
+    "sno": 4012,
+    "name": "Selva Kumar",
+    "company": "Rohnium",
+    "role": "Rohnium openings",
+    "email": "selva.kumar@rohnium.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Guindy, Chennai · Posted by: Selva Kumar",
+    "source": "pdf",
+    "companies": [
+      "Rohnium"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "aefc3193-f9ec-4305-afa5-b7ae67f7d938",
+    "sno": 4011,
+    "name": "Preeti R Gondane",
+    "company": "Turito",
+    "role": "Turito openings",
+    "email": "preetir@turito.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Hyderabad · Posted by: Preeti R Gondane",
+    "source": "pdf",
+    "companies": [
+      "Turito"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "06f96911-50b8-49f8-ae13-6af1a022cf07",
+    "sno": 4010,
+    "name": "Hemlatha Gridharan",
+    "company": "Outpace",
+    "role": "German Language Expert",
+    "email": "info@outpace.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: New Town, Kolkata · Posted by: Hemlatha Gridharan",
+    "source": "pdf",
+    "companies": [
+      "Outpace"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "874d10df-798d-4a31-8165-e8869b9a384a",
+    "sno": 4009,
+    "name": "Truewise Services Pvt Ltd",
+    "company": "Truewise",
+    "role": "Truewise Services openings",
+    "email": "connect@truewise.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Pune · Posted by: Truewise Services Pvt Ltd",
+    "source": "pdf",
+    "companies": [
+      "Truewise"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "918505ab-787e-4748-afbe-ca3f64b6fc26",
+    "sno": 4008,
+    "name": "Kuncha Mahesh Goud",
+    "company": "Vipanyglobal",
+    "role": "Immediate joiners",
+    "email": "mahesh.k@vipanyglobal.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Hyderabad · Posted by: Kuncha Mahesh Goud",
+    "source": "pdf",
+    "companies": [
+      "Vipanyglobal"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "461f7060-e6c9-40a2-8ab0-5c9ed630259e",
+    "sno": 4007,
+    "name": "Riya Raj",
+    "company": "Huquo",
+    "role": "Huquo openings",
+    "email": "career@huquo.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Noida · Posted by: Riya Raj",
+    "source": "pdf",
+    "companies": [
+      "Huquo"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "c917f0ba-3997-4252-8271-3d1609abbdf0",
+    "sno": 4006,
+    "name": "Riya Raj",
+    "company": "Huquo",
+    "role": "Huquo openings",
+    "email": "riyaraj@huquo.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Noida · Posted by: Riya Raj",
+    "source": "pdf",
+    "companies": [
+      "Huquo"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "761932c6-ad13-480f-962f-37fdbf87f263",
+    "sno": 4005,
+    "name": "K Jeevitha",
+    "company": "Havisoft",
+    "role": "Havisoft openings",
+    "email": "hr@havisoft.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Remote · Posted by: K Jeevitha · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Havisoft"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "e2f0f14e-1c88-4c2d-84d5-dc35adde1560",
+    "sno": 4004,
+    "name": "Arif Saifi",
+    "company": "Netambit",
+    "role": "Bulk hiring roles",
+    "email": "arif3@netambit.net",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Rohini, Delhi · Posted by: Arif Saifi",
+    "source": "pdf",
+    "companies": [
+      "Netambit"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "779d9fe0-f1ed-4bb5-8237-459ab6ea6fd4",
+    "sno": 4003,
+    "name": "Yoho",
+    "company": "Yoholife",
+    "role": "Video Editor & Visual Storyteller",
+    "email": "jaipal.sharma@yoholife.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Yoho",
+    "source": "pdf",
+    "companies": [
+      "Yoholife"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "1729f211-1500-4e7f-8d6d-3b950e134a4c",
+    "sno": 4002,
+    "name": "Aarti Tiwari",
+    "company": "Technotaskglobal",
+    "role": "Technotask openings",
+    "email": "aarti.tiwari@technotaskglobal.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bhopal & Raipur · Posted by: Aarti Tiwari",
+    "source": "pdf",
+    "companies": [
+      "Technotaskglobal"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "9115c056-1bdc-484d-a3e3-de32009106b6",
+    "sno": 4001,
+    "name": "Charan C Reddy",
+    "company": "EY",
+    "role": "EY Senior Consultant (5–8 yrs, Microsoft)",
+    "email": "challa.reddy2@in.ey.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Charan C Reddy",
+    "source": "pdf",
+    "companies": [
+      "EY"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "7bc3413e-a814-4755-9f7e-e319c626918e",
+    "sno": 4000,
+    "name": "Aarniksha Solutions",
+    "company": "Aarnikshasolutions",
+    "role": "Aarniksha Solutions opening",
+    "email": "info@aarnikshasolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bengaluru (Hybrid) · Posted by: Aarniksha Solutions",
+    "source": "pdf",
+    "companies": [
+      "Aarnikshasolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "2763a19d-705e-438e-87a9-ad7b352bb646",
+    "sno": 3999,
+    "name": "Harshit Kumar",
+    "company": "OZI",
+    "role": "OZi openings",
+    "email": "harshit.kumar@ozi.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Harshit Kumar",
+    "source": "pdf",
+    "companies": [
+      "OZI"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "0c595898-3521-4d5b-ad19-53e07be95cf1",
+    "sno": 3998,
+    "name": "Said Shoaib",
+    "company": "Epionepaincare",
+    "role": "Epione Pain Care openings",
+    "email": "hrchennai@epionepaincare.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Egmore, Chennai · Posted by: Said Shoaib",
+    "source": "pdf",
+    "companies": [
+      "Epionepaincare"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "b15103f9-d5de-4f89-aa12-f0f43b26ae72",
+    "sno": 3997,
+    "name": "Rajeshwari VH",
+    "company": "Careerxperts",
+    "role": "Leadership & semiconductor roles",
+    "email": "rajeshwari.vh@careerxperts.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bengaluru · Posted by: Rajeshwari VH",
+    "source": "pdf",
+    "companies": [
+      "Careerxperts"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "61cf52bb-a17a-486b-874e-de2888d777b9",
+    "sno": 3996,
+    "name": "Vinay Chanodkar",
+    "company": "Reliance Industries",
+    "role": "Reliance openings",
+    "email": "vinay.chanodkar@ril.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Neemuch, Madhya Pradesh · Posted by: Vinay Chanodkar · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Reliance Industries"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "1837f0cc-bd55-44cb-84e9-b7d47a2b2e14",
+    "sno": 3995,
+    "name": "Priyanka Sinha",
+    "company": "Cognityhire",
+    "role": "CognityHire openings",
+    "email": "careers@cognityhire.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Gurugram · Posted by: Priyanka Sinha",
+    "source": "pdf",
+    "companies": [
+      "Cognityhire"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "ef1a26b9-5612-4bfc-9eca-aca1706a7e23",
+    "sno": 3994,
+    "name": "Cyril Abraham",
+    "company": "Sukoonhealth",
+    "role": "Sukoon Health openings",
+    "email": "cyril.abraham@sukoonhealth.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Cyril Abraham",
+    "source": "pdf",
+    "companies": [
+      "Sukoonhealth"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "9f4f70a9-fbe0-4dfb-9b62-4b0a24144870",
+    "sno": 3993,
+    "name": "Thiran IQ Solutions",
+    "company": "Thiraniq",
+    "role": "Thiran IQ openings",
+    "email": "jagriti.thakre@thiraniq.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Chennai · Posted by: Thiran IQ Solutions",
+    "source": "pdf",
+    "companies": [
+      "Thiraniq"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "911f37ec-6166-4fe4-9b7d-2200a9fa86a3",
+    "sno": 3992,
+    "name": "Raj Dhingra",
+    "company": "Bajajgeneral",
+    "role": "Bajaj General openings",
+    "email": "raj.dhingra@bajajgeneral.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: NCR · Posted by: Raj Dhingra",
+    "source": "pdf",
+    "companies": [
+      "Bajajgeneral"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "900e126a-baaf-4d4d-92f3-48d7f5890f7c",
+    "sno": 3991,
+    "name": "Parinay Panwar",
+    "company": "Innspiremedia",
+    "role": "Innspire Media openings",
+    "email": "parinay@innspiremedia.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Dehradun · Posted by: Parinay Panwar",
+    "source": "pdf",
+    "companies": [
+      "Innspiremedia"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "e177d979-a1df-4def-a748-a2554ee1ceaf",
+    "sno": 3990,
+    "name": "Preyasi Chaubey",
+    "company": "Bajajgeneral",
+    "role": "Bajaj General openings",
+    "email": "payal.agarwal.02@bajajgeneral.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: NCR · Posted by: Preyasi Chaubey · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Bajajgeneral"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "87064627-32ef-447e-a591-fe64a6675fa9",
+    "sno": 3989,
+    "name": "Gayathri Vinoth Kumar",
+    "company": "Rebardnd",
+    "role": "Rebar Detailer / Tekla Concrete Detailer",
+    "email": "hr@rebardnd.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Chennai / Madurai / Trichy · Posted by: Gayathri Vinoth Kumar",
+    "source": "pdf",
+    "companies": [
+      "Rebardnd"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "132b56a2-78ef-4fd3-9fa4-62ec73d4822d",
+    "sno": 3988,
+    "name": "Mukta Digani",
+    "company": "Careerglitz",
+    "role": "Student & Teacher Coordinator",
+    "email": "mukta@careerglitz.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Mukta Digani",
+    "source": "pdf",
+    "companies": [
+      "Careerglitz"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "92cf93a6-4fad-43c8-94ab-5cdfafdbba5b",
+    "sno": 3987,
+    "name": "Atharsh Sree",
+    "company": "Adonisstaff",
+    "role": "Electrical Maintenance",
+    "email": "jobs1@adonisstaff.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Atharsh Sree",
+    "source": "pdf",
+    "companies": [
+      "Adonisstaff"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "a13fb05c-835f-4ad3-9eee-085285fcf055",
+    "sno": 3986,
+    "name": "Nirosha Kumar",
+    "company": "2coms",
+    "role": "2coms openings",
+    "email": "nirosha.k@2coms.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Nirosha Kumar",
+    "source": "pdf",
+    "companies": [
+      "2coms"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "2338354b-773d-4dcf-bdab-716b0ac55cbf",
+    "sno": 3985,
+    "name": "Kewat Airwayz",
+    "company": "Airwayz",
+    "role": "Airport Ground Staff",
+    "email": "hr@airwayz.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Kolkata · Posted by: Kewat Airwayz",
+    "source": "pdf",
+    "companies": [
+      "Airwayz"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "d2b52a79-f8a6-4d85-9a3c-937f1b1b90eb",
+    "sno": 3984,
+    "name": "Aayushi Sharma",
+    "company": "Saracasolutions",
+    "role": "IT & semiconductor roles",
+    "email": "aayushi.sharma@saracasolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Bengaluru · Posted by: Aayushi Sharma",
+    "source": "pdf",
+    "companies": [
+      "Saracasolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "4b0182e0-5349-413f-ac61-926634c90d0d",
+    "sno": 3983,
+    "name": "Pavan Kumar",
+    "company": "Onzestt",
+    "role": "Domestic IT roles",
+    "email": "pavan.kumar@onzestt.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Pavan Kumar",
+    "source": "pdf",
+    "companies": [
+      "Onzestt"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "cd02a055-c1e3-48f8-b2b4-95d702e948b9",
+    "sno": 3982,
+    "name": "Shini Bipin",
+    "company": "Kashminds",
+    "role": "Admin Executive",
+    "email": "hr@kashminds.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Nandanam, Chennai · Posted by: Shini Bipin",
+    "source": "pdf",
+    "companies": [
+      "Kashminds"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "c639270e-53c3-4400-aec4-30c1c950b454",
+    "sno": 3981,
+    "name": "Sanjana Verma",
+    "company": "Huemot",
+    "role": "Huemot openings",
+    "email": "sanjana.patel@huemot.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Noida, Bangalore, Coimbatore · Posted by: Sanjana Verma · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Huemot"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "5be22f4a-4c40-4f1c-bc31-f0dcb46a6a1c",
+    "sno": 3980,
+    "name": "Deepanjali Barman",
+    "company": "Pragyanam",
+    "role": "Multiple positions – Pragyanam School",
+    "email": "openings@pragyanam.school",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Gurgaon · Posted by: Deepanjali Barman",
+    "source": "pdf",
+    "companies": [
+      "Pragyanam"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "66cef3c8-5a53-4940-9213-62b570ebf1d0",
+    "sno": 3979,
+    "name": "Madhu V.",
+    "company": "Lancersglobal",
+    "role": "Lancers Global openings",
+    "email": "ta.team@lancersglobal.co.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Madhu V.",
+    "source": "pdf",
+    "companies": [
+      "Lancersglobal"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "be1eb40b-4ff2-453f-af91-4effaac25743",
+    "sno": 3978,
+    "name": "Bhuvana Msv",
+    "company": "Equalizercm",
+    "role": "Team Lead & Assistant Manager ER – Knack RCM",
+    "email": "bhuvaneswari.m@equalizercm.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Bhuvana Msv",
+    "source": "pdf",
+    "companies": [
+      "Equalizercm"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "c0740bdc-fe23-4f4b-84be-0ff2c4a1b851",
+    "sno": 3977,
+    "name": "Priyanka P",
+    "company": "Talentifi X",
+    "role": "Talentifi-X opening",
+    "email": "rahulk@talentifi-x.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Remote · Posted by: Priyanka P",
+    "source": "pdf",
+    "companies": [
+      "Talentifi X"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "7d23a5fb-c5d5-4d51-860a-f286b43fe4a4",
+    "sno": 3976,
+    "name": "Aruja Kamble",
+    "company": "Petray",
+    "role": "PetRay openings",
+    "email": "hr@petray.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Posted by: Aruja Kamble",
+    "source": "pdf",
+    "companies": [
+      "Petray"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "c8ecd580-082e-4a2f-a21d-915e344cfd79",
+    "sno": 3975,
+    "name": "Scope Entertainment",
+    "company": "Scopeentertainment",
+    "role": "Production Head",
+    "email": "hr@scopeentertainment.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · General & Other Openings · Location: Mohali · Posted by: Scope Entertainment",
+    "source": "pdf",
+    "companies": [
+      "Scopeentertainment"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "644790c5-4098-4772-a36f-0671a786ffac",
+    "sno": 3974,
+    "name": "Neetu Misri",
+    "company": "Kishvi",
+    "role": "Business roles",
+    "email": "neetu@kishvi.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Chennai · Posted by: Neetu Misri",
+    "source": "pdf",
+    "companies": [
+      "Kishvi"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "c9129d2e-e715-4721-a5be-1ffb71aed5f8",
+    "sno": 3973,
+    "name": "Rakshita Annigeri",
+    "company": "Onusworks",
+    "role": "Finance & Accounts Executive",
+    "email": "rakshita.a@onusworks.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Bangalore · Posted by: Rakshita Annigeri",
+    "source": "pdf",
+    "companies": [
+      "Onusworks"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "9093109c-972e-4a42-bd79-a9767d68640a",
+    "sno": 3972,
+    "name": "Phaneendra Vishnu Vaskuri",
+    "company": "Srilinelectronics",
+    "role": "Purchase Executive",
+    "email": "hr@srilinelectronics.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Posted by: Phaneendra Vishnu Vaskuri",
+    "source": "pdf",
+    "companies": [
+      "Srilinelectronics"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "0dfff98f-c2cf-43a2-be87-ec44de6cfa36",
+    "sno": 3971,
+    "name": "Anushka Bajpai",
+    "company": "Freed",
+    "role": "Loan Advisors",
+    "email": "anushka.bajpai@freed.care",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Gurugram · Posted by: Anushka Bajpai",
+    "source": "pdf",
+    "companies": [
+      "Freed"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "e1765683-cb23-4e1c-b5bb-224a544aebd2",
+    "sno": 3970,
+    "name": "Tarun Jayaswal",
+    "company": "Greenfin",
+    "role": "Greenwings Innovative Finance openings",
+    "email": "tarun.j@greenfin.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Jaipur · Posted by: Tarun Jayaswal",
+    "source": "pdf",
+    "companies": [
+      "Greenfin"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "0ec86b29-ff2d-4053-b673-cd6c45ce0a4c",
+    "sno": 3969,
+    "name": "Tarun Garg",
+    "company": "Talentcorner",
+    "role": "Investment Banking Associate",
+    "email": "tarun.garg@talentcorner.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Posted by: Tarun Garg",
+    "source": "pdf",
+    "companies": [
+      "Talentcorner"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "fafc5cd1-95be-4505-af45-e3ff435034aa",
+    "sno": 3968,
+    "name": "Utkarsh Gupta",
+    "company": "Crabtelcommunication",
+    "role": "Customer Support Executive – Bank Voice Process",
+    "email": "utkarshkesari@crabtelcommunication.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Kondapur, Hyderabad · Posted by: Utkarsh Gupta",
+    "source": "pdf",
+    "companies": [
+      "Crabtelcommunication"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "e47e86d9-4979-43d8-b0b1-a53fdddbcc4c",
+    "sno": 3967,
+    "name": "Prasannata Gupta",
+    "company": "Arkalphr",
+    "role": "Area Relationship Manager – Inside Sales",
+    "email": "prasannata@arkalphr.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Jaipur · Posted by: Prasannata Gupta",
+    "source": "pdf",
+    "companies": [
+      "Arkalphr"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "40b9ea25-33af-475a-9d0c-57a9bb24e648",
+    "sno": 3966,
+    "name": "Digjay Johri",
+    "company": "Early",
+    "role": "Sales Auditor – Voy India",
+    "email": "digjay.johri@early.fit",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Posted by: Digjay Johri",
+    "source": "pdf",
+    "companies": [
+      "Early"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "81294816-4736-46f4-aba6-5edd4a67f129",
+    "sno": 3965,
+    "name": "Manish Kumar",
+    "company": "Aubank",
+    "role": "LAP / Mortgage Loan roles – AU Bank",
+    "email": "suvajit.chakraborty@aubank.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Posted by: Manish Kumar",
+    "source": "pdf",
+    "companies": [
+      "Aubank"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "f086437f-ceff-42b0-a23e-4897324ef192",
+    "sno": 3964,
+    "name": "Pradeep Muruganandam",
+    "company": "Anmayahealth",
+    "role": "Marketing Internship (MBA 2027 batch)",
+    "email": "jobs@anmayahealth.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Posted by: Pradeep Muruganandam",
+    "source": "pdf",
+    "companies": [
+      "Anmayahealth"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "51af41ff-e5ed-42ed-95bf-8922abd106e4",
+    "sno": 3963,
+    "name": "Pyoni Varshney",
+    "company": "Esolglobal",
+    "role": "Payroll Domestic Consultant",
+    "email": "pyoni.v@esolglobal.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Noida · Posted by: Pyoni Varshney",
+    "source": "pdf",
+    "companies": [
+      "Esolglobal"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "60732522-0dd0-4af1-98e8-40ed78f4062a",
+    "sno": 3962,
+    "name": "Palak Nagpal",
+    "company": "Ambitcollective",
+    "role": "Process Consultant – Auditing",
+    "email": "palak.nagpal@ambitcollective.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Palwal, Haryana · Posted by: Palak Nagpal",
+    "source": "pdf",
+    "companies": [
+      "Ambitcollective"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "0f7181e9-a058-4541-8abf-c5a07ff3d328",
+    "sno": 3961,
+    "name": "Ayaz Pathan",
+    "company": "Msp Group",
+    "role": "Business Development Executive (BDE)",
+    "email": "recruiter@msp-group.co.uk",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Ahmedabad, Gujarat · Posted by: Ayaz Pathan",
+    "source": "pdf",
+    "companies": [
+      "Msp Group"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "185e0f0e-42ec-4c21-b81b-6eac22396085",
+    "sno": 3960,
+    "name": "ORAI",
+    "company": "Orai Robotics",
+    "role": "Business Development Executive (BDE)",
+    "email": "hr@orai-robotics.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Sarjapur Road, Bengaluru · Posted by: ORAI",
+    "source": "pdf",
+    "companies": [
+      "Orai Robotics"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "56f1e3da-6d0e-42e0-9b84-eda734b8982a",
+    "sno": 3959,
+    "name": "Bhavna Rawat",
+    "company": "District9",
+    "role": "Senior Marketing Manager",
+    "email": "hr@district9.co.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Sales, Business & Finance · Location: Delhi NCR · Posted by: Bhavna Rawat",
+    "source": "pdf",
+    "companies": [
+      "District9"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "d3385404-7402-4a80-ab79-501bdcaf1dfe",
+    "sno": 3958,
+    "name": "Lokesh Reddy",
+    "company": "Euclidinnovations",
+    "role": "Senior IT Domestic Recruiter",
+    "email": "lokeshwar.kuppannagari@euclidinnovations.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Location: Hyderabad · Posted by: Lokesh Reddy",
+    "source": "pdf",
+    "companies": [
+      "Euclidinnovations"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "e6561764-61b8-4eb6-8bc0-79ce60e5bd61",
+    "sno": 3957,
+    "name": "Naga Prasad",
+    "company": "Migratex",
+    "role": "HR Recruiter",
+    "email": "info@migratex.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Posted by: Naga Prasad",
+    "source": "pdf",
+    "companies": [
+      "Migratex"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "d1eae915-4ff7-490e-a470-5cf953446e97",
+    "sno": 3956,
+    "name": "Shivani Goush",
+    "company": "Talentjobora",
+    "role": "HR Executive",
+    "email": "hiring@talentjobora.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Posted by: Shivani Goush · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Talentjobora"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "80d2e8b7-8a1d-4835-97ac-a7d4faf5b0e0",
+    "sno": 3955,
+    "name": "Sachin Kadam",
+    "company": "Balajihrsolutions",
+    "role": "Balaji HR Solutions openings",
+    "email": "ram@balajihrsolutions.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Location: Bengaluru · Posted by: Sachin Kadam · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Balajihrsolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "69c4504c-0961-471d-971f-947517be6403",
+    "sno": 3954,
+    "name": "Ponkumar P G S",
+    "company": "Kalyanimotors",
+    "role": "HR Recruiter",
+    "email": "recruiter.chn@kalyanimotors.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Location: Egmore, Chennai · Posted by: Ponkumar P G S",
+    "source": "pdf",
+    "companies": [
+      "Kalyanimotors"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "a6ce6b50-4293-402f-ac9d-95aa5fbf3d0e",
+    "sno": 3953,
+    "name": "Ponkumar P G S",
+    "company": "Kalyanimotors",
+    "role": "HR Recruiter",
+    "email": "hr.kye@kalyanimotors.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Location: Egmore, Chennai · Posted by: Ponkumar P G S",
+    "source": "pdf",
+    "companies": [
+      "Kalyanimotors"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "bd06f12b-311b-4aea-9013-7f5726c8407d",
+    "sno": 3952,
+    "name": "Charanjeet Singh",
+    "company": "1313hrsolution",
+    "role": "1313 HR Solutions openings",
+    "email": "contact@1313hrsolution.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Posted by: Charanjeet Singh",
+    "source": "pdf",
+    "companies": [
+      "1313hrsolution"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "a9caceb4-e4de-4434-86a9-9e74c4daf8a6",
+    "sno": 3951,
+    "name": "Elite Associate",
+    "company": "Eliteassociate",
+    "role": "Recruitment Officer",
+    "email": "hr@eliteassociate.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Location: Nagpur · Posted by: Elite Associate",
+    "source": "pdf",
+    "companies": [
+      "Eliteassociate"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "e4c0c972-cbf6-4930-834a-b40ad57a2c6c",
+    "sno": 3950,
+    "name": "TX Pathwing",
+    "company": "Txpathwing",
+    "role": "Talent Acquisition Executive (Fresher)",
+    "email": "staffing@txpathwing.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Location: Madhapur, Hyderabad · Posted by: TX Pathwing",
+    "source": "pdf",
+    "companies": [
+      "Txpathwing"
+    ],
+    "createdAt": "2026-12-17T03:19:41.972Z"
+  },
+  {
+    "id": "855e9b96-46d3-4c09-81a7-12634a7f5d6f",
+    "sno": 3949,
+    "name": "S Sarathi",
+    "company": "Configusa",
+    "role": "US IT Healthcare Recruitment & Account Manager",
+    "email": "sam@configusa.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Location: Hyderabad · Posted by: S Sarathi",
+    "source": "pdf",
+    "companies": [
+      "Configusa"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "3318b73f-1bc5-4fbe-a021-9af151358613",
+    "sno": 3948,
+    "name": "Rudraksh Kalpakuri",
+    "company": "Webpipl",
+    "role": "Recruiters (RPO)",
+    "email": "rudraksh.kalpakuri@webpipl.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · HR & Recruiting · Location: Kodathy, Bengaluru · Posted by: Rudraksh Kalpakuri",
+    "source": "pdf",
+    "companies": [
+      "Webpipl"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "6830b349-c156-40d2-9051-e9ffc1141d18",
+    "sno": 3947,
+    "name": "Vidhi Chakraborty",
+    "company": "Andaiplatforms",
+    "role": "Full Stack Developer cum PMO",
+    "email": "vidhi.chakraborty@andaiplatforms.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bengaluru · Posted by: Vidhi Chakraborty",
+    "source": "pdf",
+    "companies": [
+      "Andaiplatforms"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "a05d9bc7-02ba-44d0-a1c6-1a2ffa5478dd",
+    "sno": 3946,
+    "name": "Yuvish Jain",
+    "company": "Softsensor",
+    "role": "Senior Backend / Full Stack Developer (Python, React, AWS)",
+    "email": "yuvish.jain8090@softsensor.ai",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Gurgaon / Jaipur · Posted by: Yuvish Jain",
+    "source": "pdf",
+    "companies": [
+      "Softsensor"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "7efb4220-2061-413d-9c6f-201d56deed4e",
+    "sno": 3945,
+    "name": "Yashaswini E",
+    "company": "Cloudangles",
+    "role": "Full Stack Engineer – Node.js + React + AWS",
+    "email": "yashaswini.emmadishetty@cloudangles.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad · Posted by: Yashaswini E",
+    "source": "pdf",
+    "companies": [
+      "Cloudangles"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "f356f55e-6c4a-4f0d-beca-cdfc0c6f9d7f",
+    "sno": 3944,
+    "name": "Urekha P.",
+    "company": "Cloudangles",
+    "role": "Full Stack Engineer – Node.js + React + AWS",
+    "email": "urekha.pedamallu@cloudangles.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad · Posted by: Urekha P.",
+    "source": "pdf",
+    "companies": [
+      "Cloudangles"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "41fad44d-9587-4d86-8f1c-92abfa6290f8",
+    "sno": 3943,
+    "name": "Kishor Thanth",
+    "company": "Indotsolutions",
+    "role": "Full Stack PHP Laravel Developers",
+    "email": "jobs@indotsolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bhavnagar, Gujarat · Posted by: Kishor Thanth",
+    "source": "pdf",
+    "companies": [
+      "Indotsolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "fc571f2f-f7d5-40b5-bafa-a9467e249016",
+    "sno": 3942,
+    "name": "Swetha Duggisetty",
+    "company": "Teksystems",
+    "role": "TEKsystems – GCP DevOps Engineer",
+    "email": "nharitha@teksystems.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad / Pune · Posted by: Swetha Duggisetty",
+    "source": "pdf",
+    "companies": [
+      "Teksystems"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "49950a3c-fd7f-4958-af76-9dc2e5c583f9",
+    "sno": 3941,
+    "name": "Swetha Duggisetty",
+    "company": "Yorksolutions",
+    "role": "Senior DevOps Engineer",
+    "email": "mram@yorksolutions.net",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad (Hybrid) · Posted by: Swetha Duggisetty",
+    "source": "pdf",
+    "companies": [
+      "Yorksolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "2430ede9-7e2e-4b51-aa00-bf603b72c61b",
+    "sno": 3940,
+    "name": "Manju Passi",
+    "company": "Inkbusiness",
+    "role": "Technical roles",
+    "email": "manju.passi@inkbusiness.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Pan India · Posted by: Manju Passi",
+    "source": "pdf",
+    "companies": [
+      "Inkbusiness"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "e2051ed2-0844-4078-aa4c-6ac5604f3ba9",
+    "sno": 3939,
+    "name": "Praneeth Srinivas Karakavalasa",
+    "company": "Firstwave Tech",
+    "role": "Senior DevOps Engineer",
+    "email": "praneeth.srinivas@firstwave-tech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bangalore · Posted by: Praneeth Srinivas Karakavalasa",
+    "source": "pdf",
+    "companies": [
+      "Firstwave Tech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "c1728c30-a9cc-4a37-bead-8063148b7f10",
+    "sno": 3938,
+    "name": "Srikanth Acharya",
+    "company": "Saanvitechin",
+    "role": "Senior Python/Django Developer",
+    "email": "shrikanth@saanvitechin.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Posted by: Srikanth Acharya",
+    "source": "pdf",
+    "companies": [
+      "Saanvitechin"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "9754d3df-d825-4df0-a428-b70403b42ef6",
+    "sno": 3937,
+    "name": "Doppalapudi Supriya",
+    "company": "Hsntechsolutions",
+    "role": "Senior Python & AWS Developer (7+ yrs)",
+    "email": "supriya.d@hsntechsolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Pune · Posted by: Doppalapudi Supriya",
+    "source": "pdf",
+    "companies": [
+      "Hsntechsolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "de170081-2652-4cce-832f-1cd2aae67bf9",
+    "sno": 3936,
+    "name": "Manikanta Kumpatla",
+    "company": "Techtrovesoft",
+    "role": "Python Developer (BofA)",
+    "email": "mkumpatla@techtrovesoft.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad · Posted by: Manikanta Kumpatla",
+    "source": "pdf",
+    "companies": [
+      "Techtrovesoft"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "e79061e2-6afb-418d-92ce-66a814d879ac",
+    "sno": 3935,
+    "name": "Prakruthi G",
+    "company": "Wissen",
+    "role": "Senior Python Full Stack Developer (React)",
+    "email": "prakruthi.govindaiah@wissen.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bengaluru and Mumbai · Posted by: Prakruthi G · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Wissen"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "c4759bab-dadd-4a33-9c9e-68498b26f806",
+    "sno": 3934,
+    "name": "Arjun",
+    "company": "Eminencetechs",
+    "role": "Java, Python, DevOps, Cloud roles",
+    "email": "mahesh@eminencetechs.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Posted by: Arjun",
+    "source": "pdf",
+    "companies": [
+      "Eminencetechs"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "31821261-68ed-4802-9593-c0d0f9eb9232",
+    "sno": 3933,
+    "name": "Vijay Reddy",
+    "company": "Sarthakco",
+    "role": "Java Backend Developer",
+    "email": "vijayreddy@sarthakco.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bangalore · Posted by: Vijay Reddy",
+    "source": "pdf",
+    "companies": [
+      "Sarthakco"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "b10a3950-332e-421c-9cf1-772e6c571c77",
+    "sno": 3932,
+    "name": "Pinki Chouhan",
+    "company": "Programming",
+    "role": "Java Backend Developer",
+    "email": "pinki.chouhan@programming.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bangalore / Mumbai · Posted by: Pinki Chouhan",
+    "source": "pdf",
+    "companies": [
+      "Programming"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "5acc47c2-0788-49a5-99b1-8fccfb058ba7",
+    "sno": 3931,
+    "name": "Samreen Chaudhary",
+    "company": "Esolglobal",
+    "role": "Java Full Stack Developer",
+    "email": "samreen.c@esolglobal.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad · Posted by: Samreen Chaudhary",
+    "source": "pdf",
+    "companies": [
+      "Esolglobal"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "ca8f1871-7f0b-4b0f-8b86-8db4a87a7843",
+    "sno": 3930,
+    "name": "Mastan Shaik",
+    "company": "Cygnuspro",
+    "role": "Senior Java Full Stack Developer",
+    "email": "mastan@cygnuspro.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad · Posted by: Mastan Shaik",
+    "source": "pdf",
+    "companies": [
+      "Cygnuspro"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "66f800cc-aec3-4715-8edb-d78187a8af78",
+    "sno": 3929,
+    "name": "Rama Devi",
+    "company": "Metrixit",
+    "role": "Java Full Stack Developer",
+    "email": "ramadevi.a@metrixit.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bangalore · Posted by: Rama Devi",
+    "source": "pdf",
+    "companies": [
+      "Metrixit"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "f0a3c874-c298-407c-94e3-3eede2dbb640",
+    "sno": 3928,
+    "name": "Lalitha G",
+    "company": "Liveconnections",
+    "role": "Principal Engineer – Java Backend",
+    "email": "akshaya@liveconnections.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Perungudi, Chennai · Posted by: Lalitha G",
+    "source": "pdf",
+    "companies": [
+      "Liveconnections"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "8f257540-d18e-43f6-92f8-0a69afe13672",
+    "sno": 3927,
+    "name": "Sanya Kapoor",
+    "company": "Tenarai",
+    "role": "Java + React Developer",
+    "email": "sanya.kapoor@tenarai.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bangalore (Hybrid) · Posted by: Sanya Kapoor",
+    "source": "pdf",
+    "companies": [
+      "Tenarai"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "df82c17a-3fcc-44cc-a215-8fba7427c29f",
+    "sno": 3926,
+    "name": "Mummadisetti Chandrika",
+    "company": "Rsnginfo",
+    "role": "Java Developers – Ascendion",
+    "email": "chandrika@rsnginfo.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad, Chennai, Pune, Bangalore · Posted by: Mummadisetti Chandrika",
+    "source": "pdf",
+    "companies": [
+      "Rsnginfo"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "7866ba65-224f-4670-9457-f379b42d5d57",
+    "sno": 3925,
+    "name": "Namitha B",
+    "company": "Supadev",
+    "role": "Senior Java Backend Developer",
+    "email": "namitha@supadev.ai",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bengaluru · Posted by: Namitha B · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Supadev"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "9df141ac-354c-4ce8-97ef-2c01dbd85f3e",
+    "sno": 3924,
+    "name": "Vanshika Saxena",
+    "company": "Orangemantra",
+    "role": "Senior Java Developer",
+    "email": "saxena.vanshika@orangemantra.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bangalore & Gurugram · Posted by: Vanshika Saxena",
+    "source": "pdf",
+    "companies": [
+      "Orangemantra"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "ab9f03c2-4357-4a60-9062-2989a2c0d1a4",
+    "sno": 3923,
+    "name": "Jayanti Shambhavi",
+    "company": "Spruceinfotech",
+    "role": "Java Full Stack Developers",
+    "email": "jayanti@spruceinfotech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bangalore · Posted by: Jayanti Shambhavi",
+    "source": "pdf",
+    "companies": [
+      "Spruceinfotech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "9bfd47d9-db90-4578-a40d-b7c9365b3d94",
+    "sno": 3922,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Piquota",
+    "role": "Java Backend Developer",
+    "email": "hr@piquota.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Mumbai · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Piquota"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "24400432-b57e-43f1-9cab-71230f07a486",
+    "sno": 3921,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Adroitinnovative",
+    "role": "Java Backend Developer",
+    "email": "mulugu.mahatej@adroitinnovative.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Mumbai · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Adroitinnovative"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "1d3e0306-3174-472a-8a0c-3a3dbc2cb0da",
+    "sno": 3920,
+    "name": "Shafi G",
+    "company": "Techedge Solution",
+    "role": "Java Full Stack Developer",
+    "email": "shafi.basha@techedge-solution.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Chennai · Posted by: Shafi G",
+    "source": "pdf",
+    "companies": [
+      "Techedge Solution"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "e2965c15-b3db-4987-80dd-9a1dff6de21c",
+    "sno": 3919,
+    "name": "Sejal Mankar",
+    "company": "Sbicapsec",
+    "role": "Manager IT (C++ Software Engineer)",
+    "email": "sejal.mankar@sbicapsec.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Posted by: Sejal Mankar",
+    "source": "pdf",
+    "companies": [
+      "Sbicapsec"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "f201d3de-cda4-4a0d-9635-aae0cb40b1e9",
+    "sno": 3918,
+    "name": "Satish R",
+    "company": "Careersoftusa",
+    "role": "Senior Software Engineer – C++",
+    "email": "satish.r@careersoftusa.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad · Posted by: Satish R",
+    "source": "pdf",
+    "companies": [
+      "Careersoftusa"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "75b2e8aa-2b30-496d-8fe4-27fbbdd08925",
+    "sno": 3917,
+    "name": "Abinesh A",
+    "company": "Techedge Solution",
+    "role": "Tools Development Engineer",
+    "email": "abinesh.a@techedge-solution.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bangalore · Posted by: Abinesh A",
+    "source": "pdf",
+    "companies": [
+      "Techedge Solution"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "962ce439-eb20-4771-b058-acf4cb5a109c",
+    "sno": 3916,
+    "name": "Shweta Zanwar",
+    "company": "Zimetrics",
+    "role": "Frontend, Backend & Cloud roles",
+    "email": "recruitment@zimetrics.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Kharadi, Pune · Posted by: Shweta Zanwar · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Zimetrics"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "0794b3ab-218b-44f7-a2df-3a00254063f5",
+    "sno": 3915,
+    "name": "Ravi Thomas",
+    "company": "DPR Solutions",
+    "role": "Network Infrastructure Engineer",
+    "email": "thomas@dprsolutionsinc.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad · Posted by: Ravi Thomas",
+    "source": "pdf",
+    "companies": [
+      "DPR Solutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "579d03a7-102c-4c54-9762-080e044fe10c",
+    "sno": 3914,
+    "name": "Touseefa Nizami",
+    "company": "Sureminds",
+    "role": "Veeam L2/L3 Engineer",
+    "email": "touseefa.n@sureminds.co.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bangalore · Posted by: Touseefa Nizami",
+    "source": "pdf",
+    "companies": [
+      "Sureminds"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "3017626f-fdc1-4ff8-ad1d-0ed6702eb29e",
+    "sno": 3913,
+    "name": "Shruthi Bagareddy",
+    "company": "Palni",
+    "role": "Senior Web Security & Edge Platform Engineer",
+    "email": "shruthi.bagareddy@palni.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bengaluru · Posted by: Shruthi Bagareddy",
+    "source": "pdf",
+    "companies": [
+      "Palni"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "c407357f-87b3-4bb6-8360-f53170b43bab",
+    "sno": 3912,
+    "name": "Ashutosh Zarbade",
+    "company": "Ktektalentsolutions",
+    "role": "Python Developer – Walk-in Drive",
+    "email": "ashutosh.zarbade@ktektalentsolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad · Posted by: Ashutosh Zarbade",
+    "source": "pdf",
+    "companies": [
+      "Ktektalentsolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "831f5675-54e3-4bd2-9b48-683a671d9913",
+    "sno": 3911,
+    "name": "Kurella Sai Govind",
+    "company": "Think Apps",
+    "role": "DevOps Engineer",
+    "email": "saigovind@think-apps.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Ghansoli, Mumbai · Posted by: Kurella Sai Govind · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Think Apps"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "98c63379-de09-4a3f-9c17-17c743f44c13",
+    "sno": 3910,
+    "name": "Pooja R.",
+    "company": "Skill Mine",
+    "role": "GSIRT Service Center Engineer",
+    "email": "sushantha.jc@skill-mine.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Bengaluru · Posted by: Pooja R.",
+    "source": "pdf",
+    "companies": [
+      "Skill Mine"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "5791639d-6e7c-4075-9b27-22a5c230b487",
+    "sno": 3909,
+    "name": "Swetha Duggisetty",
+    "company": "Amnetdigital",
+    "role": "DevOps Engineer (5+ yrs)",
+    "email": "vikranth.kancharla@amnetdigital.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Hyderabad (Hybrid) · Posted by: Swetha Duggisetty",
+    "source": "pdf",
+    "companies": [
+      "Amnetdigital"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "aa597e4d-1170-4290-b3b1-17d70abd5607",
+    "sno": 3908,
+    "name": "Mupra Global Tech",
+    "company": "Mupraglobaltech",
+    "role": "Full Stack Developers (Freshers)",
+    "email": "hr@mupraglobaltech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Posted by: Mupra Global Tech",
+    "source": "pdf",
+    "companies": [
+      "Mupraglobaltech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "796677ce-90d7-4af1-bc2e-de5c5c924303",
+    "sno": 3907,
+    "name": "Sudha Chanduri",
+    "company": "Voltoconsulting",
+    "role": "Senior Cloud Engineer",
+    "email": "sudha.c@voltoconsulting.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Noida · Posted by: Sudha Chanduri",
+    "source": "pdf",
+    "companies": [
+      "Voltoconsulting"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "f1f1c868-b2df-4131-b61c-128770debd74",
+    "sno": 3906,
+    "name": "Thirugnanasam bandham Chan drasekaran",
+    "company": "Sankar",
+    "role": "IT Assistant",
+    "email": "hrcorp@sankar.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Posted by: Thirugnanasam bandham Chan drasekaran",
+    "source": "pdf",
+    "companies": [
+      "Sankar"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "c4c5f6f2-770b-4427-8c8f-62f0a66d6ce7",
+    "sno": 3905,
+    "name": "Pramod Ramesh Hegde",
+    "company": "Crystalhues",
+    "role": "IT Systems Administrator",
+    "email": "recruiter@crystalhues.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Greater Noida · Posted by: Pramod Ramesh Hegde",
+    "source": "pdf",
+    "companies": [
+      "Crystalhues"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "887e59d6-7cf0-4633-b32d-00ea2be5fcbf",
+    "sno": 3904,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Tekgence",
+    "role": "Performance Engineer – Immediate Joiners",
+    "email": "bindu@tekgence.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Remote · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Tekgence"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "27a92ac9-df2b-4178-9f8f-401534b59723",
+    "sno": 3903,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Techdevise",
+    "role": "Performance Engineer – Immediate Joiners",
+    "email": "sarina.grewal@techdevise.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Software Development & DevOps · Location: Remote · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Techdevise"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "433bf369-b34a-4df3-8c27-00e182e05f25",
+    "sno": 3902,
+    "name": "Kiran Gharti",
+    "company": "Wowjobs",
+    "role": "Applied AI Engineer – AWS II",
+    "email": "kiran.gharti@wowjobs.biz",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Hyderabad · Posted by: Kiran Gharti",
+    "source": "pdf",
+    "companies": [
+      "Wowjobs"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "1754ae74-b88e-48ff-a094-b9e2d0929545",
+    "sno": 3901,
+    "name": "Prakash Reddy",
+    "company": "Proventech",
+    "role": "Data Engineering roles",
+    "email": "prakashreddy.g@proventech.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Hyderabad · Posted by: Prakash Reddy",
+    "source": "pdf",
+    "companies": [
+      "Proventech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "311a7c29-0997-435f-a6b1-6440f90ab8e0",
+    "sno": 3900,
+    "name": "Mayuri K",
+    "company": "Whitewhalesoft",
+    "role": "Data Engineer",
+    "email": "mayuri@whitewhalesoft.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Bangalore · Posted by: Mayuri K · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Whitewhalesoft"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "aedf5692-a771-40d8-bc13-645765c0da4b",
+    "sno": 3899,
+    "name": "Vijay Kataria",
+    "company": "Saawahiitsolution",
+    "role": "App Development, AI/ML Python, Next.js",
+    "email": "hiring@saawahiitsolution.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Thaltej, Ahmedabad · Posted by: Vijay Kataria",
+    "source": "pdf",
+    "companies": [
+      "Saawahiitsolution"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "76b1a17e-32db-49c5-aeb1-264877645209",
+    "sno": 3898,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Sutherlandglobal",
+    "role": "Business Analyst",
+    "email": "lakshmankumar.kodupaka@sutherlandglobal.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Hyderabad / Bangalore · Posted by: Lakshmi Padmanabhan · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Sutherlandglobal"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "90110714-88ce-4ade-8d97-743f79cec8ca",
+    "sno": 3897,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Inkbusiness",
+    "role": "Business Analyst and Trainer",
+    "email": "lavanya.chowdhary@inkbusiness.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Bangalore · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Inkbusiness"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "1f984fd6-6d5e-4b04-ae54-ea5fcd106336",
+    "sno": 3896,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Noesisit",
+    "role": "Business Analyst and Trainer",
+    "email": "subhasish.mohanty@noesisit.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Bangalore · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Noesisit"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "bd32b840-8b8a-44e2-9121-125b35aa076c",
+    "sno": 3895,
+    "name": "Sangeetha Sekar",
+    "company": "Achutha",
+    "role": "Business Analyst + Scrum Master",
+    "email": "sangeetha.s@achutha.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Remote · Posted by: Sangeetha Sekar",
+    "source": "pdf",
+    "companies": [
+      "Achutha"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "ffe00b58-bfbb-4bbb-a805-6b218f7cd688",
+    "sno": 3894,
+    "name": "Radhika Pandya",
+    "company": "Apideltech",
+    "role": "AI & Data Engineer (6+ yrs)",
+    "email": "radhika.p@apideltech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Remote · Posted by: Radhika Pandya",
+    "source": "pdf",
+    "companies": [
+      "Apideltech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "9333ee27-e1b2-4bda-95c7-5ace01395184",
+    "sno": 3893,
+    "name": "Prashant K.",
+    "company": "Vworker",
+    "role": "Technical System Data Analyst",
+    "email": "pranay.kapadia@vworker.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Posted by: Prashant K.",
+    "source": "pdf",
+    "companies": [
+      "Vworker"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "f8aefaf2-60ff-455a-9886-a06f3e2d1984",
+    "sno": 3892,
+    "name": "Karan Shinde",
+    "company": "Medhatechverse",
+    "role": "Data Analyst",
+    "email": "esha@medhatechverse.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Posted by: Karan Shinde",
+    "source": "pdf",
+    "companies": [
+      "Medhatechverse"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "061ec259-f7a3-4592-8391-dcabe5c39c27",
+    "sno": 3891,
+    "name": "Shreya Jain",
+    "company": "Alikethoughts",
+    "role": "Data Expert / Data Analyst / Data Modeler",
+    "email": "shreya.jain@alikethoughts.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Chennai / Pune · Posted by: Shreya Jain",
+    "source": "pdf",
+    "companies": [
+      "Alikethoughts"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "cfe9fcd9-9fc8-466a-a372-e01680015875",
+    "sno": 3890,
+    "name": "Gundeep Singh",
+    "company": "EPAM",
+    "role": "EPAM – Data, AI & Engineering roles",
+    "email": "gundeep_singh@epam.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Posted by: Gundeep Singh",
+    "source": "pdf",
+    "companies": [
+      "EPAM"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "807384f3-4c1e-4831-b405-3877b46397bf",
+    "sno": 3889,
+    "name": "Vaishali Verma",
+    "company": "Orcapod",
+    "role": "IT / AI-ML Talent Acquisition roles",
+    "email": "vaishali.verma@orcapod.work",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Bangalore · Posted by: Vaishali Verma",
+    "source": "pdf",
+    "companies": [
+      "Orcapod"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "dd574881-6ede-4390-803e-496a9a844477",
+    "sno": 3888,
+    "name": "Mahima Rani Madipelli",
+    "company": "Uhvsoftwaresolutions",
+    "role": "Software Developers – AI Research Project",
+    "email": "mahima.r@uhvsoftwaresolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Remote · Posted by: Mahima Rani Madipelli",
+    "source": "pdf",
+    "companies": [
+      "Uhvsoftwaresolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "d456017f-c7f1-48a8-8e13-377df8601b65",
+    "sno": 3887,
+    "name": "Pendota Sharanya",
+    "company": "Uhvsoftwaresolutions",
+    "role": "Software Developers – AI Research Project",
+    "email": "alekhya@uhvsoftwaresolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Posted by: Pendota Sharanya",
+    "source": "pdf",
+    "companies": [
+      "Uhvsoftwaresolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "93a0d7e7-41b1-40c7-a972-628adb30f816",
+    "sno": 3886,
+    "name": "Pendota Sharanya",
+    "company": "Uhvsoftwaresolutions",
+    "role": "Software Developers – AI Research Project",
+    "email": "sharanya@uhvsoftwaresolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Posted by: Pendota Sharanya",
+    "source": "pdf",
+    "companies": [
+      "Uhvsoftwaresolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "58b4ef09-8aff-4363-b22b-dd6be65fa7c4",
+    "sno": 3885,
+    "name": "Dave G",
+    "company": "Yorksolutions",
+    "role": "Full Stack + DevOps Engineer – Agentic AI",
+    "email": "dgoswami@yorksolutions.net",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: India · Posted by: Dave G",
+    "source": "pdf",
+    "companies": [
+      "Yorksolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "7d32ef09-db3a-488a-a79b-f937a6cd3b74",
+    "sno": 3884,
+    "name": "Mansi Waghela",
+    "company": "Credencerm",
+    "role": "AI & GenAI roles",
+    "email": "mansi.waghela@in.credencerm.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Kharadi, Pune · Posted by: Mansi Waghela",
+    "source": "pdf",
+    "companies": [
+      "Credencerm"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "45cdb9e2-8060-447f-bc2e-daf44e7e2439",
+    "sno": 3883,
+    "name": "Nuthalapati Sai Kiran",
+    "company": "Meedenlabs",
+    "role": "GenAI Engineer – Immediate Joiners",
+    "email": "saikiran@meedenlabs.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Pan India · Posted by: Nuthalapati Sai Kiran",
+    "source": "pdf",
+    "companies": [
+      "Meedenlabs"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "738e1eb4-7e4d-4c4b-a55e-164539668b45",
+    "sno": 3882,
+    "name": "Ramya Katta",
+    "company": "Icsglobalsoft",
+    "role": "Data Scientist",
+    "email": "ramyakatta@icsglobalsoft.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Bangalore (Hybrid) · Posted by: Ramya Katta",
+    "source": "pdf",
+    "companies": [
+      "Icsglobalsoft"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "f2959950-7764-4b54-8312-a90f9d9e801c",
+    "sno": 3881,
+    "name": "Kumpati Pragna",
+    "company": "Thoughtwavesoft",
+    "role": "Entry-Level Data Analyst",
+    "email": "pragna@thoughtwavesoft.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Mumbai, Pune, Bangalore · Posted by: Kumpati Pragna",
+    "source": "pdf",
+    "companies": [
+      "Thoughtwavesoft"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "7af218c0-f9e1-4635-a775-17a35ebd3cd5",
+    "sno": 3880,
+    "name": "Samriddhi S.",
+    "company": "Programming",
+    "role": "AI Engineer – Backend & Platform",
+    "email": "samriddhi.singh@programming.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Pan India · Posted by: Samriddhi S.",
+    "source": "pdf",
+    "companies": [
+      "Programming"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "955024f0-3b36-4599-87e2-329d675d0030",
+    "sno": 3879,
+    "name": "Poli B.",
+    "company": "Analyticsfoxsoftwares",
+    "role": "Analytics Fox openings",
+    "email": "pbhandari@analyticsfoxsoftwares.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Churchgate, Mumbai · Posted by: Poli B.",
+    "source": "pdf",
+    "companies": [
+      "Analyticsfoxsoftwares"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "83bbf51c-a0d0-4eb4-ba21-0204236a3fdc",
+    "sno": 3878,
+    "name": "Akshat Tiwari",
+    "company": "Analyticscareerconnect",
+    "role": "Data & Business Analyst Intern",
+    "email": "hr@analyticscareerconnect.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Posted by: Akshat Tiwari",
+    "source": "pdf",
+    "companies": [
+      "Analyticscareerconnect"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "8b12d08f-5560-45b3-be99-32c99fbcc6a8",
+    "sno": 3877,
+    "name": "Hashir",
+    "company": "Microacademy",
+    "role": "Senior Data Engineer (AI)",
+    "email": "hashir@microacademy.net",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Bengaluru · Posted by: Hashir",
+    "source": "pdf",
+    "companies": [
+      "Microacademy"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "878827fc-e94e-40b8-8185-7f1959c44b47",
+    "sno": 3876,
+    "name": "Sachin Kadam",
+    "company": "Sevenmentor",
+    "role": "Data Science & Data Analytics Trainers",
+    "email": "skale@sevenmentor.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Kharadi, Pune · Posted by: Sachin Kadam",
+    "source": "pdf",
+    "companies": [
+      "Sevenmentor"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "3ade1a6d-b282-453f-9366-fcc9e3bf0b82",
+    "sno": 3875,
+    "name": "Mahija Duddu",
+    "company": "Stafi",
+    "role": "AIML Lead",
+    "email": "recruiter.t@stafi.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Bangalore / Hyderabad / Chennai · Posted by: Mahija Duddu",
+    "source": "pdf",
+    "companies": [
+      "Stafi"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "38092551-fa2b-448a-9f08-81eaee4c3e04",
+    "sno": 3874,
+    "name": "Vinitha Burra",
+    "company": "Twsol",
+    "role": "Fraud Detection Analyst (2–5 yrs)",
+    "email": "damodhar.k@twsol.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · Data, AI & Analytics · Location: Bangalore · Posted by: Vinitha Burra",
+    "source": "pdf",
+    "companies": [
+      "Twsol"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "531a5da1-aa73-47ae-abd4-e6686a8dc8b6",
+    "sno": 3873,
+    "name": "Sowmya Sri Bade",
+    "company": "People Prime",
+    "role": "Full Stack Engineer – MuleSoft to AWS",
+    "email": "sowmya.b@people-prime.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Sowmya Sri Bade",
+    "source": "pdf",
+    "companies": [
+      "People Prime"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "b93b3fd2-e259-491b-ae32-530eb3acf64c",
+    "sno": 3872,
+    "name": "Tanya Garg",
+    "company": "EY",
+    "role": "EY – Senior Liferay Developer (Backend)",
+    "email": "sneha.panigrahi@in.ey.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Navi Mumbai · Posted by: Tanya Garg",
+    "source": "pdf",
+    "companies": [
+      "EY"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "2cedb6da-3b23-494f-b805-04fb8ec14e28",
+    "sno": 3871,
+    "name": "Priya M",
+    "company": "Microacademy",
+    "role": "Salesforce Technical Lead – Sales",
+    "email": "priyam@microacademy.net",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bengaluru · Posted by: Priya M",
+    "source": "pdf",
+    "companies": [
+      "Microacademy"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "31ebbc68-555a-4efd-aa90-7d935ac3992a",
+    "sno": 3870,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Mwidm",
+    "role": "ServiceNow Analyst – HRSD",
+    "email": "komal.thakur@mwidm.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Mwidm"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "8033a317-f345-47be-830c-2f8a2b0b1605",
+    "sno": 3869,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Programming",
+    "role": "ServiceNow Analyst – HRSD",
+    "email": "vidushi.dhiman@programming.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Programming"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "0d6d13ff-7cc3-4aa4-9a82-026b0c5bdd65",
+    "sno": 3868,
+    "name": "Jaya Rakesh Bandi",
+    "company": "Vowixsolutions",
+    "role": "LabWare LIMS Master Data Specialists",
+    "email": "rakesh.b@vowixsolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Hyderabad · Posted by: Jaya Rakesh Bandi · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Vowixsolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "d3c67a46-926f-40b2-a1e9-a6cf1f4edb39",
+    "sno": 3867,
+    "name": "WinTech Soft",
+    "company": "Wintechsoftllp",
+    "role": "SAP BRIM Data Migration / BODS ETL",
+    "email": "pallavi@wintechsoftllp.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Remote · Posted by: WinTech Soft",
+    "source": "pdf",
+    "companies": [
+      "Wintechsoftllp"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "7bc5d623-f0b9-41e8-a87e-0d4290fd6d0d",
+    "sno": 3866,
+    "name": "Lakshmi Padmanabhan",
+    "company": "V4info",
+    "role": "Project Manager – Workday / IT Integration",
+    "email": "ssuman@v4info.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "V4info"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "04618123-eca0-41b7-92b6-743ae637213a",
+    "sno": 3865,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Appzime",
+    "role": "Project Manager – Workday / IT Integration",
+    "email": "saloni.dubey@appzime.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Appzime"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "996a8131-2374-41b2-a736-76cce250964d",
+    "sno": 3864,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Nexzibyte",
+    "role": "Project Manager – Workday / IT Integration",
+    "email": "harshini.g@nexzibyte.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Nexzibyte"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "bcd2699b-5744-4898-b54e-66a4da10f348",
+    "sno": 3863,
+    "name": "Shanmuka Kumari Boddu",
+    "company": "DPR Solutions",
+    "role": "SAP Commerce Cloud / Java Developer",
+    "email": "shanmukakumari.boddu@dprsolutionsinc.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Shanmuka Kumari Boddu",
+    "source": "pdf",
+    "companies": [
+      "DPR Solutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "1651c3a9-c792-4505-bc6f-fd742b987e3d",
+    "sno": 3862,
+    "name": "Krishna Kumari",
+    "company": "People Prime",
+    "role": "MuleSoft Developer",
+    "email": "krishnakumari.k@people-prime.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Krishna Kumari",
+    "source": "pdf",
+    "companies": [
+      "People Prime"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "b82a44a3-ecf3-4259-b177-45bb608204b6",
+    "sno": 3861,
+    "name": "Tejashwini Vijaykumar",
+    "company": "Tekwissen",
+    "role": "SAP Utilities FICA Consultant",
+    "email": "tejaswini.v@tekwissen.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Pune · Posted by: Tejashwini Vijaykumar",
+    "source": "pdf",
+    "companies": [
+      "Tekwissen"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "cb50ba20-3dab-4a90-a35a-a4c058ef14a2",
+    "sno": 3860,
+    "name": "Beaulah Ch",
+    "company": "Clouddatavision",
+    "role": "SAP ABAP S/4HANA Consultant",
+    "email": "beaulah.ch@clouddatavision.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Hyderabad · Posted by: Beaulah Ch",
+    "source": "pdf",
+    "companies": [
+      "Clouddatavision"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "d0e69d64-50f6-47b1-9b1c-552527d0630e",
+    "sno": 3859,
+    "name": "Suman Thakur",
+    "company": "Opekaserve",
+    "role": "ServiceNow Developer (GRC / IRM)",
+    "email": "suman@opekaserve.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Hyderabad, Bangalore, Chennai · Posted by: Suman Thakur",
+    "source": "pdf",
+    "companies": [
+      "Opekaserve"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "118464fb-ade4-4ce9-ad4a-d04a2396c593",
+    "sno": 3858,
+    "name": "Lavanya Royal Sana",
+    "company": "Accelgrowthtech",
+    "role": "SAP CPQ Technical Senior Consultant",
+    "email": "dandu.l@accelgrowthtech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Remote · Posted by: Lavanya Royal Sana",
+    "source": "pdf",
+    "companies": [
+      "Accelgrowthtech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "5a578e2d-535e-417c-bf8f-e20e948e9f1c",
+    "sno": 3857,
+    "name": "Balmeet Kaur Bagga",
+    "company": "Talentika",
+    "role": "Kyriba Functional Consultants (3–15 yrs)",
+    "email": "balmeet@talentika.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Pan India · Posted by: Balmeet Kaur Bagga",
+    "source": "pdf",
+    "companies": [
+      "Talentika"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "26e6a373-ed58-442a-ba08-aeac219016da",
+    "sno": 3856,
+    "name": "G J Shalem Raj",
+    "company": "Riscrm",
+    "role": "Salesforce / Veeva / Data / React / GenAI",
+    "email": "shalemraj.j@riscrm.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Hyderabad · Posted by: G J Shalem Raj",
+    "source": "pdf",
+    "companies": [
+      "Riscrm"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "a1f2e72b-f492-4624-9111-11d34f3b33f9",
+    "sno": 3855,
+    "name": "Varalakshmi Pilla",
+    "company": "Ashudividend",
+    "role": "Salesforce B2B Commerce Developer",
+    "email": "varalakshmi.p@ashudividend.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Varalakshmi Pilla",
+    "source": "pdf",
+    "companies": [
+      "Ashudividend"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "25cf55af-9a8e-4066-9d45-a84bf45bcf98",
+    "sno": 3854,
+    "name": "Navya Janardhan",
+    "company": "Aventrainc",
+    "role": "SAP CPQ Technical Senior Consultant",
+    "email": "navya.j@aventrainc.ai",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Remote · Posted by: Navya Janardhan",
+    "source": "pdf",
+    "companies": [
+      "Aventrainc"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "c7301f75-79ea-4a80-bf6b-2b57c44abb33",
+    "sno": 3853,
+    "name": "Krishna Katara",
+    "company": "Mebotiz",
+    "role": "SAP Treasury Consultant – German Speaking",
+    "email": "nugillaramyasree@mebotiz.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Posted by: Krishna Katara · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Mebotiz"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "abdd4f8e-36db-45bf-a9e8-fb6185bf5423",
+    "sno": 3852,
+    "name": "Komal Rathore",
+    "company": "Pineqlab",
+    "role": "Pega Senior PRPC Developer",
+    "email": "komal.rathore@pineqlab.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Posted by: Komal Rathore",
+    "source": "pdf",
+    "companies": [
+      "Pineqlab"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "9ce2c989-7d55-49db-911c-6baf547b8bec",
+    "sno": 3851,
+    "name": "Thushitha Kaley R",
+    "company": "Testyantra",
+    "role": "Package Consultant – SAP BTP",
+    "email": "thushitha.k@testyantra.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bengaluru · Posted by: Thushitha Kaley R · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Testyantra"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "2677c20b-1072-43d1-be47-9472e809d497",
+    "sno": 3850,
+    "name": "Raviteja Devarapalli",
+    "company": "Lovasit",
+    "role": "Oracle Fusion Cloud Consultants",
+    "email": "ravitejadevarapalli@lovasit.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Remote · Posted by: Raviteja Devarapalli",
+    "source": "pdf",
+    "companies": [
+      "Lovasit"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "d24b8a05-0603-419c-9d9c-2dcbdb8be01b",
+    "sno": 3849,
+    "name": "Akshaya Ganesh",
+    "company": "Tech Mahindra",
+    "role": "Guidewire Professionals",
+    "email": "ag001240480@techmahindra.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Chennai, Bangalore, Hyderabad · Posted by: Akshaya Ganesh",
+    "source": "pdf",
+    "companies": [
+      "Tech Mahindra"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "be064f3d-f901-4a48-9696-2835346328c9",
+    "sno": 3848,
+    "name": "Pinky Patwal",
+    "company": "Fidelistech",
+    "role": "SAP roles",
+    "email": "pinky.p@fidelistech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · SAP, Salesforce & Enterprise Platforms · Location: Bangalore · Posted by: Pinky Patwal",
+    "source": "pdf",
+    "companies": [
+      "Fidelistech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "cf60f70a-7239-45de-b1d2-1c32ebaa9f22",
+    "sno": 3847,
+    "name": "Elisha Williams",
+    "company": "Clouddatavision",
+    "role": "Test Lead (Salesforce Health Cloud)",
+    "email": "elishawilliams@clouddatavision.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Remote · Posted by: Elisha Williams",
+    "source": "pdf",
+    "companies": [
+      "Clouddatavision"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "23decd6b-a77c-4dae-aead-954cb45abe46",
+    "sno": 3846,
+    "name": "Sahil Shah",
+    "company": "Infodigisoft",
+    "role": "Senior QA Engineer",
+    "email": "sahil.shah@infodigisoft.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Remote · Posted by: Sahil Shah",
+    "source": "pdf",
+    "companies": [
+      "Infodigisoft"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "c0d16196-c356-4efe-9d0a-6ea0ed78fc41",
+    "sno": 3845,
+    "name": "Naveen Kumar",
+    "company": "Coventine",
+    "role": "Python Full Stack – Lead SDET",
+    "email": "naveen@coventine.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Bengaluru · Posted by: Naveen Kumar",
+    "source": "pdf",
+    "companies": [
+      "Coventine"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "2aa0d58f-8cbe-4464-b3b1-9412a652b90c",
+    "sno": 3844,
+    "name": "Upasana Pareek",
+    "company": "Apideltech",
+    "role": "QA Engineer / Tester – Web Applications",
+    "email": "upasana.p@apideltech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Posted by: Upasana Pareek",
+    "source": "pdf",
+    "companies": [
+      "Apideltech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "894edea8-6a01-48de-97ab-30ad7f443cc8",
+    "sno": 3843,
+    "name": "Rattesh Bansall",
+    "company": "Rayosys",
+    "role": "Java Developer / Testing roles",
+    "email": "priyanka@rayosys.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Bangalore · Posted by: Rattesh Bansall",
+    "source": "pdf",
+    "companies": [
+      "Rayosys"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "137d4921-bf52-4ff7-abea-ee658735d1f0",
+    "sno": 3842,
+    "name": "Savitha Komaravalli",
+    "company": "DPR Solutions",
+    "role": "Automation Test Engineer – Selenium & Java",
+    "email": "savitha@dprsolutionsinc.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Noida · Posted by: Savitha Komaravalli",
+    "source": "pdf",
+    "companies": [
+      "DPR Solutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "778921d7-05bc-4849-b62b-86fcdab8f4f6",
+    "sno": 3841,
+    "name": "Harikrishna Jillella",
+    "company": "Jksolutionsgroup",
+    "role": "QA Engineer",
+    "email": "consult@jksolutionsgroup.org",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Bangalore / Indore · Posted by: Harikrishna Jillella",
+    "source": "pdf",
+    "companies": [
+      "Jksolutionsgroup"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "302e94f3-ac0a-4141-ab6e-0caf1b7d1145",
+    "sno": 3840,
+    "name": "Gomathy Vijayaseelan",
+    "company": "Voltoconsulting",
+    "role": "QA Automation Test Engineer",
+    "email": "gomathy.v@voltoconsulting.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Trivandrum or Chennai · Posted by: Gomathy Vijayaseelan",
+    "source": "pdf",
+    "companies": [
+      "Voltoconsulting"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "eb3784b6-6dab-477f-be4a-3affc9e3843e",
+    "sno": 3839,
+    "name": "Nandini Prasanna",
+    "company": "Sbs Global",
+    "role": "Network Test Automation Engineer (L2/L3)",
+    "email": "nandini.p@sbs-global.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Bangalore · Posted by: Nandini Prasanna",
+    "source": "pdf",
+    "companies": [
+      "Sbs Global"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "84c205df-fd79-493c-ad1f-1b245e74b9a8",
+    "sno": 3838,
+    "name": "Sharmila Bala",
+    "company": "Voltoconsulting",
+    "role": "Workday Accounting Center QA Automation Engineer",
+    "email": "sharmila.b@voltoconsulting.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Pune / Trivandrum · Posted by: Sharmila Bala",
+    "source": "pdf",
+    "companies": [
+      "Voltoconsulting"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "e95b7b6d-3617-4d1f-8ccc-f33fec36261a",
+    "sno": 3837,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Erptree",
+    "role": "Automation Engineer – Python + GenAI / LLM Testing",
+    "email": "akhil.dupakuntla@erptree.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Bangalore · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Erptree"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "1b0a47a1-c84e-4d34-9bad-14f118cb684e",
+    "sno": 3836,
+    "name": "HR Helixbeat",
+    "company": "Helixbeat",
+    "role": "Senior QA Engineer (Manual + Automation)",
+    "email": "sapna@helixbeat.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Coimbatore · Posted by: HR Helixbeat",
+    "source": "pdf",
+    "companies": [
+      "Helixbeat"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "41808bf8-2242-4db9-99f3-9adeed001857",
+    "sno": 3835,
+    "name": "Sucheta Gokhale",
+    "company": "Quest Global",
+    "role": "Linux QA Automation Engineer",
+    "email": "sucheta.gokhale@quest-global.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Pune · Posted by: Sucheta Gokhale",
+    "source": "pdf",
+    "companies": [
+      "Quest Global"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "80584788-93bc-47ae-a40f-0328a711987d",
+    "sno": 3834,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Futurea4",
+    "role": "HCLTech – Test Engineers",
+    "email": "malathi.c@futurea4.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Pune, Bengaluru, Chennai, Noida · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Futurea4"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "4078ee54-0e6a-4ce9-b08f-50169e338fc0",
+    "sno": 3833,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Creenosolutions",
+    "role": "HCLTech – Test Engineers",
+    "email": "vamsi.k@creenosolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Pune, Bengaluru, Chennai, Noida · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Creenosolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "2b92a509-86ac-41d3-a0eb-6549d11315f0",
+    "sno": 3832,
+    "name": "Lakshmi Padmanabhan",
+    "company": "HCLTech",
+    "role": "HCLTech – Test Engineers",
+    "email": "bhavik.pandya@hcltech.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Pune, Bengaluru, Chennai, Noida · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "HCLTech"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "cffaff62-c623-4871-a05a-ae0227e38e6a",
+    "sno": 3831,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Gurucul",
+    "role": "Test Manager – Microsoft Dynamics 365 F&O",
+    "email": "dadasaheb.dhonde@gurucul.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Multiple cities · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Gurucul"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "2a2d2dae-8918-4745-8a2e-1406d727790a",
+    "sno": 3830,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Gowrisoftsolutions",
+    "role": "Test Manager – Microsoft Dynamics 365 F&O",
+    "email": "geeta.guggari@gowrisoftsolutions.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Multiple cities · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Gowrisoftsolutions"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "48338512-dba5-4934-97ff-16c58aa1c8e8",
+    "sno": 3829,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Vitimcloud",
+    "role": "Test Manager – Microsoft Dynamics 365 F&O",
+    "email": "hr@vitimcloud.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Multiple cities · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Vitimcloud"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "fc6da20a-ca2c-44c6-8f35-4402c0fa4700",
+    "sno": 3828,
+    "name": "Rattesh Bansall",
+    "company": "Wowjobs",
+    "role": "Java Developer / Testing roles",
+    "email": "preetha.s@wowjobs.biz",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Mumbai · Posted by: Rattesh Bansall",
+    "source": "pdf",
+    "companies": [
+      "Wowjobs"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "c613b7dd-46e5-411a-8806-e5cf007dca54",
+    "sno": 3827,
+    "name": "Manish Singh",
+    "company": "Vecmocon",
+    "role": "Electronics Test & Debug Engineer",
+    "email": "manish.singh@vecmocon.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Noida · Posted by: Manish Singh",
+    "source": "pdf",
+    "companies": [
+      "Vecmocon"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "94d235ea-0046-466e-a5ec-48f33964811d",
+    "sno": 3826,
+    "name": "Lakshmikanth Kanipakam",
+    "company": "Eslabs",
+    "role": "QA Automation Engineer",
+    "email": "lakshmikanth.k@eslabs.net",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Pune · Posted by: Lakshmikanth Kanipakam",
+    "source": "pdf",
+    "companies": [
+      "Eslabs"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "92209466-dba9-48d9-8134-f22df4f785ce",
+    "sno": 3825,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Innominds",
+    "role": "Manual Test Lead – LTIMindtree",
+    "email": "hmunigeti@innominds.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Bangalore / Chennai · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Innominds"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "5381fea0-2830-449d-8559-06871b27b333",
+    "sno": 3824,
+    "name": "Lakshmi Padmanabhan",
+    "company": "Testunity",
+    "role": "Manual Test Lead – LTIMindtree",
+    "email": "manasa.joshi@testunity.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Bangalore / Chennai · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "Testunity"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "5ce3394d-38c1-45bc-818d-ee491ca758ac",
+    "sno": 3823,
+    "name": "Lakshmi Padmanabhan",
+    "company": "LTIMindtree",
+    "role": "Manual Test Lead – LTIMindtree",
+    "email": "priti.singh3@ltm.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Recruiter emails from LinkedIn hiring posts – India · QA & Testing · Location: Bangalore / Chennai · Posted by: Lakshmi Padmanabhan",
+    "source": "pdf",
+    "companies": [
+      "LTIMindtree"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "0ff6e4ee-7a09-4fb1-a0ce-88b51a2defc0",
+    "sno": 3822,
+    "name": "HR",
+    "company": "Infobase",
+    "role": "Big Tech hiring",
+    "email": "hr@infobase.co.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Infobase"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "2f5f187b-68ab-43f4-a4d5-20e4f3330228",
+    "sno": 3821,
+    "name": "HR",
+    "company": "eMind Technologies",
+    "role": "Big Tech hiring",
+    "email": "hr@emindtechnologies.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "eMind Technologies"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "fafb2f99-8b4d-4819-ba12-c520b07b8540",
+    "sno": 3820,
+    "name": "Careers",
+    "company": "Pramata",
+    "role": "Big Tech hiring",
+    "email": "careers@pramata.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring",
+    "source": "pdf",
+    "companies": [
+      "Pramata"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "6b374ea7-0a9c-47d4-93d5-1ffe8a1703ae",
+    "sno": 3819,
+    "name": "Careers",
+    "company": "UBQ",
+    "role": "Big Tech hiring",
+    "email": "careers@ubq.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring",
+    "source": "pdf",
+    "companies": [
+      "UBQ"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "8087630f-4acd-4f71-9265-b73ff2970126",
+    "sno": 3818,
+    "name": "Careers",
+    "company": "Kanrad",
+    "role": "Big Tech hiring",
+    "email": "careers@kanrad.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Kanrad"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "a8d24925-2cb8-4712-bbdd-54082bd09932",
+    "sno": 3817,
+    "name": "Careers",
+    "company": "Aspire Systems",
+    "role": "Big Tech hiring",
+    "email": "careers@aspiresys.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Aspire Systems"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "45d9b37f-27bb-46e9-92b4-c9b01e558629",
+    "sno": 3816,
+    "name": "HR",
+    "company": "DMSS",
+    "role": "Big Tech hiring",
+    "email": "hr@dmss.co.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring",
+    "source": "pdf",
+    "companies": [
+      "DMSS"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "c6cd0e74-2d93-447f-837d-866a269b0db1",
+    "sno": 3815,
+    "name": "Recruiting India",
+    "company": "D. E. Shaw",
+    "role": "Big Tech hiring",
+    "email": "recruiting.india@deshaw.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "D. E. Shaw"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "dc0c16b0-07aa-4740-81ab-6c05315610ae",
+    "sno": 3814,
+    "name": "Contact",
+    "company": "Wadhwaniai",
+    "role": "Big Tech hiring",
+    "email": "contact@wadhwaniai.org",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Wadhwaniai"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "d8473efa-efb9-4433-aa81-a6708f548b1c",
+    "sno": 3813,
+    "name": "Careers",
+    "company": "Sarvam",
+    "role": "Big Tech hiring",
+    "email": "careers@sarvam.ai",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring",
+    "source": "pdf",
+    "companies": [
+      "Sarvam"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "e573daa6-1615-453f-bec8-950a296f4ea1",
+    "sno": 3812,
+    "name": "Help",
+    "company": "Mudrex",
+    "role": "Big Tech hiring",
+    "email": "help@mudrex.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring",
+    "source": "pdf",
+    "companies": [
+      "Mudrex"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "7972ee85-07e2-44d6-aaa2-9f2aa558f012",
+    "sno": 3811,
+    "name": "Jobs",
+    "company": "Razorpay",
+    "role": "Big Tech hiring",
+    "email": "jobs@razorpay.com",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Razorpay"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
+    "id": "1ae8d3ae-aae1-4938-ab10-898143dc9371",
+    "sno": 3810,
+    "name": "Careers",
+    "company": "Juspay",
+    "role": "Big Tech hiring",
+    "email": "careers@juspay.in",
+    "details": "HR & Recruiter Emails PDF (checked 15 Dec 2026) · Big Tech hiring · Mailbox unverified (*)",
+    "source": "pdf",
+    "companies": [
+      "Juspay"
+    ],
+    "createdAt": "2026-12-17T03:19:41.971Z"
+  },
+  {
     "id": "e7bd9ff7-ff89-4ca8-b76d-a90ebab8f9f3",
     "sno": 3809,
     "name": "Hiring Now KSA",
