@@ -680,8 +680,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     postedJobsList.innerHTML = '';
-    // Show newest first
-    [...allJobs].reverse().forEach((job) => {
+    // Newest posted job first; older jobs go down the grid.
+    const sortedJobs = [...allJobs].sort((a, b) => {
+      const ta = new Date(a.postedAt || a.createdAt || 0).getTime() || 0;
+      const tb = new Date(b.postedAt || b.createdAt || 0).getTime() || 0;
+      return tb - ta;
+    });
+    sortedJobs.forEach((job) => {
       const item = document.createElement('div');
       item.className = 'posted-job-item';
 
@@ -700,16 +705,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       }) : '';
 
       item.innerHTML = `
-        ${logoHtml}
+        <div class="pj-top">
+          ${logoHtml}
+          <div class="pj-actions">
+            <button class="pj-edit" data-id="${escapeHtml(job.id)}" title="Edit this job" aria-label="Edit this job">✏️</button>
+            <button class="pj-delete" data-id="${escapeHtml(job.id)}" title="Delete this job" aria-label="Delete this job">🗑️</button>
+          </div>
+        </div>
         <div class="pj-info">
           <div class="pj-role">${escapeHtml(job.role || '')}</div>
           <div class="pj-company">${escapeHtml(job.company || '')}</div>
           <div class="pj-filters">${filterTags}</div>
           <div class="pj-date">Posted: ${posted}</div>
-        </div>
-        <div class="pj-actions">
-          <button class="pj-edit" data-id="${escapeHtml(job.id)}" title="Edit this job" aria-label="Edit this job">✏️</button>
-          <button class="pj-delete" data-id="${escapeHtml(job.id)}" title="Delete this job" aria-label="Delete this job">🗑️</button>
         </div>
       `;
 

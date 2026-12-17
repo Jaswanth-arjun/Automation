@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=20261217" />
+  <link rel="stylesheet" href="admin.css?v=20261217b" />
   <link rel="stylesheet" href="admin-subscriptions.css?v=20261217" />
   <style id="adminShellStyles">
     /* Sidebar shell. Also in admin.css; kept inline so a cached admin.css
@@ -26,6 +26,11 @@
     .admin-page.is-active { display: block; }
     .admin-page .post-card { max-width: 980px; }
     .admin-page .jobs-list-card { position: static; max-height: none; margin: 0; }
+    .posted-jobs-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; align-items: stretch; }
+    .posted-jobs-list .empty-state { grid-column: 1 / -1; }
+    .posted-job-item { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line, #e6e4dd); border-radius: 16px; background: #fff; box-shadow: 0 6px 18px rgba(23, 24, 26, 0.04); }
+    .pj-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .pj-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
     .admin-page .contacts-card, .admin-page .subs-card { margin-top: 0; }
     body.admin-locked .admin-sidebar { filter: blur(7px); pointer-events: none; user-select: none; }
     @media (max-width: 1000px) {
@@ -711,6 +716,6 @@
     <span id="toastMessage"></span>
   </div>
 
-  <script src="admin.js?v=20261217"></script>
+  <script src="admin.js?v=20261217b"></script>
 </body>
 </html>

@@ -687,25 +687,47 @@ textarea {
 .jobs-list-card::-webkit-scrollbar-track { background: transparent; }
 
 .posted-jobs-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.posted-jobs-list .empty-state {
+  grid-column: 1 / -1;
 }
 
 .posted-job-item {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface-soft);
-  transition: border-color 0.15s, background 0.15s;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(23, 24, 26, 0.04);
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
 .posted-job-item:hover {
   border-color: var(--line-strong);
-  background: #fff;
+  box-shadow: 0 10px 24px rgba(23, 24, 26, 0.08);
+  transform: translateY(-1px);
+}
+
+.pj-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pj-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
 }
 
 .pj-logo,
