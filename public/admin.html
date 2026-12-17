@@ -8,8 +8,34 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css" />
-  <link rel="stylesheet" href="admin-subscriptions.css" />
+  <link rel="stylesheet" href="admin.css?v=20261217" />
+  <link rel="stylesheet" href="admin-subscriptions.css?v=20261217" />
+  <style id="adminShellStyles">
+    /* Sidebar shell. Also in admin.css; kept inline so a cached admin.css
+       cannot leave the menu unstyled. */
+    .admin-shell { display: flex; align-items: flex-start; max-width: 1560px; margin: 0 auto; }
+    .admin-sidebar { position: sticky; top: 78px; flex: 0 0 232px; width: 232px; margin: 24px 0 40px 24px; padding: 14px 10px; background: var(--surface, #fff); border: 1px solid var(--line, #e6e4dd); border-radius: 18px; box-shadow: var(--shadow-card, 0 12px 32px rgba(23, 24, 26, 0.05)); display: flex; flex-direction: column; gap: 2px; }
+    .admin-sidebar-label { padding: 6px 12px 8px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted, #8a8f98); }
+    .admin-nav-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 11px; background: transparent; color: var(--ink-soft, #4b5563); font: inherit; font-size: 13px; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+    .admin-nav-item svg { width: 16px; height: 16px; flex: 0 0 16px; }
+    .admin-nav-item:hover { background: var(--surface-soft, #fbfaf7); color: var(--ink, #17181a); }
+    .admin-nav-item.is-active { background: var(--accent-soft, #fff3e8); color: var(--accent-strong, #ea580c); }
+    .admin-nav-sep { height: 1px; margin: 8px 6px; background: var(--line, #e6e4dd); }
+    .admin-shell .admin-container { flex: 1 1 auto; min-width: 0; max-width: none; margin: 0; padding: 26px 28px 60px; }
+    .admin-page { display: none; }
+    .admin-page.is-active { display: block; }
+    .admin-page .post-card { max-width: 980px; }
+    .admin-page .jobs-list-card { position: static; max-height: none; margin: 0; }
+    .admin-page .contacts-card, .admin-page .subs-card { margin-top: 0; }
+    body.admin-locked .admin-sidebar { filter: blur(7px); pointer-events: none; user-select: none; }
+    @media (max-width: 1000px) {
+      .admin-shell { flex-direction: column; }
+      .admin-sidebar { position: static; flex: none; width: auto; margin: 14px 16px 0; padding: 8px; flex-direction: row; overflow-x: auto; gap: 6px; }
+      .admin-sidebar-label, .admin-nav-sep { display: none; }
+      .admin-nav-item { width: auto; white-space: nowrap; }
+      .admin-shell .admin-container { padding: 14px 16px 48px; }
+    }
+  </style>
 </head>
 <body class="admin-locked">
   <!-- ── Admin OTP gate: the panel stays blurred until a code is verified ── -->
@@ -685,6 +711,6 @@
     <span id="toastMessage"></span>
   </div>
 
-  <script src="admin.js"></script>
+  <script src="admin.js?v=20261217"></script>
 </body>
 </html>

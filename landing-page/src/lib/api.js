@@ -259,7 +259,7 @@ export const candidateStore = {
   syncProfile(profile = {}) {
     const education = Array.isArray(profile.education) ? profile.education : [];
     const primaryEducation = education.find((item) => item?.institution || item?.graduationYear) || {};
-    const batch = resolveGraduationBatch(profile) || String(profile.batch || primaryEducation.graduationYear || '').trim();
+    const batch = explicitBatchYear(profile) || resolveGraduationBatch(profile) || String(profile.batch || primaryEducation.graduationYear || '').trim();
     const payload = {
       email: String(profile.email || '').trim(),
       fullName: String(profile.fullName || '').trim(),
@@ -322,6 +322,13 @@ function digestStringList(value, max = 80) {
 }
 
 /** Build a compact digest payload without PDF/base64 blobs. */
+// The batch the user picked in Profile wins over the education year, so a
+// manual batch change reaches the digest and the admin candidates list.
+function explicitBatchYear(profile = {}) {
+  const match = String(profile?.batch || '').match(/\b(?:19|20)\d{2}\b/);
+  return match ? match[0] : '';
+}
+
 export function buildDigestPayload(profile, resume) {
   const src = profile && typeof profile === 'object' ? profile : {};
   const links = src.links && typeof src.links === 'object' ? src.links : {};
@@ -331,7 +338,7 @@ export function buildDigestPayload(profile, resume) {
     email: digestText(src.email, 160).toLowerCase(),
     phone: digestText(src.phone, 40),
     location: digestText(src.location, 120),
-    batch: resolveGraduationBatch(src) || digestText(src.batch, 20),
+    batch: explicitBatchYear(src) || resolveGraduationBatch(src) || digestText(src.batch, 20),
     yearsOfExperience: Number.isFinite(Number(src.yearsOfExperience)) ? Number(src.yearsOfExperience) : 0,
     skills: digestStringList(src.skills, 100),
     education: Array.isArray(src.education)

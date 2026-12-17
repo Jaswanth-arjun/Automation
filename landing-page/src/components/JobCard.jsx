@@ -45,11 +45,6 @@ export default function JobCard({ job, matchResult, saved, onSave }) {
             }}
           />
           <div className="match-card-header-meta">
-            {isApplied && (
-              <span className={`job-applied-badge ${isClosed ? 'is-closed' : ''}`}>
-                {isClosed ? 'Closed · Applied' : (job.applicationStatus || 'Applied')}
-              </span>
-            )}
             <MatchScore score={score} size="small" />
           </div>
         </div>

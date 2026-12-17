@@ -537,7 +537,22 @@ app.get('/admin', (req, res) => {
 // ─── Job Posting API ───
 // Jobs are stored in data/jobs.json through lib/jobs-store.js so the admin API,
 // automatic fresher-job importer and daily digest all read the same file.
-registerJobAutomationRoutes(app);
+registerJobAutomationRoutes(app, {
+  onDigestProfileSaved: (user, profile) => {
+    const email = cleanString(profile?.email || user?.email, 200).toLowerCase();
+    if (!email) return;
+    const education = Array.isArray(profile?.education) ? profile.education : [];
+    const primary = education.find((item) => item?.institution || item?.graduationYear) || {};
+    upsertCandidate({
+      email,
+      fullName: profile?.fullName || user?.displayName || '',
+      phone: profile?.phone || '',
+      batch: profile?.batch || primary.graduationYear || '',
+      institution: primary.institution || '',
+      skills: profile?.skills || [],
+    });
+  },
+});
 app.get('/api/jobs', (req, res) => {
   res.json(readJobs());
 });
@@ -5009,14 +5024,19 @@ function allCandidateRows() {
     if (!email) continue;
     const candidate = rows.get(email) || null;
     const digest = digestIndex.get(email) || null;
+    // The digest profile is written on every profile save; when it is newer
+    // than the candidate row, its batch and details win.
+    const digestFresh = Boolean(
+      digest && digest.updatedAt && (!candidate?.lastActiveAt || String(digest.updatedAt) > String(candidate.lastActiveAt)),
+    );
     rows.set(email, {
       id: candidate?.id || user.id || '',
       email,
-      fullName: candidate?.fullName || user.displayName || digest?.fullName || '',
-      phone: candidate?.phone || digest?.phone || '',
-      batch: candidate?.batch || digest?.batch || '',
-      institution: candidate?.institution || digest?.institution || '',
-      skills: candidate?.skills?.length ? candidate.skills : (digest?.skills || []),
+      fullName: (digestFresh ? digest.fullName : '') || candidate?.fullName || user.displayName || digest?.fullName || '',
+      phone: (digestFresh ? digest.phone : '') || candidate?.phone || digest?.phone || '',
+      batch: (digestFresh ? digest.batch : '') || candidate?.batch || digest?.batch || '',
+      institution: (digestFresh ? digest.institution : '') || candidate?.institution || digest?.institution || '',
+      skills: (digestFresh && digest.skills?.length ? digest.skills : null) || (candidate?.skills?.length ? candidate.skills : (digest?.skills || [])),
       registeredAt: candidate?.registeredAt || user.createdAt || '',
       lastActiveAt: candidate?.lastActiveAt || user.lastLoginAt || '',
       lastLoginAt: user.lastLoginAt || '',

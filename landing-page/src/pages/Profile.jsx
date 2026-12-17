@@ -11,7 +11,7 @@ import { graduationYearFrom, resolveGraduationBatch } from '../lib/educationYear
 import JobProfileSection from '../components/JobProfileSection';
 import './Profile.css';
 
-const BATCH_OPTIONS = ['2024', '2025', '2026', '2027', '2028', 'Other'];
+const BATCH_OPTIONS = ['2023', '2024', '2025', '2026', '2027', '2028', 'Other'];
 
 const GithubMark = ({ size = 14 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

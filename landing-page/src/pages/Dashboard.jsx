@@ -322,11 +322,6 @@ export default function Dashboard() {
               <div className="match-card-header-row">
                 <CompanyLogo job={job} />
                 <div className="match-card-header-meta">
-                  {job.applied && (
-                    <span className={`job-applied-badge ${job.closed ? 'is-closed' : ''}`}>
-                      {job.closed ? 'Closed · Applied' : 'Applied'}
-                    </span>
-                  )}
                   <ScoreCircle
                     score={
                       job.matchResult?.status === 'scored' || job.matchResult?.status === 'ineligible'
