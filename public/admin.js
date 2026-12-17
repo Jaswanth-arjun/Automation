@@ -1784,6 +1784,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const reviewQueueList = document.getElementById('reviewQueueList');
   const reviewQueueCount = document.getElementById('reviewQueueCount');
   const reviewQueueRefreshBtn = document.getElementById('reviewQueueRefreshBtn');
+  const reviewQueueApproveAllBtn = document.getElementById('reviewQueueApproveAllBtn');
 
   function setJobAutomationStatus(message, isError = false) {
     if (!jobAutomationStatus) return;
@@ -1929,6 +1930,31 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (jobFeedRefreshBtn) jobFeedRefreshBtn.addEventListener('click', () => { setJobAutomationStatus(''); loadJobAutomation(); });
   if (reviewQueueRefreshBtn) reviewQueueRefreshBtn.addEventListener('click', () => loadReviewQueue());
+
+  if (reviewQueueApproveAllBtn) {
+    reviewQueueApproveAllBtn.addEventListener('click', async () => {
+      const pendingText = reviewQueueCount?.textContent ? ` ${reviewQueueCount.textContent}` : '';
+      if (!confirm(`Approve and publish ALL pending review jobs${pendingText}? They will appear in the public jobs list and job digests.`)) return;
+      const originalLabel = reviewQueueApproveAllBtn.textContent;
+      reviewQueueApproveAllBtn.disabled = true;
+      reviewQueueApproveAllBtn.textContent = 'Approving…';
+      setJobAutomationStatus('Approving all pending review jobs…');
+      try {
+        const result = await jobAdminJson('/api/admin/job-feed/review/approve-all', { method: 'POST', body: '{}' });
+        const published = result.approved || 0;
+        const already = result.alreadyPublished || 0;
+        const failed = result.failed || 0;
+        setJobAutomationStatus(`Approved ${published} pending job${published === 1 ? '' : 's'}${already ? `, ${already} already published` : ''}${failed ? `, ${failed} failed` : ''}.`, failed > 0);
+        if (typeof showToast === 'function') showToast(`Approved ${published} job${published === 1 ? '' : 's'}${failed ? ` · ${failed} failed` : ''}.`, failed > 0);
+        await loadJobAutomation();
+      } catch (err) {
+        setJobAutomationStatus(err.message || 'Could not approve all pending review jobs.', true);
+      } finally {
+        reviewQueueApproveAllBtn.disabled = false;
+        reviewQueueApproveAllBtn.textContent = originalLabel;
+      }
+    });
+  }
 
   if (jobDigestPreviewBtn) {
     jobDigestPreviewBtn.addEventListener('click', async () => {

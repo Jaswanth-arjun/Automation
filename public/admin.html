@@ -382,7 +382,10 @@
           <h3>Review queue <span id="reviewQueueCount" style="font-weight:500;color:#6b7280;"></span></h3>
           <p>Medium and low-confidence fresher roles stay unpublished until you approve them.</p>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="reviewQueueRefreshBtn">Refresh queue</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn btn-primary btn-sm" id="reviewQueueApproveAllBtn">Approve all pending</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="reviewQueueRefreshBtn">Refresh queue</button>
+        </div>
       </div>
       <div class="contacts-list" id="reviewQueueList">
         <div class="empty-state"><span class="empty-icon">📋</span><p>No pending review items.</p></div>

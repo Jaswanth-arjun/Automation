@@ -467,6 +467,43 @@ test('review queue approve publishes the job and reject keeps it out', async () 
   assert.equal(jobsStore.readJobs().length, 1);
 });
 
+test('approveAllReviewItems publishes every pending item and skips already-published duplicates', () => {
+  resetRuntime();
+  const rawA = rawJob({ feedId: 'all1', role: 'Software Engineer', description: DESCRIPTIONS.medium, applyLink: 'https://boards.greenhouse.io/acme/jobs/all1' });
+  const rawB = rawJob({ feedId: 'all2', role: 'Backend Developer', description: DESCRIPTIONS.medium, applyLink: 'https://boards.greenhouse.io/acme/jobs/all2' });
+  const merged = collector.mergeCollection({
+    existingJobs: [],
+    sourceResults: [sourceResult({ jobs: [rawA, rawB] })],
+    now: new Date('2026-12-17T04:00:00.000Z'),
+  });
+  assert.equal(merged.queue.items.length, 2);
+  fs.writeFileSync(path.join(feedDir, 'review-queue.json'), JSON.stringify(merged.queue, null, 2));
+
+  // Simulate the first queued job already being published by another path.
+  writeJobsFixture([{
+    id: 'existing-all1',
+    role: 'Software Engineer',
+    company: 'Acme',
+    applyLink: 'https://boards.greenhouse.io/acme/jobs/all1',
+    postedAt: '2026-12-17T03:00:00.000Z',
+  }]);
+
+  const bulk = collector.approveAllReviewItems({ reviewer: 'admin' });
+  assert.equal(bulk.ok, true);
+  assert.equal(bulk.totalPending, 2);
+  assert.equal(bulk.approved, 1);
+  assert.equal(bulk.alreadyPublished, 1);
+  assert.equal(bulk.failed, 0);
+  const jobs = jobsStore.readJobs();
+  assert.equal(jobs.length, 2);
+  assert.ok(jobs.some((job) => job.id === 'existing-all1'));
+  assert.ok(jobs.some((job) => job.role === 'Backend Developer' && job.ingestion.status === 'published'));
+  const counts = collector.listReviewQueue({ status: 'all' });
+  assert.equal(counts.counts.pending, 0);
+  assert.equal(counts.counts.approved, 2);
+  assert.equal(collector.approveAllReviewItems().approved, 0);
+});
+
 /* ------------------------------------------------------------------ */
 /* Digest sanitizer, matching, email                                  */
 /* ------------------------------------------------------------------ */
@@ -872,6 +909,14 @@ test('job automation routes require admin/user authentication', async () => {
     assert.equal(preview.status, 200);
     const previewBody = await preview.json();
     assert.equal(previewBody.processed, 0);
+
+    const approveAll = await fetch(`${base}/api/admin/job-feed/review/approve-all`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': 'test-admin-key' },
+      body: '{}',
+    });
+    assert.equal(approveAll.status, 200);
+    assert.equal((await approveAll.json()).totalPending, 0);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
