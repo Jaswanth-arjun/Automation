@@ -105,6 +105,7 @@
           ok: Boolean(message.ok),
           liAt: message.liAt || '',
           switched: Boolean(message.switched),
+          alreadySignedIn: Boolean(message.alreadySignedIn),
           ended: message.ended || '',
           error: message.error || '',
         }, '*');

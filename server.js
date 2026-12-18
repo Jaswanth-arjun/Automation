@@ -61,7 +61,7 @@ import { accessForUser, accessFromRequest, applyContactAccess, consumeFeature, g
 import { FEATURE_KEYS } from './lib/billing/plans.js';
 import { audit, createSession, findUserByEmail, listUsers, mutateBilling, readBilling, upsertUser, userForToken } from './lib/billing/store.js';
 import { readDigestProfiles, deleteUserDigestProfile } from './lib/job-digest/store.js';
-import { campaignStore, setLegacyCampaignOwner, isStaleUnfinishedCampaign } from './lib/campaign-store.js';
+import { campaignStore, setLegacyCampaignOwner, isStaleUnfinishedCampaign, isSessionAttentionCampaign } from './lib/campaign-store.js';
 import { ReferralCampaignEngine } from './lib/referral-campaign-engine.js';
 import { LiveView } from './lib/live-view.js';
 import { connectMongo, isMongoActive, CandidateModel } from './lib/mongodb.js';
@@ -5741,8 +5741,29 @@ sessionManager.on('account_change', ({ userId, account }) => {
       message: `✅ LinkedIn account connected: ${account.memberName || 'LinkedIn Member'} (${account.method === 'li_at' ? 'li_at cookie sync' : 'login window'})`,
       level: 'success',
     });
+    healCampaignsAfterReconnect(userId);
   }
 });
+
+/**
+ * A fresh LinkedIn connection clears the stale "session expired / needs a
+ * sign-in" error left on that account's parked campaigns. Without this the
+ * card kept saying "Needs your attention — reconnect" even right after a
+ * successful reconnect, so reconnecting looked like it never worked.
+ */
+function healCampaignsAfterReconnect(userId) {
+  if (!userId) return;
+  for (const campaign of campaignStore.list(userId)) {
+    if (!isSessionAttentionCampaign(campaign)) continue;
+    const updated = campaignStore.update(campaign.id, {
+      status: 'paused',
+      error: '',
+      errorStage: '',
+      lastActivity: 'LinkedIn reconnected. Resume the campaign to continue.',
+    });
+    if (updated) broadcastCampaign(updated);
+  }
+}
 
 // WebSocket Connection handler
 wss.on('connection', (ws, req) => {
@@ -6039,7 +6060,13 @@ async function triggerStatusSync(isAuto = false) {
     if (!activeUserId) return;
     const account = sessionManager.getAccount(activeUserId);
     if (!account.connected) return;
-    sessionManager.saveAccount(activeUserId, { ...account, lastVerified: at });
+    // A sync that reached the signed-in feed proves the session works again, so
+    // a "needs sign-in" flag left from an earlier check must not stick.
+    sessionManager.saveAccount(activeUserId, {
+      ...account,
+      status: 'connected',
+      lastVerified: at || new Date().toISOString(),
+    });
   });
 
   activeTrackerInstance.on('status_change', ({ status, error }) => {
@@ -6282,13 +6309,25 @@ function attachCampaignEngine(engine) {
       lastVerified: at || new Date().toISOString(),
     });
   });
-  // LinkedIn rejected the saved session during a run: mark it expired so the
-  // LinkedIn page asks for a fresh Connect instead of showing "Connected".
-  engine.on('session_expired', () => {
+  // LinkedIn rejected the saved session during a run. Only a *confirmed* logout
+  // may disconnect the account: a challenge page means the session is still
+  // valid and the user just has to clear a verification step. Treating a
+  // challenge as a logout is what made "Reconnect" appear to do nothing —
+  // the user signed in again, the stored session was fine all along, and the
+  // next run was marked expired again by the same false signal.
+  engine.on('session_expired', ({ reason } = {}) => {
     const id = engine.config?.userId;
     if (!id) return;
     const account = sessionManager.getAccount(id);
     if (!account?.connected) return;
+    if (reason !== 'logged_out') {
+      pushLog({
+        timestamp: new Date().toLocaleTimeString('en-IN', { hour12: true }),
+        message: '⚠️ LinkedIn asked for a verification check. Your saved session was kept — open LinkedIn, complete the check, then resume.',
+        level: 'warning',
+      });
+      return;
+    }
     sessionManager.saveAccount(id, {
       ...account,
       connected: false,

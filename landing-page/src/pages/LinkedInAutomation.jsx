@@ -839,16 +839,19 @@ export default function LinkedInAutomation() {
       const data = event.data;
       if (data?.type !== 'HAMZOOH_LINKEDIN_COOKIE_RESULT') return;
 
-      // Only a cookie that the extension captured AFTER the user signed in is
-      // trusted. A result without `switched` is either an old extension build
-      // (which sent the pre-existing browser session) or a request-scoped read
-      // handled elsewhere — never auto-connect either of them.
+      // A cookie the extension captured AFTER the user signed in is always
+      // trusted. A session that was already signed in when Connect was clicked
+      // is only accepted when the extension confirms the login tab reached the
+      // signed-in LinkedIn app (`alreadySignedIn`) — never from a bare, stale
+      // cookie. The server still refuses a LinkedIn account owned by another
+      // Hamzooh account.
       const freshCapture = data.switched === true;
-      if (data.ok && data.liAt && freshCapture) {
+      const alreadySignedIn = data.alreadySignedIn === true;
+      if (data.ok && data.liAt && (freshCapture || alreadySignedIn)) {
         if (lastCapturedCookieRef.current === data.liAt) return;
         lastCapturedCookieRef.current = data.liAt;
         try {
-          await connectWithCookieValue(data.liAt, { freshLogin: data.switched === true });
+          await connectWithCookieValue(data.liAt, { freshLogin: freshCapture });
         } catch (err) {
           lastCapturedCookieRef.current = '';
           flash('err', err.message || 'Could not connect LinkedIn from the login tab.');

@@ -984,6 +984,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               deliver({ ok: true, liAt: cookie.value, switched: true });
               return;
             }
+            // Already signed in: LinkedIn sends the login tab straight to the
+            // feed, so the cookie never changes and the poll used to wait out
+            // the full 5 minutes and fail. "Reconnect" then looked like it did
+            // nothing, no matter how many times it was clicked. The user asked
+            // for this session by clicking Connect, and the server still refuses
+            // a LinkedIn account that belongs to another Hamzooh account.
+            const landedUrl = String(tab?.url || '');
+            const alreadySignedIn = Boolean(baseline)
+              && Boolean(cookie?.value)
+              && cookie.value === baseline
+              && /linkedin\.com/i.test(landedUrl)
+              && !/\/login|\/authwall|\/checkpoint|\/uas\/login|\/signup/i.test(landedUrl);
+            if (alreadySignedIn) {
+              clearInterval(poll);
+              if (tab) chrome.tabs.remove(loginTab.id).catch(() => {});
+              deliver({ ok: true, liAt: baseline, alreadySignedIn: true });
+              return;
+            }
             if (Date.now() > deadline) {
               clearInterval(poll);
               deliver({
