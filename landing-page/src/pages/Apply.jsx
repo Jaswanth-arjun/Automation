@@ -25,9 +25,10 @@ import { keywordAudit, scoreValue, scoreLabel, mapProfileForBackend, extractProf
 import MatchScore from '../components/MatchScore';
 import AutoApplyTaskPanel, { AutoApplyActivityFeed } from '../components/AutoApplyTaskPanel';
 import { AUTOMATION_PHASES } from '../lib/autoApplyNarrative';
-import { buildReferralEmail, referralSubject, referralResumeFileName } from '../lib/referralEmail';
+import { buildReferralEmail, referralSubject, referralResumeFileName, referralPreviewBody } from '../lib/referralEmail';
 import { DEFAULT_CONNECTION_NOTE, resolveConnectionNote } from '../lib/connectionNote';
 import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from '../lib/jobIdentity';
+import { companyLogoUrl } from '../lib/companyLogo';
 
 const Linkedin = ({ size = 16, style = {} }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={style}>
@@ -721,22 +722,42 @@ export default function Apply() {
     || '';
   const hasAttachedResume = Boolean(resumeBase64ForEmail);
   const resumeNameForEmail = referralResumeFileName(profile, job);
-  const generateInitialDraft = (style = 'detailed') => buildReferralEmail({
+  const generateInitialDraft = (style = 'detailed', variation = 0) => buildReferralEmail({
     profile,
     job,
     hasResume: hasAttachedResume,
     resumeName: resumeNameForEmail,
     style,
+    variation,
   });
 
   const [emailSubject, setEmailSubject] = useState(() => referralSubject(job));
   const [emailBody, setEmailBody] = useState(() => generateInitialDraft());
   const toneIndexRef = useRef(0); // avoids a stale index when tone clicks are rapid
+  const rewriteRoundRef = useRef(0); // each rewrite asks for a distinct composition
   const [isRewriting, setIsRewriting] = useState(false);
+
+  // The greeting shown in the composer is previewed for the selected contact.
+  // The stored draft keeps {{outreachEmployeeName}} so every recipient still
+  // gets their own first name at send time; only the preview resolves it.
+  const emailBodyPreview = referralPreviewBody(emailBody, {
+    recipientName: selectedEmployees[0]?.name || '',
+    company: job?.company || '',
+  });
+  const handleEmailBodyEdit = (value) => {
+    // Map the edited preview back to the stored draft: put the merge tag back in
+    // the greeting line so the send-time per-recipient fill keeps working.
+    const GREETING_RE = /^Hi\s+[^,\n]{1,40},/m;
+    const restored = GREETING_RE.test(value) && !value.includes('{{outreachEmployeeName}}')
+      ? value.replace(GREETING_RE, 'Hi {{outreachEmployeeName}},')
+      : value;
+    setEmailBody(restored);
+  };
 
   // Sync draft whenever active job changes
   useEffect(() => {
     if (job) {
+      rewriteRoundRef.current = 0;
       setEmailSubject(referralSubject(job));
       setEmailBody(buildReferralEmail({
         profile,
@@ -754,6 +775,8 @@ export default function Apply() {
     const nextIndex = (toneIndexRef.current + 1) % STYLES.length;
     toneIndexRef.current = nextIndex;
     const nextStyle = STYLES[nextIndex];
+    const round = rewriteRoundRef.current + 1;
+    rewriteRoundRef.current = round;
     try {
       const res = await api.rewriteReferralEmail({
         profile,
@@ -766,10 +789,10 @@ export default function Apply() {
       if (res?.success && res?.body) {
         setEmailBody(res.body);
       } else {
-        setEmailBody(generateInitialDraft(nextStyle));
+        setEmailBody(generateInitialDraft(nextStyle, round));
       }
     } catch {
-      setEmailBody(generateInitialDraft(nextStyle));
+      setEmailBody(generateInitialDraft(nextStyle, round));
     } finally {
       setIsRewriting(false);
     }
@@ -2098,9 +2121,9 @@ export default function Apply() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: '1 1 420px', minWidth: 0 }}>
-          {Boolean(job.companyLogoUrl || job.logo || job.company) && (
+          {Boolean(companyLogoUrl(job)) && (
             <img
-              src={job.companyLogoUrl || job.logo || `https://logos.hunter.io/${(job.company || '').toLowerCase().replace(/[^a-z0-9]/g, '')}.com`}
+              src={companyLogoUrl(job)}
               alt={job.company}
               onError={(e) => {
                 e.target.style.display = 'none';
@@ -2109,7 +2132,7 @@ export default function Apply() {
               style={{ width: '56px', height: '56px', borderRadius: '14px', objectFit: 'contain', background: '#ffffff', padding: '6px' }}
             />
           )}
-          <div style={{ width: '56px', height: '56px', borderRadius: '14px', background: '#445cf5', color: '#fff', display: (job.companyLogoUrl || job.logo) ? 'none' : 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800', fontSize: '22px' }}>
+          <div style={{ width: '56px', height: '56px', borderRadius: '14px', background: '#445cf5', color: '#fff', display: companyLogoUrl(job) ? 'none' : 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800', fontSize: '22px' }}>
             {job.company?.[0] || '?'}
           </div>
           <div style={{ minWidth: 0 }}>
@@ -2243,11 +2266,13 @@ export default function Apply() {
               </button>
             </div>
 
-            {/* Editable AI Email Body */}
+            {/* Editable AI Email Body — greeting previewed for the chosen
+                contact; the saved draft keeps the merge tag so each recipient
+                still gets their own first name at send time. */}
             <div style={{ padding: '24px' }}>
               <textarea
-                value={emailBody}
-                onChange={e => setEmailBody(e.target.value)}
+                value={emailBodyPreview}
+                onChange={e => handleEmailBodyEdit(e.target.value)}
                 rows={11}
                 style={{
                   width: '100%',

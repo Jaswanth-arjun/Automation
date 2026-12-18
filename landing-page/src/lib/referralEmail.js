@@ -1,16 +1,15 @@
 /**
- * Referral email draft.
+ * Referral email draft — built for one specific job and one specific candidate.
  *
- * The mail is built only from facts the candidate saved on their profile and
- * from the job they are applying to. Nothing is hardcoded: a profile link the
- * candidate never added is simply left out, and the job link is always the real
- * company posting (never this dashboard).
+ * Everything here comes from two real sources: the posting being applied to and
+ * the facts the candidate saved on their profile. Nothing is invented — a skill
+ * the candidate never listed is never claimed, a link they never saved is left
+ * out, and the job link is always the real company posting.
  *
- * It reads like a note a person would actually send — one line saying you saw
- * the opening, one or two lines naming the project/internship that matches this
- * posting, one line asking for the referral — instead of a generic "I am a
- * student looking for opportunities" paragraph. The evidence lines are chosen
- * per posting, so every job gets its own email.
+ * Each posting produces its own email: the requirements named, the projects and
+ * internships chosen, the "why this match" paragraph and even the opening/ask
+ * phrasing are derived from that job's description and a stable hash of the job,
+ * so two different applications never read like the same template.
  */
 
 const PROFILE_LINK_RE = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+([/?#]\S*)?$/i;
@@ -114,12 +113,49 @@ function jobDescription(job) {
   return String(job?.description || job?.summary || job?.about || '').toLowerCase();
 }
 
+function jobTitleOf(job) {
+  const raw = String(job?.title || job?.role || '').trim();
+  return cleanRoleTitle(raw) || 'this role';
+}
+
+/** Required + preferred skills, accepting both admin and feed job shapes. */
+function jobRequirements(job) {
+  const required = uniqueTexts([
+    ...(Array.isArray(job?.requiredSkills) ? job.requiredSkills : []),
+    ...(Array.isArray(job?.mustHaveSkills) ? job.mustHaveSkills : []),
+    ...(Array.isArray(job?.skills) ? job.skills : []),
+  ]);
+  const preferred = uniqueTexts([
+    ...(Array.isArray(job?.preferredSkills) ? job.preferredSkills : []),
+    ...(Array.isArray(job?.goodToHaveSkills) ? job.goodToHaveSkills : []),
+  ]).filter((skill) => !required.some((item) => canonSkill(item) === canonSkill(skill)));
+  return { required, preferred };
+}
+
+/** Every fact the candidate actually saved, used only to verify claims. */
+function profileEvidence(profile) {
+  const projects = (Array.isArray(profile?.projects) ? profile.projects : [])
+    .map((project) => `${project?.title || ''} ${project?.technologies || ''} ${project?.description || ''}`);
+  const experience = (Array.isArray(profile?.experience) ? profile.experience : [])
+    .map((item) => `${item?.title || item?.role || ''} ${item?.company || ''} ${item?.description || ''}`);
+  const education = (Array.isArray(profile?.education) ? profile.education : [])
+    .map((item) => `${item?.degree || ''} ${item?.branch || ''} ${item?.institution || ''}`);
+  return [
+    ...(Array.isArray(profile?.skills) ? profile.skills : []),
+    ...projects,
+    ...experience,
+    ...education,
+    String(profile?.resume?.text || ''),
+  ].join(' ');
+}
+
 // Rank the candidate's own skills by how well the posting asks for them. Only
 // skills saved on the profile can appear — the JD never invents experience.
 function rankSkillsForJob(userSkills, job) {
   const text = jobDescription(job);
-  const required = (job?.requiredSkills || []).map(canonSkill);
-  const preferred = (job?.preferredSkills || []).map(canonSkill);
+  const { required, preferred } = jobRequirements(job);
+  const requiredCanon = required.map(canonSkill);
+  const preferredCanon = preferred.map(canonSkill);
   return userSkills.map((skill, index) => {
     const canon = canonSkill(skill);
     // A one-letter skill such as "C" is often a JD parsing artefact; only keep
@@ -127,8 +163,8 @@ function rankSkillsForJob(userSkills, job) {
     const backedByDescription = jdMentions(text, skill);
     const meaningful = canon.length >= 2 || backedByDescription;
     let score = 0;
-    if (required.includes(canon) && meaningful) score = 4;
-    else if (preferred.includes(canon) && meaningful) score = 3;
+    if (requiredCanon.includes(canon) && meaningful) score = 4;
+    else if (preferredCanon.includes(canon) && meaningful) score = 3;
     else if (backedByDescription) score = 2;
     else if (canon.split(/[^a-z0-9+#.]+/).some((token) => token.length > 2 && jdMentions(text, token))) score = 1;
     return { skill, index, score };
@@ -136,19 +172,36 @@ function rankSkillsForJob(userSkills, job) {
 }
 
 // Name what the company actually says it works on, using the JD's own wording.
+const FRONTEND_ROLE_RE = /\b(front[- ]?end|ui|ux|react|angular|vue|web)\b/i;
+const BACKEND_ROLE_RE = /\b(back[- ]?end|server|api|platform|infrastructure|devops|data|ml|ai)\b/i;
+
 function jdFocusPhrases(job) {
   const text = jobDescription(job);
   if (!text) return [];
   const rules = [
     { re: /\b(ui component|user interface|front[- ]?end|react|figma)\b/, phrase: 'interactive frontend interfaces' },
-    { re: /\b(api integration|data contract|rest api)\b/, phrase: 'API-driven products' },
-    { re: /\b(ai-assisted|ai\/llm|generative ai|large language model)\b/, phrase: 'AI-assisted development' },
-    { re: /\b(performance|re-render|bundle size|devtools)\b/, phrase: 'fast, reliable experiences' },
+    { re: /\b(api integration|data contract|rest api|microservice)\b/, phrase: 'API-driven services' },
+    { re: /\b(ai-assisted|ai\/llm|generative ai|large language model|agentic)\b/, phrase: 'AI-assisted development' },
+    { re: /\b(performance|re-render|bundle size|devtools|low latency)\b/, phrase: 'fast, reliable experiences' },
     { re: /\baccessib\w*\b|\bresponsiv\w*\b|\bedge case\b/, phrase: 'quality and accessibility' },
-    { re: /\bdevops\b|\bcloud\b|\bdeploy\w*\b|\bkubernetes\b/, phrase: 'cloud and delivery work' },
-    { re: /\bmachine learning\b|\bdata scien\w*\b|\banalytics\b/, phrase: 'data-driven systems' },
+    { re: /\bdevops\b|\bcloud\b|\bdeploy\w*\b|\bkubernetes\b|\bci\/cd\b/, phrase: 'cloud and DevOps work' },
+    { re: /\bmachine learning\b|\bdata scien\w*\b|\banalytics\b|\bdata pipeline\b/, phrase: 'data-driven systems' },
+    { re: /\b(payments?|banking|fintech|financial)\b/, phrase: 'financial systems at scale' },
+    { re: /\b(kyc|aml|compliance|risk|fraud)\b/, phrase: 'compliance and risk workflows' },
+    { re: /\b(security|threat|vulnerab\w*)\b/, phrase: 'security engineering' },
+    { re: /\b(testing|quality assurance|automation framework|sdet)\b/, phrase: 'test automation and quality' },
+    { re: /\b(mobile|android|ios|react native|flutter)\b/, phrase: 'mobile product work' },
+    { re: /\b(distributed|scalab\w*|high[- ]volume|throughput)\b/, phrase: 'distributed, scalable systems' },
   ];
-  return rules.filter((rule) => rule.re.test(text)).map((rule) => rule.phrase).slice(0, 2);
+  const title = jobTitleOf(job);
+  const frontendTitle = FRONTEND_ROLE_RE.test(title);
+  const backendTitle = BACKEND_ROLE_RE.test(title) && !frontendTitle;
+  return rules
+    .filter((rule) => rule.re.test(text))
+    .map((rule) => rule.phrase)
+    // A backend/data posting that merely mentions React is not a frontend role.
+    .filter((phrase) => !(backendTitle && phrase === 'interactive frontend interfaces'))
+    .slice(0, 3);
 }
 
 const LEADING_VERB_RE = /^(?:i\s+)?(?:built|build|created|create|developed|develop|designed|design|made|make|worked on|working on)\b[\s,:–—-]*/i;
@@ -171,8 +224,42 @@ function cleanProseText(value) {
     .trim();
 }
 
+function decodeEntities(value) {
+  return String(value || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>');
+}
+
+// A location tail such as "— Hyderabad, Telangana, India" or "(Remote)" is
+// posting metadata, not part of the role name.
+const LOCATION_TAIL_RE = /\s*[–—|-]\s*[A-Z][\w .']*(?:,\s*[A-Z][\w .']*){1,4}\s*$/;
+const AT_COMPANY_TAIL_RE = /\s+at\s+[A-Z][\w&.'-]*(?:\s+[A-Z][\w&.'-]*){0,4}\s*$/;
+
 function cleanRoleTitle(value) {
-  return cleanProseText(value).replace(CERT_SUFFIX_RE, '').trim();
+  let title = cleanProseText(decodeEntities(value)).replace(CERT_SUFFIX_RE, '').trim();
+  // Drop a trailing "<...> at <Company>" plus any trailing location list.
+  title = title.replace(AT_COMPANY_TAIL_RE, '').trim();
+  title = title.replace(LOCATION_TAIL_RE, '').trim();
+  title = title.replace(/\s*[–—|-]\s*$/, '').trim();
+  return title;
+}
+
+// The bare role name without the "at Company — Location" wrapper used by job
+// boards. Falls back to the full cleaned title when nothing would be left.
+function roleNameForJob(job) {
+  const raw = String(job?.title || job?.role || '').trim();
+  const cleaned = cleanRoleTitle(raw) || 'this role';
+  // "AI/ML Intern – Agentic AI at Stackular — Hyderabad, Telangana, India"
+  const atIndex = cleanProseText(decodeEntities(raw)).lastIndexOf(' at ');
+  if (atIndex > 12) {
+    const stem = cleanRoleTitle(raw.slice(0, atIndex));
+    if (stem && stem.length >= 8) return stem;
+  }
+  return cleaned;
 }
 
 function isMetaRequisitionTitle(title) {
@@ -241,6 +328,7 @@ function highlightScore(entry, job) {
     .filter(Boolean)
     .join(' ');
   if (!blob) return 0;
+  const { required, preferred } = jobRequirements(job);
   const listed = (skills, weight) => (skills || [])
     .map((skill) => String(skill || '').trim().toLowerCase())
     .filter((skill) => skill.length >= 3)
@@ -253,8 +341,7 @@ function highlightScore(entry, job) {
   const descScore = jdTerms(job).reduce((score, term) => (
     new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(blob) ? score + 1 : score
   ), 0);
-  return listed(job?.requiredSkills, 4) + listed(job?.preferredSkills, 3)
-    + listed(job?.skills, 3) + focusScore + Math.min(descScore, 6);
+  return listed(required, 4) + listed(preferred, 3) + focusScore + Math.min(descScore, 6);
 }
 
 /**
@@ -289,9 +376,9 @@ export function pickHighlights(profile, job, limit = 2) {
     if (spare) chosen.push(spare);
   }
 
-  return chosen.slice(0, Math.max(1, limit)).map(({ kind, entry }) => (kind === 'project'
-    ? { kind, title: cleanProseText(entry.title), technologies: entry.technologies, description: entry.description }
-    : { kind, title: cleanRoleTitle(entry.title || entry.role), company: cleanProseText(entry.company), description: entry.description }));
+  return chosen.slice(0, Math.max(1, limit)).map(({ kind, entry, score }) => (kind === 'project'
+    ? { kind, score, title: cleanProseText(entry.title), technologies: entry.technologies, description: entry.description }
+    : { kind, score, title: cleanRoleTitle(entry.title || entry.role), company: cleanProseText(entry.company), description: entry.description }));
 }
 
 function projectLine(highlight) {
@@ -313,28 +400,54 @@ function experienceLine(highlight, withAlso = false) {
   return `${lead} ${head}.`;
 }
 
-export function buildReferralEmail({ profile = {}, job = {}, hasResume = false, resumeName = '', style = 'detailed' } = {}) {
-  const fullName = String(profile.fullName || '').trim() || 'Candidate';
-  const jobTitle = String(job.title || job.role || 'this role').trim();
-  const company = String(job.company || '').trim() || 'your company';
-  const userSkills = uniqueTexts(profile.skills);
-  // Pick the posting's priorities from the skills the candidate really has.
-  const ranked = rankSkillsForJob(userSkills, job);
-  const relevant = ranked.filter(({ score }) => score > 0).slice(0, 5).map(({ skill }) => skill);
-  const listedSkills = relevant.length >= 3
-    ? relevant
-    : ranked.slice(0, 5).map(({ skill }) => skill);
-  const focusText = naturalList(jdFocusPhrases(job));
+/* ------------------------------------------------------------------ */
+/* Per-job match reasoning                                             */
+/* ------------------------------------------------------------------ */
 
-  // "2027 B.Tech in Computer Science and Engineering" — only from saved
-  // education, never a guessed year, degree or branch.
-  const educationList = Array.isArray(profile.education) ? profile.education : [];
-  const education = educationList.find((entry) => entry?.graduationYear && /b\.?tech|b\.?e\b|bachelor/i.test(`${entry.degree || ''} ${entry.branch || ''}`))
-    || educationList.find((entry) => entry?.graduationYear)
-    || educationList[0] || {};
-  const rawDegree = education.degree || education.course || '';
-  const rawBranch = education.branch || education.specialization || education.field || '';
-  const yearSource = [education.graduationYear, rawDegree, rawBranch, profile.batch].filter(Boolean).join(' ');
+function hashSeed(...parts) {
+  const text = parts.filter(Boolean).join('|').toLowerCase();
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function pick(list, seed, shift = 0) {
+  if (!list.length) return null;
+  return list[(seed >>> shift) % list.length];
+}
+
+// Same idea as `pick`, but the rewrite round also advances the index so asking
+// for another version of the same email never returns the identical sentence.
+function pickRotating(list, seed, shift, round) {
+  if (!list.length) return null;
+  const offset = (seed >>> shift) + Math.max(0, Math.floor(round || 0));
+  return list[offset % list.length];
+}
+
+function matchedRequiredSkills(profile, job) {
+  const { required } = jobRequirements(job);
+  if (!required.length) return [];
+  const evidence = profileEvidence(profile);
+  const profileSkills = uniqueTexts(profile?.skills);
+  return required.filter((skill) => {
+    const canon = canonSkill(skill);
+    if (!canon || canon.length < 2) return false;
+    if (profileSkills.some((saved) => canonSkill(saved) === canon)) return true;
+    return jdMentions(evidence, skill);
+  });
+}
+
+function educationSummary(profile) {
+  const list = Array.isArray(profile?.education) ? profile.education : [];
+  const entry = list.find((item) => item?.graduationYear && /b\.?tech|b\.?e\b|bachelor|b\.?sc|m\.?tech/i.test(`${item.degree || ''} ${item.branch || ''}`))
+    || list.find((item) => item?.graduationYear)
+    || list[0] || {};
+  const rawDegree = entry.degree || entry.course || '';
+  const rawBranch = entry.branch || entry.specialization || entry.field || '';
+  const yearSource = [entry.graduationYear, rawDegree, rawBranch, profile?.batch].filter(Boolean).join(' ');
   const years = (yearSource.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number);
   const endYear = years.length ? String(Math.max(...years)) : '';
   const degree = collapseRepeatedPhrases(cleanEducationText(rawDegree));
@@ -343,12 +456,213 @@ export function buildReferralEmail({ profile = {}, job = {}, hasResume = false, 
     || degree.toLowerCase().includes(branch.toLowerCase())
     || branch.toLowerCase().includes(degree.toLowerCase());
   const studyCore = [degree, branchIsRedundant ? '' : branch].filter(Boolean).join(' ');
-  const study = [endYear, studyCore].filter(Boolean).join(' ');
+  return { endYear, degree, branch, studyCore, study: [endYear, studyCore].filter(Boolean).join(' ') };
+}
+
+/**
+ * Concrete, evidence-backed reasons this candidate fits this posting.
+ * Every reason names a fact from the job or the profile — never a guess.
+ */
+export function buildReferralMatchReasons(profile = {}, job = {}, { compact = false } = {}) {
+  const reasons = [];
+  const { required } = jobRequirements(job);
+  const matched = matchedRequiredSkills(profile, job);
+  const focus = jdFocusPhrases(job);
+  const focusText = naturalList(focus);
+  const text = jobDescription(job);
+  // A single letter such as "C" is usually an ATS parsing artefact; only name it
+  // when the description really spells it out.
+  const asked = required
+    .filter((skill) => canonSkill(skill).length >= 2 || jdMentions(text, skill))
+    .slice(0, 4);
+  const matchedTop = matched.slice(0, 4);
+  const hasProjects = Array.isArray(profile.projects) && profile.projects.length > 0;
+  const hasExperience = Array.isArray(profile.experience) && profile.experience.length > 0;
+
+  if (matchedTop.length && asked.length) {
+    const where = hasProjects && hasExperience
+      ? 'projects and internship work'
+      : (hasExperience ? 'internship work' : 'project work');
+    reasons.push({
+      title: 'Skills the posting asks for',
+      detail: compact
+        // The evidence lines below already say where the work happened, so this
+        // sentence only names the overlap.
+        ? `The role asks for ${naturalList(asked)}, and ${naturalList(matchedTop)} ${matchedTop.length > 1 ? 'are' : 'is'} already part of my hands-on work.`
+        : `The role asks for ${naturalList(asked)}, and I've used ${naturalList(matchedTop)} in my ${where}.`,
+    });
+  }
+
+  if (!reasons.length && focusText) {
+    reasons.push({
+      title: 'Domain alignment',
+      detail: `The role centres on ${focusText}, which is the area my recent work sits in.`,
+    });
+  }
+
+  const { studyCore, endYear, degree } = educationSummary(profile);
+  const core = degree || studyCore;
+  const year = Number(endYear) || 0;
+  const expected = year > new Date().getFullYear();
+  const experienceLabel = String(job?.filters?.experienceLabel || '').trim();
+  if (core && (year || experienceLabel)) {
+    const lead = expected
+      ? `I'm completing my ${core} in ${year}`
+      : (year ? `I'm a ${year} ${core} graduate` : `I hold a ${core}`);
+    const tail = experienceLabel
+      ? (expected ? `, which puts me right in the ${experienceLabel} range.` : `, so the ${experienceLabel} range fits where I am right now.`)
+      : ', which matches the level this role is hiring at.';
+    reasons.push({ title: 'Eligibility', detail: `${lead}${tail}` });
+  }
+
+  return reasons.slice(0, 3);
+}
+
+/* ------------------------------------------------------------------ */
+/* Email composition                                                   */
+/* ------------------------------------------------------------------ */
+
+const OPENINGS = [
+  (role, company) => `I'm applying for the ${role} role at ${company} and wanted to reach out to you directly.`,
+  (role, company) => `I've just applied for the ${role} opening at ${company} and hoped I could introduce myself.`,
+  (role, company) => `I'm writing about the ${role} role at ${company} — I applied this week and wanted to connect with you.`,
+  (role, company) => `The ${role} opening at ${company} caught my attention, so I applied and wanted to reach out to you directly.`,
+  (role, company) => `I recently applied for the ${role} position at ${company} and would love to introduce myself.`,
+];
+
+const WHY_INTROS = [
+  'A few specifics on why I think this is a fit:',
+  'On the fit side, a few things line up:',
+  'Here is why the role and my background line up:',
+];
+
+const ASKS = [
+  (role) => `Would you be open to referring me for the ${role} role?`,
+  () => 'If you think my background fits, would you be comfortable referring me?',
+  () => 'Would you be willing to refer me for this opening?',
+  () => 'If it looks like a fit, I would be grateful for a referral.',
+];
+
+const INTERESTS = [
+  (focus, company) => `What drew me to ${company} is the ${focus} described in the posting.`,
+  (focus, company) => `The posting's focus on ${focus} is exactly the kind of work I want to do.`,
+  (focus, company) => `I was drawn to ${company} because the role sits close to ${focus}.`,
+];
+
+const RECIPIENT_LINES = [
+  (role, company) => `Given your ${role} experience at ${company}, I'd really value your perspective.`,
+  (role, company) => `Since you work as ${articleFor(role)} ${role} at ${company}, your view on the team would mean a lot.`,
+  (role, company) => `I'd especially appreciate the read of someone doing ${role} work at ${company}.`,
+];
+
+const GENERIC_NAME_RE = /^(hiring|manager|team|recruiter|talent|hr|careers?|admin|support|people|referral|referrals|unknown|na|n\/a)$/i;
+
+function cleanRecipientName(recipientName, company) {
+  const name = String(recipientName || '').trim();
+  if (!name) return 'there';
+  const first = name.split(/\s+/)[0].replace(/[^\p{L}'.-]/gu, '');
+  if (!first || GENERIC_NAME_RE.test(first)) return 'there';
+  const companyKey = String(company || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (companyKey && companyKey === first.toLowerCase().replace(/[^a-z0-9]/g, '')) return 'there';
+  if (companyKey && companyKey.length > 3 && name.toLowerCase().replace(/[^a-z0-9]/g, '').includes(companyKey)) return 'there';
+  return first;
+}
+
+/**
+ * The greeting name a recipient will actually see: first name of the contact,
+ * or "there" when the contact has no usable personal name. Shared by the
+ * composer preview and the send-time merge so both always agree.
+ */
+export function referralGreetingName(recipientName = '', company = '') {
+  return cleanRecipientName(recipientName, company);
+}
+
+/**
+ * Preview/display version of a draft: resolves the merge tag for the currently
+ * selected recipient so no raw {{outreachEmployeeName}} is ever visible.
+ */
+export function referralPreviewBody(body, { recipientName = '', company = '' } = {}) {
+  return String(body || '').replace(
+    /\{\{outreachEmployeeName\}\}/g,
+    referralGreetingName(recipientName, company),
+  );
+}
+
+/**
+ * Fill the per-contact greeting and add one recipient-aware line, so two people
+ * at the same company never receive a byte-identical message.
+ */
+export function personalizeReferralBody(body, {
+  recipientName = '',
+  recipientRole = '',
+  company = '',
+  seedKey = '',
+} = {}) {
+  const text = String(body || '');
+  if (!text) return '';
+  const name = cleanRecipientName(recipientName, company);
+  let output = text.replace(/\{\{outreachEmployeeName\}\}/g, name);
+
+  const role = String(recipientRole || '').trim();
+  const usableRole = role
+    && !GENERIC_NAME_RE.test(role.split(/\s+/)[0])
+    && role.length <= 60
+    && !new RegExp(`\\b${String(company || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(role);
+  if (!usableRole) return output;
+
+  const paragraphs = output.split('\n\n');
+  if (paragraphs.length < 3) return output;
+  if (paragraphs.some((paragraph) => paragraph.toLowerCase().includes(role.toLowerCase()))) return output;
+
+  const seed = hashSeed(seedKey, name, role, company);
+  const line = pick(RECIPIENT_LINES, seed)(role, company || 'the company');
+  paragraphs[1] = `${paragraphs[1]} ${line}`;
+  output = paragraphs.join('\n\n');
+  return output;
+}
+
+export function buildReferralEmail({
+  profile = {},
+  job = {},
+  hasResume = false,
+  resumeName = '',
+  style = 'detailed',
+  variation = 0,
+} = {}) {
+  const fullName = String(profile.fullName || '').trim() || 'Candidate';
+  const jobTitle = jobTitleOf(job);
+  const company = String(job.company || '').trim() || 'your company';
+  // `variation` lets "Rewrite message" produce a genuinely different composition
+  // for the same job without ever inventing facts: only the order of evidence,
+  // the opening/ask phrasing and the emphasis rotate.
+  const round = Math.max(0, Math.floor(Number(variation) || 0));
+  const baseSeed = hashSeed(job?.id, jobTitle, company, String(job?.description || '').slice(0, 120));
+  const seed = (baseSeed + round * 2654435761) >>> 0;
+  const userSkills = uniqueTexts(profile.skills);
+  const ranked = rankSkillsForJob(userSkills, job);
+  const relevant = ranked.filter(({ score }) => score > 0).slice(0, 5).map(({ skill }) => skill);
+  const listedSkills = relevant.length >= 3
+    ? relevant
+    : ranked.slice(0, 5).map(({ skill }) => skill);
+  const focus = jdFocusPhrases(job);
+  const focusText = naturalList(focus);
+
+  const { studyCore, study, endYear, degree } = educationSummary(profile);
+  const coreStudy = degree || studyCore;
+  const studyYear = Number(endYear) || 0;
+  const stillStudying = studyYear > new Date().getFullYear();
 
   // Lead with the work that matches this posting. A "concise" rewrite keeps a
   // single strongest line; the detailed draft keeps two.
-  const highlights = pickHighlights(profile, job, style === 'concise' ? 1 : 2);
-  const evidence = highlights.slice(0, style === 'concise' ? 1 : 2).map((highlight, index) => (
+  const limit = style === 'concise' ? 1 : 2;
+  const highlights = pickHighlights(profile, job, limit);
+  const relevantHighlights = highlights.filter((highlight) => (highlight.score || 0) > 0);
+  const pool = relevantHighlights.length ? relevantHighlights : highlights.slice(0, 1);
+  // Alternate which saved entry leads, so a rewrite of the same posting does not
+  // open with the same sentence every time.
+  const rotated = round % 2 === 1 && pool.length > 1 ? [...pool.slice(1), pool[0]] : pool;
+  const chosen = rotated.slice(0, limit);
+  const evidence = chosen.map((highlight, index) => (
     highlight.kind === 'project' ? projectLine(highlight) : experienceLine(highlight, index > 0)
   )).filter(Boolean);
 
@@ -356,33 +670,40 @@ export function buildReferralEmail({ profile = {}, job = {}, hasResume = false, 
   // skills that this posting actually asks for.
   const fallback = [];
   if (!evidence.length) {
-    if (studyCore) fallback.push(`I'm ${articleFor(study)} ${study} student, actively looking for Software Engineering opportunities.`);
+    if (studyCore) {
+      const studyLine = stillStudying
+        ? `I'm completing my ${coreStudy} in ${studyYear} and actively looking for software engineering opportunities.`
+        : (studyYear
+          ? `I'm a ${studyYear} ${coreStudy} graduate, actively looking for software engineering opportunities.`
+          : 'I\'m actively looking for software engineering opportunities.');
+      fallback.push(studyLine);
+    }
     if (listedSkills.length) {
-      fallback.push(`I've worked on projects using ${naturalList(listedSkills)}.${focusText ? ` That lines up with ${company}'s focus on ${focusText}.` : ''}`);
+      fallback.push(`I've worked on projects using ${naturalList(listedSkills)}.`);
     }
   }
 
-  // These mails go to people who work at the company (or to the inboxes
-  // published for it), not to a hiring post that asked for applicants, so the
-  // note opens with where the candidate is applying rather than "saw you were
-  // hiring".
   const metaTitle = isMetaRequisitionTitle(jobTitle);
   const opening = metaTitle
-    ? `I'm reaching out regarding the open role at ${company} (${jobTitle}) and wanted to connect with you directly.`
-    : `I'm applying for the ${jobTitle} role at ${company} and wanted to reach out to you directly.`;
+    ? `I'm reaching out about the open engineering role at ${company} and wanted to connect with you directly.`
+    : (pickRotating(OPENINGS, seed, 0, round) || OPENINGS[0])(roleNameForJob(job), company);
 
-  const matchedSkillList = relevant.slice(0, 4);
-  const fitLine = style !== 'concise' && evidence.length && (matchedSkillList.length >= 2 || focusText)
-    ? (matchedSkillList.length >= 2 && focusText
-      ? `With hands-on experience in ${naturalList(matchedSkillList)}, I'm excited about ${company}'s work on ${focusText}.`
-      : matchedSkillList.length >= 2
-        ? `My background in ${naturalList(matchedSkillList)} aligns closely with what your team is looking for.`
-        : `I'm especially excited about ${company}'s focus on ${focusText}.`)
+  // The explicit "why this match" paragraph: job-specific, evidence-backed.
+  const allReasons = buildReferralMatchReasons(profile, job, { compact: evidence.length > 0 })
+    .filter((reason) => reason.title !== 'Eligibility' || evidence.length > 0);
+  const reasons = style === 'concise' ? allReasons.slice(0, 2) : allReasons;
+  const whyIntro = pickRotating(WHY_INTROS, seed, 5, round) || WHY_INTROS[0];
+  const whyParagraph = reasons.length
+    ? `${whyIntro} ${reasons.map((reason) => reason.detail).join(' ')}`
+    : '';
+
+  const interestLine = focusText && style !== 'concise'
+    ? (pickRotating(INTERESTS, seed, 9, round) || INTERESTS[0])(focusText, company)
     : '';
 
   const ask = metaTitle
     ? `I'd love the chance to contribute to ${company}'s engineering team. Would you be open to referring me?`
-    : `I'd love to join ${company} as ${articleFor(jobTitle)} ${jobTitle}. Would you be open to referring me?`;
+    : (pickRotating(ASKS, seed, 3, round) || ASKS[0])(jobTitle);
 
   // Details are emitted only when the candidate actually saved them.
   const links = profileLinkEntries(profile);
@@ -399,8 +720,9 @@ export function buildReferralEmail({ profile = {}, job = {}, hasResume = false, 
   return [
     'Hi {{outreachEmployeeName}},',
     opening,
+    whyParagraph,
     ...(evidence.length ? evidence : fallback),
-    fitLine,
+    interestLine,
     ask,
     details.length ? `Here are my details for your reference:\n\n${details.join('\n')}` : '',
     'Thanks so much for your time!',

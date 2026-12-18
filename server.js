@@ -46,6 +46,7 @@ import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobD
 import { calculateAtsScore, analyzeJobRequirements, SKILL_CATALOG } from './landing-page/src/lib/atsScore.js';
 import { buildJobDraft, cleanJobDescriptionText, structureJobDescription } from './lib/job-import.js';
 import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from './landing-page/src/lib/jobIdentity.js';
+import { referralGreetingName, buildReferralMatchReasons } from './landing-page/src/lib/referralEmail.js';
 import { remember, hashKey } from './lib/job-cache.js';
 import { linkedInLinkProblem, normalizeLinkedInJobUrl } from './lib/linkedin-job-link.js';
 import { userApplyLock } from './lib/user-lock.js';
@@ -5445,7 +5446,9 @@ app.post('/api/send-email', async (req, res) => {
       const recipientName = recipient.name || 'Hiring Manager';
       const recipientEmail = recipient.email;
 
-      const firstName = recipientName.split(' ')[0];
+      // Same resolver the composer preview uses, so the greeting the sender
+      // saw is exactly the greeting the recipient receives.
+      const firstName = referralGreetingName(recipientName, company);
       const roleLabel = recipient.role || '';
       const fill = (value) => String(value || '')
         .replace(/\{\{outreachEmployeeName\}\}/g, firstName)
@@ -5563,6 +5566,16 @@ app.post('/api/referral/rewrite', async (req, res) => {
     const detailsMatch = String(currentDraft || '').match(/Here are my details for your reference:[\s\S]*$/i);
     const detailsFooter = detailsMatch ? detailsMatch[0].trim() : '';
 
+    // The same evidence-backed reasons the local builder uses, so the model
+    // states a real match instead of inventing one.
+    const matchReasons = buildReferralMatchReasons(profile, job)
+      .map((reason) => `- ${reason.title}: ${reason.detail}`)
+      .join('\n');
+    const requirementSummary = (Array.isArray(job.requiredSkills) ? job.requiredSkills : [])
+      .filter((skill) => String(skill || '').trim().length >= 2)
+      .slice(0, 6)
+      .join(', ');
+
     const styleInstruction = style === 'concise'
       ? 'Keep it ultra-concise (3-4 crisp sentences in the body) so an employee can skim it in 10 seconds.'
       : style === 'impact'
@@ -5588,9 +5601,13 @@ ${projects || 'None listed'}
 ${experience || 'None listed'}
 - Resume attached: ${hasResume ? `Yes (${resumeName || 'resume.pdf'})` : 'No'}
 
+CANDIDATE'S REAL MATCH EVIDENCE (verified against the profile; reuse the facts, never add new ones):
+${matchReasons || '- No verified overlap; keep the note short and do not claim a technical match.'}
+
 REQUIREMENTS:
 1. Start with exactly: Hi {{outreachEmployeeName}},
 2. ${styleInstruction}
+2a. Write a fresh composition, not a rewrite of the draft: choose your own opening sentence, name the two or three requirements from this posting that the candidate genuinely covers${requirementSummary ? ` (${requirementSummary})` : ''}, and give ONE concrete reason the profile fits THIS job. The draft you are replacing must not be reused sentence-for-sentence.
 3. Make it sound like a real, thoughtful person—warm, respectful, confident, never robotic or template-y. If the job title has requisition noise (like "Job Requisition for Executive Referrals only"), refer to it naturally (e.g. "the open role at ${company}") instead of repeating awkward words.
 4. Strip any "– Certificate" artifact from internship titles and ensure clean grammar.
 5. End with a polite, low-pressure referral ask, followed by the exact details block and sign-off below.
@@ -6252,11 +6269,38 @@ function attachCampaignEngine(engine) {
   setConnectionsOwner(engine.config?.userId || '');
   engine.on('log', (entry) => pushLog(entry));
   engine.on('update', (campaign) => broadcastCampaign(campaign));
-  engine.on('status_change', ({ status }) => {
+  // A campaign run that reaches the signed-in LinkedIn feed is a real session
+  // verification: refresh the account so the UI does not keep old timestamps.
+  engine.on('session_ok', ({ at } = {}) => {
+    const id = engine.config?.userId;
+    if (!id) return;
+    const account = sessionManager.getAccount(id);
+    if (!account?.connected) return;
+    sessionManager.saveAccount(id, {
+      ...account,
+      status: 'connected',
+      lastVerified: at || new Date().toISOString(),
+    });
+  });
+  // LinkedIn rejected the saved session during a run: mark it expired so the
+  // LinkedIn page asks for a fresh Connect instead of showing "Connected".
+  engine.on('session_expired', () => {
+    const id = engine.config?.userId;
+    if (!id) return;
+    const account = sessionManager.getAccount(id);
+    if (!account?.connected) return;
+    sessionManager.saveAccount(id, {
+      ...account,
+      connected: false,
+      status: 'expired',
+      expiredAt: new Date().toISOString(),
+    });
+  });
+  engine.on('status_change', ({ status, error }) => {
     if (status === 'requires_login' && engine.campaignId) {
       campaignStore.update(engine.campaignId, {
         status: 'needs_attention',
-        error: 'LinkedIn asked for a sign-in during the campaign. Reconnect and resume.',
+        error: error || 'LinkedIn asked for a sign-in during the campaign. Reconnect and resume.',
       });
     }
   });
@@ -6486,7 +6530,18 @@ app.post('/api/campaigns', async (req, res) => {
       && sameCampaignTarget(item.company, company)
       && sameCampaignTarget(item.role, role)
     ));
-    if (resumable && resumable.people?.length) {
+    if (resumable) {
+      // The resumed run must use the signed-in account's own Chrome profile.
+      // A campaign saved before per-account sessions had an empty sessionDir
+      // and opened an empty profile, which looked like an expired session.
+      const resumeAccount = requesterUser ? sessionManager.getAccount(requesterUser) : null;
+      if (!resumeAccount?.connected) {
+        return res.status(400).json({ error: 'Connect your LinkedIn account first (Connected Accounts → Connect).' });
+      }
+      sessionManager.setActiveUser(requesterUser);
+      setConnectionsOwner(requesterUser);
+      const resumeSessionDir = sessionManager.getSessionDir(requesterUser);
+      setLiveSearchSessionDir(resumeSessionDir);
       const resumed = campaignStore.update(resumable.id, {
         status: 'queued',
         error: '',
@@ -6499,6 +6554,7 @@ app.post('/api/campaigns', async (req, res) => {
           // page nobody checked against the employer website. Hold them back so
           // they are not messaged; the confirmed page is re-searched instead.
           companyDomainWasUnconfirmed: Boolean(companyDomain) && !resumable.config?.companyDomain,
+          sessionDir: resumeSessionDir,
           headless: true,
           watch: watchLive || resumable.config?.watch === true,
         },
@@ -6614,6 +6670,19 @@ app.post('/api/campaigns/:id/resume', async (req, res) => {
       return res.status(400).json({ error: 'The connection-request campaign is running. Stop it before resuming.' });
     }
     await releaseLinkedInProfileForCampaign();
+    // Always run with the account's current profile, not the one saved when the
+    // campaign first started (it can be missing on older campaign records).
+    const campaignOwner = campaignStore.ownerOf(campaign);
+    const ownerAccount = campaignOwner ? sessionManager.getAccount(campaignOwner) : null;
+    if (!ownerAccount?.connected) {
+      return res.status(400).json({ error: 'Connect your LinkedIn account first (Connected Accounts → Connect).' });
+    }
+    if (campaignOwner) {
+      sessionManager.setActiveUser(campaignOwner);
+      setConnectionsOwner(campaignOwner);
+      setLiveSearchSessionDir(sessionManager.getSessionDir(campaignOwner));
+    }
+    const currentSessionDir = campaignOwner ? sessionManager.getSessionDir(campaignOwner) : '';
     const resumed = campaignStore.update(campaign.id, {
       status: 'queued',
       error: '',
@@ -6621,6 +6690,7 @@ app.post('/api/campaigns/:id/resume', async (req, res) => {
       lastActivity: 'Resuming from saved progress…',
       config: {
         ...(campaign.config || {}),
+        ...(currentSessionDir ? { sessionDir: currentSessionDir } : {}),
         headless: true,
         ...(hasWatch ? { watch: watchLive } : {}),
       },
