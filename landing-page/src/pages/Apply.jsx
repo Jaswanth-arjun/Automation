@@ -27,6 +27,7 @@ import AutoApplyTaskPanel, { AutoApplyActivityFeed } from '../components/AutoApp
 import { AUTOMATION_PHASES } from '../lib/autoApplyNarrative';
 import { buildReferralEmail, referralSubject, referralResumeFileName } from '../lib/referralEmail';
 import { DEFAULT_CONNECTION_NOTE, resolveConnectionNote } from '../lib/connectionNote';
+import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from '../lib/jobIdentity';
 
 const Linkedin = ({ size = 16, style = {} }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={style}>
@@ -365,24 +366,15 @@ export default function Apply() {
 
   // Campaign Launcher state (embedded in Tab 2 when connected)
   const BASE_DEFAULT_ROLES = ['Hiring', 'Referral', 'Recruiter', 'Talent Acquisition'];
-  const normalizeRoleFilterName = (roleName) => {
-    let clean = String(roleName || '').trim();
-    if (!clean) return '';
-    clean = clean.replace(/\s*\([^)]*\)/g, ' ');
-    clean = clean.replace(/\s+at\s+.+$/i, ' ');
-    clean = clean.replace(/\s*[-–—|/,]\s*(?:intern(?:ship)?|co-?op|trainee|apprentice|fresher|remote|hybrid|onsite|on-site|full[- ]?time|part[- ]?time|contract|20\d{2}|india|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|noida|gurgaon|gurugram|chennai|jaipur)\b.*$/i, '');
-    clean = clean.replace(/\b(?:internship|intern|co-?op|trainee|apprentice)\b/gi, ' ');
-    return clean.replace(/[-–—,|/:\s]+$/g, '').replace(/^[-–—,|/:\s]+/g, '').replace(/\s+/g, ' ').trim();
-  };
   const buildDefaultRoles = (roleName) => {
-    const clean = normalizeRoleFilterName(roleName);
+    const clean = roleFilterKeyword(roleName);
     if (clean && !BASE_DEFAULT_ROLES.some((r) => r.toLowerCase() === clean.toLowerCase())) {
       return [...BASE_DEFAULT_ROLES, clean];
     }
     return [...BASE_DEFAULT_ROLES];
   };
-  const [liCompany, setLiCompany] = useState(job?.company || '');
-  const [liJobRole, setLiJobRole] = useState(job?.title || '');
+  const [liCompany, setLiCompany] = useState(() => cleanCompanyName(job?.company || ''));
+  const [liJobRole, setLiJobRole] = useState(() => cleanRoleTitle(job?.title || ''));
   const [liRoles, setLiRoles] = useState(() => buildDefaultRoles(job?.title));
   const [liNewRole, setLiNewRole] = useState('');
   const [liPerRole, setLiPerRole] = useState(10);
@@ -474,9 +466,9 @@ export default function Apply() {
 
   // Auto-set company, job role, and default role filters (with job title as 5th) when job loads/changes
   useEffect(() => {
-    if (job?.company) setLiCompany(job.company);
+    if (job?.company) setLiCompany(cleanCompanyName(job.company));
     if (job?.title) {
-      setLiJobRole(job.title);
+      setLiJobRole(cleanRoleTitle(job.title));
       if (!liCampaign) {
         setLiRoles(buildDefaultRoles(job.title));
       }
@@ -521,15 +513,17 @@ export default function Apply() {
 
   const handleLiStartCampaign = async () => {
     if (!liConnected) { liFlash('Connect your LinkedIn account first', 'err'); return; }
-    if (!liCompany.trim()) { liFlash('Enter the target company', 'err'); return; }
-    const role = liJobRole.trim();
+    const company = cleanCompanyName(liCompany);
+    const role = cleanRoleTitle(liJobRole);
+    const filterRoles = [...new Set((liRoles || []).map(roleFilterKeyword).filter(Boolean))];
+    if (!company) { liFlash('Enter the target company', 'err'); return; }
     if (!role) { liFlash('Enter the target job role so messages can be written for it.', 'err'); return; }
     setLiStarting(true);
     try {
       campaignPrefsStore.save({
-        company: liCompany.trim(),
-        role: liJobRole.trim(),
-        roles: liRoles,
+        company,
+        role,
+        roles: filterRoles,
         perRole: liPerRole,
         referralTarget: liReferralTarget,
         useAI: liUseAI,
@@ -540,9 +534,9 @@ export default function Apply() {
       const activeResume = resumes.find((resume) => resume.isActive) || resumes[0];
       const res = await api.startCampaign({
         userId: liUserId,
-        company: liCompany.trim(),
+        company,
         role,
-        roles: liRoles,
+        roles: filterRoles,
         perRole: liPerRole,
         referralTarget: liReferralTarget,
         sendInvites: true,
@@ -584,7 +578,7 @@ export default function Apply() {
       applyProgressStore.mark(jobId || job?.id, 'linkedin', {
         company: job?.company || '',
         title: job?.title || '',
-        roles: liRoles,
+        roles: filterRoles,
       });
     } catch (err) {
       liFlash(err.message || 'Failed to start campaign', 'err');
@@ -3043,7 +3037,7 @@ export default function Apply() {
                       Messages to Network
                     </label>
                     <div style={{ fontSize: '11px', color: '#94a3b8', marginBottom: '6px', lineHeight: '1.2' }}>
-                      Existing connections at {job?.company || 'company'}
+                      Existing connections at {cleanCompanyName(job?.company || '') || 'company'}
                     </div>
                     <input
                       type="number" min="0" max="40" value={liReferralTarget}

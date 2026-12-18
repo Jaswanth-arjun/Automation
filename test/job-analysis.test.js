@@ -25,6 +25,11 @@ test('JSON-LD with raw line breaks inside strings is still read', () => {
   assert.match(posting.description, /About the Role/);
 });
 
+test('JSON-LD company taglines are cleaned to the employer name', () => {
+  const html = `<script type="application/ld+json">{"@type":"JobPosting","title":"Analyst","hiringOrganization":{"name":"Deloitte | India Offices of the US"},"description":"${'Support learning operations and reporting for the team. '.repeat(4)}"}</script>`;
+  assert.equal(extractJobPostingJsonLd(html).company, 'Deloitte');
+});
+
 test('an aggregator host is not used as the company name', () => {
   const html = `<script type="application/ld+json">{"@type":"JobPosting","title":"Graduate Engineer","hiringOrganization":{"name":"job-boards.greenhouse.io"},"description":"Build reliable software and tooling for developer teams. ${'More details about the role and responsibilities. '.repeat(3)}"}</script>`;
   assert.equal(extractJobPostingJsonLd(html), null);

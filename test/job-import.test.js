@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { structureJobDescription, buildJobDraft } from '../lib/job-import.js';
+import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from '../landing-page/src/lib/jobIdentity.js';
 
 const ORACLE_PAGE = [
   'Job Description',
@@ -91,6 +92,46 @@ test('buildJobDraft keeps a full title and the posting body', () => {
   assert.equal(draft.company, 'Honeywell Technologies');
   assert.equal(draft.location, 'Bengaluru, India');
   assert.equal(draft.type, 'Internship');
+});
+
+test('company name drops board taglines and site labels', () => {
+  assert.equal(cleanCompanyName('Deloitte | India Offices of the US'), 'Deloitte');
+  assert.equal(cleanCompanyName('Careers at Deloitte'), 'Deloitte');
+  assert.equal(cleanCompanyName('Deloitte Careers'), 'Deloitte');
+  assert.equal(cleanCompanyName('Careers | Deloitte'), 'Deloitte');
+  assert.equal(cleanCompanyName('Acme Corp - Careers'), 'Acme Corp');
+  assert.equal(cleanCompanyName('Acme | Hyderabad'), 'Acme');
+  assert.equal(cleanCompanyName('Honeywell Technologies'), 'Honeywell Technologies');
+  assert.equal(cleanCompanyName('Deloitte India'), 'Deloitte India');
+  assert.equal(cleanCompanyName('&amp;', 'Company'), 'Company');
+});
+
+test('a draft stores the real employer name, not the brand tagline', () => {
+  const draft = buildJobDraft({
+    posting: { title: 'Analyst', company: 'Deloitte | India Offices of the US', description: 'Responsibilities\nSupport the learning operations team.' },
+    meta: { title: 'Analyst', company: 'Deloitte | India Offices of the US', location: 'Hyderabad' },
+    openUrl: 'https://example.com/job/2',
+  });
+  assert.equal(draft.company, 'Deloitte');
+});
+
+test('target role and role filter use the real role keyword only', () => {
+  assert.equal(
+    cleanRoleTitle('USI - EH27 - GTO- Analyst - Learning Operations Support - Hyderabad'),
+    'Learning Operations Support Analyst',
+  );
+  assert.equal(cleanRoleTitle('Software Engineer - Bengaluru'), 'Software Engineer');
+  assert.equal(cleanRoleTitle('AI/ML Intern (Hyderabad)'), 'AI/ML Intern');
+  assert.equal(cleanRoleTitle('Data Analyst - Remote (India)'), 'Data Analyst');
+  assert.equal(cleanRoleTitle('Graduate Engineer 2026 & 2027 - Acme'), 'Graduate Engineer - Acme');
+  assert.equal(cleanRoleTitle('SDE 1 - Bengaluru'), 'SDE 1');
+  assert.equal(cleanRoleTitle('Software Engineer Intern'), 'Software Engineer Intern');
+  assert.equal(roleFilterKeyword('Software Engineer Intern'), 'Software Engineer');
+  assert.equal(
+    roleFilterKeyword('USI - EH27 - GTO- Analyst - Learning Operations Support - Hyderabad'),
+    'Learning Operations Support Analyst',
+  );
+  assert.equal(roleFilterKeyword(''), '');
 });
 
 // A SAP SuccessFactors career site puts its consent banner, language switcher,

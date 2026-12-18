@@ -45,6 +45,7 @@ import { buildCoverLetterContext, coverLetterPrompt, fallbackCoverLetter, withFu
 import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, keywordMatches, parseModelJson, validateTailoredResume, filterSkillsToJobRequirements } from './lib/job-analysis.js';
 import { calculateAtsScore, analyzeJobRequirements, SKILL_CATALOG } from './landing-page/src/lib/atsScore.js';
 import { buildJobDraft, cleanJobDescriptionText, structureJobDescription } from './lib/job-import.js';
+import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from './landing-page/src/lib/jobIdentity.js';
 import { remember, hashKey } from './lib/job-cache.js';
 import { linkedInLinkProblem, normalizeLinkedInJobUrl } from './lib/linkedin-job-link.js';
 import { userApplyLock } from './lib/user-lock.js';
@@ -2794,7 +2795,7 @@ function extractJobMetadata(html, rawUrl, plainText = '', domLogo = '') {
 
   return {
     title: cleanTitleText(title) || 'Software Engineer',
-    company: (company || '').trim() || 'Company',
+    company: cleanCompanyName(company, 'Company'),
     logo: logo || '',
     location: location || 'Hybrid'
   };
@@ -6392,7 +6393,15 @@ app.get('/api/campaigns/:id', (req, res) => {
 
 app.post('/api/campaigns', async (req, res) => {
   try {
-    const { userId, company, role, roles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, watch, jobId, jobRecordId, jobUrl, companyDomain: bodyCompanyDomain } = req.body || {};
+    const { userId, company: rawCompany, role: rawRole, roles: rawRoles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, watch, jobId, jobRecordId, jobUrl, companyDomain: bodyCompanyDomain } = req.body || {};
+    // A saved form or job posting can carry a brand tagline ("Deloitte | India
+    // Offices of the US") or a requisition code ("USI - EH27 - GTO- ...").
+    // Store and search with the real employer and clean role keyword.
+    const company = cleanCompanyName(rawCompany);
+    const role = cleanRoleTitle(rawRole);
+    const roles = Array.isArray(rawRoles)
+      ? [...new Set(rawRoles.map(roleFilterKeyword).filter(Boolean))]
+      : rawRoles;
     // Watch Automation mirrors the run into the dashboard, so a visible Chrome
     // window is never needed. The browser always runs headless: a second window
     // that fights the dashboard for focus only made the screen glitch.

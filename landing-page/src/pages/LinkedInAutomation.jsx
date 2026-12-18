@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from '../lib/jobIdentity';
 import {
   Activity,
   AlertTriangle,
@@ -80,17 +81,8 @@ const STATUS_LABEL = {
 
 const BASE_DEFAULT_ROLES = ['Hiring', 'Referral', 'Recruiter', 'Talent Acquisition'];
 const LEGACY_DEFAULT_ROLES_KEY = 'recruiter|talent acquisition|hr|hiring manager|engineering manager';
-function normalizeRoleFilterName(roleName) {
-  let clean = String(roleName || '').trim();
-  if (!clean) return '';
-  clean = clean.replace(/\s*\([^)]*\)/g, ' ');
-  clean = clean.replace(/\s+at\s+.+$/i, ' ');
-  clean = clean.replace(/\s*[-–—|/,]\s*(?:intern(?:ship)?|co-?op|trainee|apprentice|fresher|remote|hybrid|onsite|on-site|full[- ]?time|part[- ]?time|contract|20\d{2}|india|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|noida|gurgaon|gurugram|chennai|jaipur)\b.*$/i, '');
-  clean = clean.replace(/\b(?:internship|intern|co-?op|trainee|apprentice)\b/gi, ' ');
-  return clean.replace(/[-–—,|/:\s]+$/g, '').replace(/^[-–—,|/:\s]+/g, '').replace(/\s+/g, ' ').trim();
-}
 function buildDefaultRoles(roleName) {
-  const clean = normalizeRoleFilterName(roleName);
+  const clean = roleFilterKeyword(roleName);
   if (clean && !BASE_DEFAULT_ROLES.some((r) => r.toLowerCase() === clean.toLowerCase())) {
     return [...BASE_DEFAULT_ROLES, clean];
   }
@@ -233,8 +225,8 @@ export default function LinkedInAutomation() {
   const lastCapturedCookieRef = useRef('');
 
   // Campaign form
-  const [company, setCompany] = useState(() => searchParams.get('company') || '');
-  const [jobRole, setJobRole] = useState(() => searchParams.get('role') || '');
+  const [company, setCompany] = useState(() => cleanCompanyName(searchParams.get('company') || ''));
+  const [jobRole, setJobRole] = useState(() => cleanRoleTitle(searchParams.get('role') || ''));
   const [roles, setRoles] = useState(() => buildDefaultRoles(''));
   const [newRole, setNewRole] = useState('');
   const [perRole, setPerRole] = useState(10);
@@ -339,8 +331,8 @@ export default function LinkedInAutomation() {
   useEffect(() => {
     const prefs = campaignPrefsStore.get();
     if (!prefs) return;
-    if (prefs.company) setCompany(prefs.company);
-    if (prefs.role) setJobRole(prefs.role);
+    if (prefs.company) setCompany(cleanCompanyName(prefs.company));
+    if (prefs.role) setJobRole(cleanRoleTitle(prefs.role));
     const savedRolesKey = Array.isArray(prefs.roles) ? prefs.roles.map((r) => String(r || '').trim().toLowerCase()).join('|') : '';
     if (Array.isArray(prefs.roles) && prefs.roles.length && savedRolesKey !== LEGACY_DEFAULT_ROLES_KEY) {
       setRoles(prefs.roles);
@@ -357,9 +349,9 @@ export default function LinkedInAutomation() {
   useEffect(() => {
     if (!campaign) return;
     const config = campaign.config || {};
-    if (campaign.company) setCompany(campaign.company);
-    if (campaign.role) setJobRole(campaign.role);
-    if (Array.isArray(config.roles) && config.roles.length) setRoles(config.roles);
+    if (campaign.company) setCompany(cleanCompanyName(campaign.company));
+    if (campaign.role) setJobRole(cleanRoleTitle(campaign.role));
+    if (Array.isArray(config.roles) && config.roles.length) setRoles([...new Set(config.roles.map(roleFilterKeyword).filter(Boolean))]);
     if (typeof config.perRole === 'number' && config.perRole >= 0) setPerRole(config.perRole);
     if (typeof config.referralTarget === 'number' && config.referralTarget >= 0) setReferralTarget(config.referralTarget);
     if (typeof config.useAINotes === 'boolean') setUseAI(config.useAINotes);
@@ -1125,10 +1117,13 @@ export default function LinkedInAutomation() {
       const profile = profileStore.get() || {};
       const resumes = resumeStore.getAll();
       const activeResume = resumes.find((resume) => resume.isActive) || resumes[0];
+      const cleanCompany = cleanCompanyName(company);
+      const cleanRole = cleanRoleTitle(jobRole);
+      const cleanRoles = [...new Set((roles || []).map(roleFilterKeyword).filter(Boolean))];
       campaignPrefsStore.save({
-        company: company.trim(),
-        role: jobRole.trim(),
-        roles,
+        company: cleanCompany,
+        role: cleanRole,
+        roles: cleanRoles,
         perRole,
         referralTarget,
         useAI,
@@ -1136,9 +1131,9 @@ export default function LinkedInAutomation() {
       });
       const res = await api.startCampaign({
         userId,
-        company: company.trim(),
-        role: jobRole.trim(),
-        roles,
+        company: cleanCompany,
+        role: cleanRole,
+        roles: cleanRoles,
         perRole,
         referralTarget,
         sendInvites: true,
