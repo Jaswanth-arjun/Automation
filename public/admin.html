@@ -429,7 +429,7 @@
       <div class="card-head contacts-head">
         <div>
           <h2>Automatic job feed &amp; daily digest</h2>
-          <p>Fresher openings are collected automatically from public ATS boards. High-confidence roles publish immediately; medium/low-confidence fresher roles wait in the review queue. Each signed-in user gets one personalised digest per day.</p>
+          <p>Fresher IT openings are collected from verified public ATS boards and career portals. Every auto-published job must pass the strict verification gate; uncertain roles wait in the review queue. Each signed-in user gets one personalised digest per day.</p>
         </div>
         <span class="contacts-count" id="jobFeedStatusBadge">Loading…</span>
       </div>
@@ -461,6 +461,54 @@
       </div>
       <div class="contacts-list" id="reviewQueueList">
         <div class="empty-state"><span class="empty-icon">📋</span><p>No pending review items.</p></div>
+      </div>
+
+      <div class="batch-mail-head" style="margin-top:22px;">
+        <div>
+          <h3>Discovery &amp; verification overview</h3>
+          <p>Companies are discovered from existing data and verified career portals. Every auto-published job must pass the strict verification gate: positive page evidence, fresher eligibility, an IT role and an India-eligible location. Uncertain jobs go to review; closed ones expire.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn btn-primary btn-sm" id="pipelineRunBtn">Run full pipeline</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="discoveryRunBtn">Discover companies</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="verificationRunBtn">Verify published now</button>
+        </div>
+      </div>
+      <div id="discoveryOverview" style="margin-top:10px;font-size:13px;line-height:1.65;color:#374151;"></div>
+
+      <div class="batch-mail-head" style="margin-top:22px;">
+        <div>
+          <h3>Company registry <span id="companyRegistryCount" style="font-weight:500;color:#6b7280;"></span></h3>
+          <p>Only verified career portals are collected. Edit a URL, re-verify, crawl or disable a company below.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="text" id="companySearch" placeholder="Search company or domain" aria-label="Search companies" style="min-width:200px;" />
+          <button type="button" class="btn btn-secondary btn-sm" id="companyRegistryRefreshBtn">Refresh</button>
+        </div>
+      </div>
+      <div class="contacts-list" id="companyRegistryList">
+        <div class="empty-state"><span class="empty-icon">🏢</span><p>No companies in the registry yet.</p></div>
+      </div>
+
+      <div class="batch-mail-head" style="margin-top:22px;">
+        <div>
+          <h3>Verification evidence</h3>
+          <p>Stored evidence for every auto-collected job, plus jobs rejected or expired by the verification gate.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select id="verificationFilter" aria-label="Verification status filter">
+            <option value="all">All statuses</option>
+            <option value="VERIFIED">Verified</option>
+            <option value="REVIEW_REQUIRED">Review required</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="EXPIRED">Expired</option>
+            <option value="UNVERIFIED">Unverified</option>
+          </select>
+          <button type="button" class="btn btn-secondary btn-sm" id="verificationRefreshBtn">Refresh</button>
+        </div>
+      </div>
+      <div class="contacts-list" id="verificationList">
+        <div class="empty-state"><span class="empty-icon">🔎</span><p>No verification evidence yet.</p></div>
       </div>
     </section>
 

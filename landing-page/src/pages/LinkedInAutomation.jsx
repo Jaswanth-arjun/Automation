@@ -705,7 +705,6 @@ export default function LinkedInAutomation() {
   const accountLoading = !accountLoaded && !accountError;
 
   const flash = (type, text) => notify(type, text);
-  const isRemoteHost = typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
   const [loginFrameSrc, setLoginFrameSrc] = useState('');
   const [loginTypeText, setLoginTypeText] = useState('');
   const [loginInputBusy, setLoginInputBusy] = useState(false);
@@ -873,32 +872,11 @@ export default function LinkedInAutomation() {
     return () => window.removeEventListener('message', onCookieSync);
   }, [userId]);
 
-  const handleConnect = async () => {
-    if (!userId) {
-      // Connecting without a resolved account would use a shared placeholder
-      // profile, which is how one user's LinkedIn login leaked into another.
-      flash('err', 'Your sign-in has expired. Sign in again, then click Connect LinkedIn.');
-      setTimeout(() => window.location.assign('/auth'), 1200);
-      return;
-    }
-
-    const extAvailable = extensionPresent();
-
-    if (isRemoteHost && !extAvailable) {
-      // Production runs on EC2, where the server has no desktop to display a
-      // Chrome login window. Open LinkedIn in the user's own browser instead
-      // and let the Hamzooh Apply extension connect the fresh sign-in.
-      const opened = openLinkedInLoginTab();
-      flash(
-        opened ? 'info' : 'err',
-        opened
-          ? 'LinkedIn login opened in a new tab. Sign in with the account you want for this Hamzooh login, then install and reload the Hamzooh Apply extension and click Connect LinkedIn again.'
-          : 'Allow pop-ups for this site, then click Connect LinkedIn again.',
-      );
-      return;
-    }
-
-    if (extAvailable) {
+  // Fallback only for deployments where the server cannot launch Chrome at all.
+  // The normal Connect flow opens a dedicated Chrome window on the automation
+  // profile, not a tab in the user's own browser.
+  const connectViaBrowserTabFallback = async (reason = '') => {
+    if (extensionPresent()) {
       const ext = await startExtensionLinkedInLogin();
       if (ext.ok) {
         if (ext.outdated) {
@@ -917,22 +895,30 @@ export default function LinkedInAutomation() {
         );
         return;
       }
-      if (isRemoteHost) {
-        // The extension is installed but did not answer — never dead-end the user.
-        const opened = openLinkedInLoginTab();
-        flash(
-          opened ? 'info' : 'err',
-          opened
-            ? 'LinkedIn login opened in a new tab. Reload the Hamzooh Apply extension if it does not connect automatically.'
-            : 'Allow pop-ups for this site and try again.',
-        );
-        return;
-      }
+    }
+    const opened = openLinkedInLoginTab();
+    flash(
+      opened ? 'info' : 'err',
+      opened
+        ? `${reason ? `${reason} ` : ''}LinkedIn login opened in a new tab. Sign in with the account for this Hamzooh login, then reload the Hamzooh Apply extension and click Connect LinkedIn again.`
+        : (reason || 'Could not open the LinkedIn login window. Allow pop-ups for this site, then try again.'),
+    );
+  };
+
+  const handleConnect = async () => {
+    if (!userId) {
+      // Connecting without a resolved account would use a shared placeholder
+      // profile, which is how one user's LinkedIn login leaked into another.
+      flash('err', 'Your sign-in has expired. Sign in again, then click Connect LinkedIn.');
+      setTimeout(() => window.location.assign('/auth'), 1200);
+      return;
     }
 
-    // Local dev: the backend opens a real Chrome window on this machine. The
-    // dashboard also shows a live copy of that window below, so the sign-in
-    // still works when the OS window opens behind other windows.
+    // Always use the backend's dedicated automation Chrome profile first. It
+    // opens a separate Chrome window (sessions/<userId>/.chrome-data) — the
+    // exact profile campaigns use. Opening a tab in the user's normal browser
+    // only signs in that browser (where they may already be logged in) and
+    // leaves the automation profile logged out, so campaigns fail.
     try {
       const result = await api.connectLinkedIn(userId);
       if (result.status === 'connected') {
@@ -942,22 +928,23 @@ export default function LinkedInAutomation() {
         flash('ok', `LinkedIn already connected as ${result.account?.memberName || 'LinkedIn Member'}.`);
       } else {
         setConnectPending(true);
-        flash('info', 'LinkedIn login is open below. Sign in with your own account — 2FA is supported.');
+        flash('info', 'LinkedIn login window opened in a new Chrome browser. Sign in with your own account — 2FA is supported.');
       }
     } catch (err) {
       if (isIdentityReuseError(err?.message)) {
         flash('err', err.message);
         return;
       }
-      // The server may have no Chrome, no desktop, or a running campaign. Open
-      // LinkedIn in this browser instead, so a new user can always sign in.
-      const opened = openLinkedInLoginTab();
-      flash(
-        opened ? 'info' : 'err',
-        opened
-          ? `${err.message || 'Could not open the server login window.'} LinkedIn login is open in a new tab. Sign in with the account for this Hamzooh login, then reload the Hamzooh Apply extension and try again.`
-          : (err.message || 'Could not open the LinkedIn login window. Allow pop-ups for this site, then try again.'),
-      );
+      const message = String(err?.message || '');
+      // A running campaign is not a reason to open a browser-tab login: the
+      // user must stop it before connecting.
+      if (/stop the running (?:referral )?campaign/i.test(message)) {
+        flash('err', message);
+        return;
+      }
+      // Only fall back to the browser tab when the server genuinely cannot
+      // open Chrome (e.g. a headless deployment with no browser installed).
+      await connectViaBrowserTabFallback(message || 'Could not open the server login window.');
     }
   };
 

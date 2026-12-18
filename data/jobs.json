@@ -1221,7 +1221,8 @@
       "status": "published",
       "firstSeenAt": "2026-12-17T05:43:21.331Z",
       "lastSeenAt": "2026-12-17T05:43:21.331Z",
-      "misses": 0
+      "misses": 1,
+      "lastMissedAt": "2026-12-18T15:53:53.971Z"
     }
   },
   {
@@ -1637,7 +1638,8 @@
       "status": "published",
       "firstSeenAt": "2026-12-17T05:43:21.331Z",
       "lastSeenAt": "2026-12-17T05:43:21.331Z",
-      "misses": 0
+      "misses": 1,
+      "lastMissedAt": "2026-12-18T15:53:53.971Z"
     }
   }
 ]

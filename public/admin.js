@@ -1873,6 +1873,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   const reviewQueueCount = document.getElementById('reviewQueueCount');
   const reviewQueueRefreshBtn = document.getElementById('reviewQueueRefreshBtn');
   const reviewQueueApproveAllBtn = document.getElementById('reviewQueueApproveAllBtn');
+  const discoveryOverview = document.getElementById('discoveryOverview');
+  const pipelineRunBtn = document.getElementById('pipelineRunBtn');
+  const discoveryRunBtn = document.getElementById('discoveryRunBtn');
+  const verificationRunBtn = document.getElementById('verificationRunBtn');
+  const companyRegistryList = document.getElementById('companyRegistryList');
+  const companyRegistryCount = document.getElementById('companyRegistryCount');
+  const companySearch = document.getElementById('companySearch');
+  const companyRegistryRefreshBtn = document.getElementById('companyRegistryRefreshBtn');
+  const verificationList = document.getElementById('verificationList');
+  const verificationFilter = document.getElementById('verificationFilter');
+  const verificationRefreshBtn = document.getElementById('verificationRefreshBtn');
 
   function setJobAutomationStatus(message, isError = false) {
     if (!jobAutomationStatus) return;
@@ -1977,6 +1988,176 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  async function loadDiscoveryOverview() {
+    if (!discoveryOverview) return;
+    try {
+      const data = await jobAdminJson('/api/admin/job-feed/discovery');
+      const reg = data.registry || {};
+      const report = data.pipeline || null;
+      const counts = reg.byAts || {};
+      const atsText = Object.entries(counts).map(([key, value]) => `${key}: ${value}`).join(' · ') || 'none';
+      const searchConfigured = (data.search || []).filter((entry) => entry.configured).map((entry) => entry.label);
+      const supported = ((data.providers && data.providers.supported) || []).map((entry) => entry.provider);
+      const unsupported = ((data.providers && data.providers.unsupported) || []).map((entry) => entry.provider);
+      const lines = [];
+      lines.push(`<strong>Registry:</strong> ${reg.total || 0} companies · ${reg.verified || 0} verified · ${reg.withCareerPage || 0} with career page · ${reg.enabled || 0} enabled`);
+      lines.push(`<strong>By source:</strong> ${escapeHtml(atsText)}`);
+      lines.push(`<strong>Search discovery:</strong> ${searchConfigured.length ? escapeHtml(searchConfigured.join(', ') + ' configured') : 'not configured (no search API key) — seeded from existing app data only'}`);
+      if (report) {
+        const stages = (report.stages || []).map((stage) => `${stage.stage}${stage.skipped ? ' (skipped)' : (stage.ok ? '' : ' (failed)')}`).join(' → ');
+        lines.push(`<strong>Last pipeline run:</strong> ${escapeHtml(new Date(report.finishedAt || report.startedAt).toLocaleString())} · ${Math.round((report.durationMs || 0) / 1000)}s${report.stoppedByBudget ? ' · time budget reached' : ''}${report.dryRun ? ' · dry run' : ''}`);
+        lines.push(`<strong>Stages:</strong> ${escapeHtml(stages)}`);
+        const ver = report.jobs?.verification || {};
+        const verText = Object.entries(ver).map(([key, value]) => `${key}: ${value}`).join(' · ') || 'none';
+        lines.push(`<strong>Jobs:</strong> ${report.jobs?.total || 0} total (${report.jobs?.auto || 0} auto) · verification ${escapeHtml(verText)}`);
+      } else {
+        lines.push('No pipeline run has been recorded yet.');
+      }
+      lines.push(`<strong>Supported providers:</strong> ${escapeHtml(supported.join(', '))}<br><strong>Not supported (no verified public API):</strong> ${escapeHtml(unsupported.join(', '))}`);
+      discoveryOverview.innerHTML = lines.join('<br>');
+    } catch (err) {
+      discoveryOverview.textContent = err.message || 'Could not load discovery overview.';
+    }
+  }
+
+  async function loadCompanyRegistry() {
+    if (!companyRegistryList) return;
+    try {
+      const q = companySearch?.value.trim() || '';
+      const data = await jobAdminJson(`/api/admin/job-feed/companies?limit=50&q=${encodeURIComponent(q)}`);
+      const stats = data.stats || {};
+      if (companyRegistryCount) companyRegistryCount.textContent = `(${data.total} shown · ${stats.total || 0} total · ${stats.verified || 0} verified)`;
+      const items = Array.isArray(data.companies) ? data.companies : [];
+      if (!items.length) {
+        companyRegistryList.innerHTML = '<div class="empty-state"><span class="empty-icon">🏢</span><p>No companies match.</p></div>';
+        return;
+      }
+      companyRegistryList.innerHTML = items.map((company) => {
+        const meta = [
+          company.atsProvider || 'custom',
+          company.verificationStatus,
+          company.enabled ? 'enabled' : 'disabled',
+          company.sourceType,
+          company.discoveryMethod,
+        ].filter(Boolean).join(' · ');
+        const last = company.lastSuccessfulRun ? new Date(company.lastSuccessfulRun).toLocaleString() : 'never';
+        return `
+          <div class="contact-item" style="align-items:flex-start;gap:12px;">
+            <div class="contact-info" style="min-width:0;flex:1;">
+              <strong>${escapeHtml(company.companyName)}</strong>
+              <div class="contact-meta">${escapeHtml(meta)}</div>
+              <div class="contact-details">${company.officialDomain ? `Site: ${escapeHtml(company.officialDomain)} · ` : ''}Last success: ${escapeHtml(last)}${company.failureCount ? ` · failures: ${company.failureCount}` : ''}</div>
+              ${company.careerPageUrl ? `<div class="contact-details"><a href="${escapeHtml(company.careerPageUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(company.careerPageUrl)}</a></div>` : ''}
+              ${company.notes ? `<div class="contact-details">${escapeHtml(company.notes)}</div>` : ''}
+              <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm company-verify" data-id="${escapeHtml(company.companyId)}">Re-verify</button>
+                <button type="button" class="btn btn-secondary btn-sm company-crawl" data-id="${escapeHtml(company.companyId)}">Preview crawl</button>
+                <button type="button" class="btn btn-ghost btn-sm company-toggle" data-id="${escapeHtml(company.companyId)}" data-enabled="${company.enabled ? '1' : '0'}">${company.enabled ? 'Disable' : 'Enable'}</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+      companyRegistryList.querySelectorAll('.company-verify').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          setJobAutomationStatus('Verifying career portal…');
+          try {
+            const result = await jobAdminJson(`/api/admin/job-feed/companies/${encodeURIComponent(btn.dataset.id)}/verify`, { method: 'POST', body: '{}' });
+            setJobAutomationStatus(result.ok ? 'Career portal verified.' : `Portal not verified: ${result.error || 'unverified'}`, !result.ok);
+            await loadCompanyRegistry();
+            await loadDiscoveryOverview();
+          } catch (err) {
+            setJobAutomationStatus(err.message || 'Verification failed.', true);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+      companyRegistryList.querySelectorAll('.company-crawl').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          setJobAutomationStatus('Crawling career portal (preview only)…');
+          try {
+            const result = await jobAdminJson(`/api/admin/job-feed/companies/${encodeURIComponent(btn.dataset.id)}/crawl`, { method: 'POST', body: '{}' });
+            if (!result.ok) {
+              setJobAutomationStatus(`Crawl failed: ${result.error || 'unknown error'}`, true);
+            } else {
+              const titles = (result.jobs || []).slice(0, 5).map((job) => job.role).join('; ');
+              setJobAutomationStatus(`Crawl via ${result.method || 'none'} found ${(result.jobs || []).length} posting(s) across ${result.pagesFetched || 0} page(s). ${titles}`);
+            }
+          } catch (err) {
+            setJobAutomationStatus(err.message || 'Crawl failed.', true);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+      companyRegistryList.querySelectorAll('.company-toggle').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await jobAdminJson(`/api/admin/job-feed/companies/${encodeURIComponent(btn.dataset.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ enabled: btn.dataset.enabled !== '1' }),
+            });
+            await loadCompanyRegistry();
+          } catch (err) {
+            setJobAutomationStatus(err.message || 'Could not update company.', true);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+    } catch (err) {
+      companyRegistryList.innerHTML = `<div class="empty-state"><p>${escapeHtml(err.message || 'Could not load company registry.')}</p></div>`;
+    }
+  }
+
+  async function loadVerificationEvidence() {
+    if (!verificationList) return;
+    try {
+      const status = verificationFilter?.value || 'all';
+      const data = await jobAdminJson(`/api/admin/job-feed/verification?limit=50&status=${encodeURIComponent(status)}`);
+      const items = Array.isArray(data.items) ? data.items : [];
+      const rejected = Array.isArray(data.rejectedByGate) ? data.rejectedByGate : [];
+      const countsText = Object.entries(data.counts || {}).map(([key, value]) => `${key}: ${value}`).join(' · ');
+      if (!items.length && !rejected.length) {
+        verificationList.innerHTML = `<div class="empty-state"><span class="empty-icon">🔎</span><p>No verification records${status !== 'all' ? ` for ${escapeHtml(status)}` : ''}.</p></div>`;
+        return;
+      }
+      const rows = items.map((item) => {
+        const evidence = Array.isArray(item.evidence) ? item.evidence.join(', ') : '';
+        return `
+          <div class="contact-item" style="align-items:flex-start;gap:12px;">
+            <div class="contact-info" style="min-width:0;flex:1;">
+              <strong>${escapeHtml(item.role || 'Role')} · ${escapeHtml(item.company || 'Company')}</strong>
+              <div class="contact-meta">${escapeHtml([item.verificationStatus, item.ingestionStatus, item.provider, item.itRoleFamily, item.verificationReason].filter(Boolean).join(' · '))}</div>
+              <div class="contact-details">${item.verifiedAt ? `Checked: ${escapeHtml(new Date(item.verifiedAt).toLocaleString())}` : 'Not yet verified'}${evidence ? ` · Evidence: ${escapeHtml(evidence)}` : ''}</div>
+              ${item.applyLink ? `<div class="contact-details"><a href="${escapeHtml(item.applyLink)}" target="_blank" rel="noopener noreferrer">Apply link</a></div>` : ''}
+            </div>
+          </div>`;
+      });
+      const rejectedRows = rejected.map((item) => `
+        <div class="contact-item" style="align-items:flex-start;gap:12px;">
+          <div class="contact-info" style="min-width:0;flex:1;">
+            <strong>${escapeHtml(item.role || 'Role')} · ${escapeHtml(item.company || 'Company')}</strong>
+            <div class="contact-meta">${escapeHtml(['REJECTED_BY_GATE', item.reviewReason, item.reviewedAt ? new Date(item.reviewedAt).toLocaleString() : ''].filter(Boolean).join(' · '))}</div>
+          </div>
+        </div>`);
+      verificationList.innerHTML = `<div class="contact-details" style="padding:6px 2px;">${escapeHtml(countsText || 'No counts')}</div>${rows.concat(rejectedRows).join('')}`;
+    } catch (err) {
+      verificationList.innerHTML = `<div class="empty-state"><p>${escapeHtml(err.message || 'Could not load verification evidence.')}</p></div>`;
+    }
+  }
+
+  async function loadDiscoverySection() {
+    await Promise.all([
+      loadDiscoveryOverview(),
+      loadCompanyRegistry(),
+      loadVerificationEvidence(),
+    ]);
+  }
+
   async function loadJobAutomation() {
     try {
       const [feed, digest] = await Promise.all([
@@ -1988,6 +2169,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       renderJobAutomationSummary(feed, digest);
       await loadReviewQueue();
+      await loadDiscoverySection();
       if (typeof fetchJobs === 'function') fetchJobs();
     } catch (err) {
       if (jobFeedStatusBadge) jobFeedStatusBadge.textContent = 'Status error';
@@ -2018,6 +2200,74 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (jobFeedRefreshBtn) jobFeedRefreshBtn.addEventListener('click', () => { setJobAutomationStatus(''); loadJobAutomation(); });
   if (reviewQueueRefreshBtn) reviewQueueRefreshBtn.addEventListener('click', () => loadReviewQueue());
+
+  if (pipelineRunBtn) {
+    pipelineRunBtn.addEventListener('click', async () => {
+      pipelineRunBtn.disabled = true;
+      setJobAutomationStatus('Running full discovery + verification pipeline…');
+      try {
+        const result = await jobAdminJson('/api/admin/job-feed/pipeline/run', {
+          method: 'POST',
+          body: JSON.stringify({ dryRun: Boolean(jobFeedDryRun?.checked) }),
+        });
+        const report = result.report || {};
+        const totals = report.ats?.totals || {};
+        setJobAutomationStatus(`Pipeline done in ${Math.round((report.durationMs || 0) / 1000)}s: ${totals.published || 0} new published, ${totals.queued || 0} queued, ${report.custom?.jobsFound || 0} custom portal jobs found${report.stoppedByBudget ? ', stopped at time budget' : ''}.`, !result.ok);
+        await loadJobAutomation();
+      } catch (err) {
+        setJobAutomationStatus(err.message || 'Pipeline run failed.', true);
+      } finally {
+        pipelineRunBtn.disabled = false;
+      }
+    });
+  }
+
+  if (discoveryRunBtn) {
+    discoveryRunBtn.addEventListener('click', async () => {
+      discoveryRunBtn.disabled = true;
+      setJobAutomationStatus('Running company discovery on the next seeded batch…');
+      try {
+        const summary = await jobAdminJson('/api/admin/job-feed/discovery/run', {
+          method: 'POST',
+          body: JSON.stringify({ limit: 10 }),
+        });
+        setJobAutomationStatus(`Discovery checked ${summary.attempted || 0} companies: ${summary.verified || 0} verified, ${summary.pending || 0} pending. Registry now ${summary.registry?.total || 0} companies (${summary.registry?.verified || 0} verified).`);
+        await loadDiscoverySection();
+      } catch (err) {
+        setJobAutomationStatus(err.message || 'Discovery failed.', true);
+      } finally {
+        discoveryRunBtn.disabled = false;
+      }
+    });
+  }
+
+  if (verificationRunBtn) {
+    verificationRunBtn.addEventListener('click', async () => {
+      verificationRunBtn.disabled = true;
+      setJobAutomationStatus('Re-verifying published auto jobs…');
+      try {
+        const result = await jobAdminJson('/api/admin/job-feed/verify', { method: 'POST', body: JSON.stringify({ limit: 40 }) });
+        setJobAutomationStatus(`Verification checked ${result.checked || 0}: ${result.verified || 0} verified, ${result.review || 0} moved to review, ${result.rejected || 0} rejected, ${result.expired || 0} expired.`);
+        await loadJobAutomation();
+      } catch (err) {
+        setJobAutomationStatus(err.message || 'Verification run failed.', true);
+      } finally {
+        verificationRunBtn.disabled = false;
+      }
+    });
+  }
+
+  if (companyRegistryRefreshBtn) companyRegistryRefreshBtn.addEventListener('click', () => loadCompanyRegistry());
+  if (companySearch) {
+    companySearch.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        loadCompanyRegistry();
+      }
+    });
+  }
+  if (verificationRefreshBtn) verificationRefreshBtn.addEventListener('click', () => loadVerificationEvidence());
+  if (verificationFilter) verificationFilter.addEventListener('change', () => loadVerificationEvidence());
 
   if (reviewQueueApproveAllBtn) {
     reviewQueueApproveAllBtn.addEventListener('click', async () => {
