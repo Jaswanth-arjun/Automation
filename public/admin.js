@@ -1881,6 +1881,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   const companyRegistryCount = document.getElementById('companyRegistryCount');
   const companySearch = document.getElementById('companySearch');
   const companyRegistryRefreshBtn = document.getElementById('companyRegistryRefreshBtn');
+  const companyAddName = document.getElementById('companyAddName');
+  const companyAddWebsite = document.getElementById('companyAddWebsite');
+  const companyAddCareerUrl = document.getElementById('companyAddCareerUrl');
+  const companyAddVerify = document.getElementById('companyAddVerify');
+  const companyAddBtn = document.getElementById('companyAddBtn');
+  const companyImportSheetUrl = document.getElementById('companyImportSheetUrl');
+  const companyImportFile = document.getElementById('companyImportFile');
+  const companyImportText = document.getElementById('companyImportText');
+  const companyImportVerify = document.getElementById('companyImportVerify');
+  const companyImportLimit = document.getElementById('companyImportLimit');
+  const companyImportBtn = document.getElementById('companyImportBtn');
+  const companyImportStatus = document.getElementById('companyImportStatus');
+  const companyImportResult = document.getElementById('companyImportResult');
   const verificationList = document.getElementById('verificationList');
   const verificationFilter = document.getElementById('verificationFilter');
   const verificationRefreshBtn = document.getElementById('verificationRefreshBtn');
@@ -1893,10 +1906,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function jobAdminJson(url, options = {}) {
+    const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    const headers = isForm
+      ? { ...(options.headers || {}) }
+      : { 'Content-Type': 'application/json', ...(options.headers || {}) };
     const res = await fetch(url, {
       cache: 'no-store',
       ...options,
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      headers,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -2266,6 +2283,160 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   }
+
+  if (companyAddBtn) {
+    companyAddBtn.addEventListener('click', async () => {
+      const companyName = companyAddName?.value.trim() || '';
+      const officialWebsite = companyAddWebsite?.value.trim() || '';
+      const careerPageUrl = companyAddCareerUrl?.value.trim() || '';
+      if (!companyName) {
+        setJobAutomationStatus('Company name is required.', true);
+        companyAddName?.focus();
+        return;
+      }
+      companyAddBtn.disabled = true;
+      setJobAutomationStatus('Adding company and checking its career page…');
+      try {
+        const result = await jobAdminJson('/api/admin/job-feed/companies', {
+          method: 'POST',
+          body: JSON.stringify({
+            companyName,
+            officialWebsite,
+            careerPageUrl,
+            verify: Boolean(companyAddVerify?.checked),
+          }),
+        });
+        const company = result.company || {};
+        if (result.ok && company.verificationStatus === 'VERIFIED') {
+          setJobAutomationStatus(`${company.companyName} added and verified. Its jobs will be collected on the next pipeline run.`);
+        } else if (result.ok) {
+          setJobAutomationStatus(`${company.companyName} added as ${company.verificationStatus || 'DISCOVERED'}. Add the correct career page URL and click Re-verify.`);
+        } else {
+          setJobAutomationStatus(result.error || 'Company could not be added.', true);
+        }
+        if (result.ok) {
+          if (companyAddName) companyAddName.value = '';
+          if (companyAddWebsite) companyAddWebsite.value = '';
+          if (companyAddCareerUrl) companyAddCareerUrl.value = '';
+          await loadCompanyRegistry();
+          await loadDiscoveryOverview();
+        }
+      } catch (err) {
+        setJobAutomationStatus(err.message || 'Could not add company.', true);
+      } finally {
+        companyAddBtn.disabled = false;
+      }
+    });
+  }
+  function renderCompanyImportResult(data, errorMessage = '') {
+    if (!companyImportResult) return;
+    companyImportResult.textContent = '';
+    const addLine = (text, bold = false) => {
+      const line = document.createElement('div');
+      if (bold) {
+        const strong = document.createElement('strong');
+        strong.textContent = text;
+        line.appendChild(strong);
+      } else {
+        line.textContent = text;
+      }
+      companyImportResult.appendChild(line);
+      return line;
+    };
+    const skipped = Array.isArray(data?.skipped) ? data.skipped : [];
+    if (errorMessage) {
+      const line = addLine(errorMessage, true);
+      line.style.color = '#b91c1c';
+    }
+    if (data?.ok) {
+      const summary = addLine(
+        `Imported ${data.imported || 0} new, updated ${data.updated || 0} · VERIFIED ${data.verified || 0} · Discovered ${data.unverified || 0}`,
+        true,
+      );
+      summary.style.color = '#166534';
+      addLine(`Source: ${data.source || 'text'} · ${data.candidatesFound || 0} companies found${data.duplicateRows ? ` · ${data.duplicateRows} duplicate row(s) merged` : ''}${data.notProcessed ? ` · ${data.notProcessed} beyond max rows not processed` : ''}${data.headerRow ? ` · header on row ${data.headerRow}` : ''}`);
+      if (data.verifySkipped) {
+        addLine(`Verification limit reached: ${data.verifySkipped} career URL(s) were saved as DISCOVERED without checking. Click Re-verify in the list or re-import with Verify.`);
+      }
+      if (data.skippedRowCount) {
+        addLine(`${data.skippedRowCount} row(s) skipped (not a company name).`);
+      }
+    }
+    for (const item of skipped.slice(0, 8)) {
+      addLine(`Skipped row ${item.row}${item.sheet ? ` (${item.sheet})` : ''}: ${item.value || '(empty)'} — ${item.reason || 'skipped'}`);
+    }
+    const errors = Array.isArray(data?.errors) ? data.errors : [];
+    for (const item of errors.slice(0, 8)) {
+      addLine(`Could not save ${item.companyName || 'row'} (row ${item.row || '?'}): ${item.message || 'error'}`);
+    }
+  }
+
+  if (companyImportFile) {
+    companyImportFile.addEventListener('change', () => {
+      const file = companyImportFile.files?.[0];
+      if (companyImportStatus) companyImportStatus.textContent = file ? `Selected ${file.name} — click Import companies.` : '';
+    });
+  }
+
+  if (companyImportBtn) {
+    companyImportBtn.addEventListener('click', async () => {
+      const googleSheetUrl = companyImportSheetUrl?.value.trim() || '';
+      const file = companyImportFile?.files?.[0] || null;
+      const text = companyImportText?.value.trim() || '';
+      if (!googleSheetUrl && !file && !text) {
+        renderCompanyImportResult(null, 'Paste a Google Sheet link, choose an Excel/CSV file, or paste rows first.');
+        companyImportSheetUrl?.focus();
+        return;
+      }
+      const verify = Boolean(companyImportVerify?.checked);
+      const limit = Math.max(1, Math.min(1000, Number(companyImportLimit?.value) || 200));
+      companyImportBtn.disabled = true;
+      if (companyImportStatus) companyImportStatus.textContent = verify ? 'Importing companies and verifying career URLs…' : 'Importing companies…';
+      renderCompanyImportResult(null);
+      try {
+        let result;
+        if (file) {
+          const form = new FormData();
+          form.append('file', file);
+          form.append('verify', String(verify));
+          form.append('limit', String(limit));
+          form.append('verifyLimit', String(Math.min(limit, 60)));
+          result = await jobAdminJson('/api/admin/job-feed/companies/import', { method: 'POST', body: form });
+        } else {
+          result = await jobAdminJson('/api/admin/job-feed/companies/import', {
+            method: 'POST',
+            body: JSON.stringify({
+              googleSheetUrl: file ? '' : googleSheetUrl,
+              text: googleSheetUrl ? '' : text,
+              verify,
+              limit,
+              verifyLimit: Math.min(limit, 60),
+            }),
+          });
+        }
+        renderCompanyImportResult(result);
+        if (companyImportStatus) {
+          companyImportStatus.textContent = result.ok
+            ? `Done: ${result.verified || 0} verified, ${result.unverified || 0} need attention.`
+            : (result.error || 'Import failed.');
+        }
+        if (result.ok) {
+          if (companyImportSheetUrl) companyImportSheetUrl.value = '';
+          if (companyImportText) companyImportText.value = '';
+          if (companyImportFile) companyImportFile.value = '';
+          await loadCompanyRegistry();
+          await loadDiscoveryOverview();
+        }
+      } catch (err) {
+        const payload = err.payload || {};
+        renderCompanyImportResult(payload, err.message || 'Could not import companies.');
+        if (companyImportStatus) companyImportStatus.textContent = err.message || 'Import failed.';
+      } finally {
+        companyImportBtn.disabled = false;
+      }
+    });
+  }
+
   if (verificationRefreshBtn) verificationRefreshBtn.addEventListener('click', () => loadVerificationEvidence());
   if (verificationFilter) verificationFilter.addEventListener('change', () => loadVerificationEvidence());
 

@@ -486,6 +486,33 @@
           <button type="button" class="btn btn-secondary btn-sm" id="companyRegistryRefreshBtn">Refresh</button>
         </div>
       </div>
+      <div class="contacts-actions" style="flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 6px;">
+        <input type="text" id="companyAddName" placeholder="Company name (required)" aria-label="Company name" style="min-width:190px;" />
+        <input type="text" id="companyAddWebsite" placeholder="Official website (optional)" aria-label="Official website" style="min-width:190px;" />
+        <input type="text" id="companyAddCareerUrl" placeholder="Career page URL (recommended)" aria-label="Career page URL" style="min-width:260px;flex:1;" />
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="companyAddVerify" checked /> Verify URL now</label>
+        <button type="button" class="btn btn-primary btn-sm" id="companyAddBtn">Add company</button>
+      </div>
+
+      <div class="batch-mail-head" style="margin-top:14px;">
+        <div>
+          <h3>Import from Google Sheet / Excel / CSV</h3>
+          <p>Paste a Google Sheet link (Share → “Anyone with the link” → Viewer), upload an .xlsx / .xls / .csv file, or paste rows. First row headers: Company | Website | Career page URL.</p>
+        </div>
+      </div>
+      <div class="contacts-actions" style="flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 6px;">
+        <input type="url" id="companyImportSheetUrl" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="Google Sheet link" style="min-width:300px;flex:2;" autocomplete="off" />
+        <input type="file" id="companyImportFile" accept=".xlsx,.xls,.csv,.tsv,.txt" aria-label="Excel or CSV file" style="max-width:260px;" />
+      </div>
+      <textarea id="companyImportText" rows="3" placeholder="Or paste rows here, e.g.&#10;Company,Website,Career page URL&#10;Acme India,https://acme.com,https://apply.workable.com/acme/" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;font-size:13px;margin-bottom:8px;"></textarea>
+      <div class="contacts-actions" style="flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 8px;">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="companyImportVerify" checked /> Verify career URLs (first 60)</label>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;">Max rows <input type="number" id="companyImportLimit" value="200" min="1" max="1000" style="width:82px;" /></label>
+        <button type="button" class="btn btn-primary btn-sm" id="companyImportBtn">Import companies</button>
+        <span id="companyImportStatus" style="font-size:13px;color:#374151;"></span>
+      </div>
+      <div id="companyImportResult" style="margin-bottom:12px;font-size:13px;line-height:1.6;color:#374151;"></div>
+
       <div class="contacts-list" id="companyRegistryList">
         <div class="empty-state"><span class="empty-icon">🏢</span><p>No companies in the registry yet.</p></div>
       </div>
@@ -764,6 +791,6 @@
     <span id="toastMessage"></span>
   </div>
 
-  <script src="admin.js?v=20261217b"></script>
+  <script src="admin.js?v=20261219b"></script>
 </body>
 </html>
