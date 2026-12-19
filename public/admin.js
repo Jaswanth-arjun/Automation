@@ -1925,6 +1925,53 @@ document.addEventListener('DOMContentLoaded', async () => {
     return data;
   }
 
+  // Long admin jobs (pipeline, collection, discovery, verification) run in the
+  // background on the server and return immediately, because proxies like
+  // Cloudflare abort requests at ~100s with a 524. Poll until the job ends.
+  async function waitForAdminJob(key, onUpdate) {
+    const startedAt = Date.now();
+    for (;;) {
+      const data = await jobAdminJson(`/api/admin/job-feed/jobs/${encodeURIComponent(key)}`);
+      const job = data.job || {};
+      if (onUpdate) onUpdate(job);
+      if (!job.running) return job;
+      if (Date.now() - startedAt > 3 * 60 * 60 * 1000) {
+        throw new Error('Still running in the background after 3 hours. Refresh the page later to see the result.');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+    }
+  }
+
+  let pipelineWatcherActive = false;
+
+  async function watchPipelineJob() {
+    if (!pipelineRunBtn || pipelineWatcherActive) return;
+    pipelineWatcherActive = true;
+    const originalLabel = pipelineRunBtn.textContent;
+    pipelineRunBtn.disabled = true;
+    pipelineRunBtn.textContent = 'Pipeline running…';
+    setJobAutomationStatus('Running full discovery + verification pipeline in the background… this can take several minutes. You can keep this page open; it updates automatically.');
+    try {
+      const job = await waitForAdminJob('pipeline');
+      const report = job.result || {};
+      const totals = report.ats?.totals || {};
+      if (job.ok) {
+        setJobAutomationStatus(`Pipeline done in ${Math.round((job.durationMs || report.durationMs || 0) / 1000)}s: ${totals.published || 0} new published, ${totals.queued || 0} queued, ${report.custom?.jobsFound || 0} custom portal jobs found${report.stoppedByBudget ? ', stopped at time budget' : ''}.`);
+      } else {
+        setJobAutomationStatus(`Pipeline failed: ${job.error || 'one or more stages failed. Check the overview below.'}`, true);
+      }
+      await loadJobAutomation();
+    } catch (err) {
+      setJobAutomationStatus(err.message || 'Pipeline run failed.', true);
+    } finally {
+      pipelineWatcherActive = false;
+      if (pipelineRunBtn) {
+        pipelineRunBtn.disabled = false;
+        pipelineRunBtn.textContent = originalLabel;
+      }
+    }
+  }
+
   function renderJobAutomationSummary(feed, digest) {
     if (!jobAutomationSummary) return;
     const last = feed.lastRun;
@@ -2031,7 +2078,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         lines.push('No pipeline run has been recorded yet.');
       }
       lines.push(`<strong>Supported providers:</strong> ${escapeHtml(supported.join(', '))}<br><strong>Not supported (no verified public API):</strong> ${escapeHtml(unsupported.join(', '))}`);
+      const runningJobs = (Array.isArray(data.jobs) ? data.jobs : []).filter((job) => job && job.running);
+      for (const job of runningJobs) {
+        lines.push(`<strong>Running now:</strong> ${escapeHtml(job.label || job.key)} since ${escapeHtml(new Date(job.startedAt).toLocaleTimeString())} (background job)`);
+      }
       discoveryOverview.innerHTML = lines.join('<br>');
+      if (runningJobs.some((job) => job.key === 'pipeline')) watchPipelineJob();
     } catch (err) {
       discoveryOverview.textContent = err.message || 'Could not load discovery overview.';
     }
@@ -2198,14 +2250,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     jobFeedRunBtn.addEventListener('click', async () => {
       const dryRun = Boolean(jobFeedDryRun?.checked);
       jobFeedRunBtn.disabled = true;
-      setJobAutomationStatus(dryRun ? 'Running collection dry-run…' : 'Collecting fresher jobs from public ATS boards…');
+      setJobAutomationStatus(dryRun ? 'Starting collection dry-run in the background…' : 'Starting collection from public ATS boards in the background…');
       try {
-        const summary = await jobAdminJson('/api/admin/job-feed/collect', {
+        await jobAdminJson('/api/admin/job-feed/collect', {
           method: 'POST',
           body: JSON.stringify({ dryRun, sourceFilter: jobFeedSources?.value.trim() || '' }),
         });
-        const t = summary.totals || {};
-        setJobAutomationStatus(`Collection ${dryRun ? 'dry run ' : ''}done: ${t.published || 0} published, ${t.queued || 0} queued, ${t.expired || 0} expired, ${t.sourcesFailed || 0} failed sources.`);
+        const job = await waitForAdminJob('collection', () => {
+          setJobAutomationStatus('Collecting and verifying jobs in the background… this can take several minutes. You can keep this page open.');
+        });
+        const summary = job.result || {};
+        if (summary.skipped) {
+          setJobAutomationStatus('Collection skipped: another collection is already running.', true);
+        } else if (job.ok) {
+          const t = summary.totals || {};
+          setJobAutomationStatus(`Collection ${dryRun ? 'dry run ' : ''}done: ${t.published || 0} published, ${t.queued || 0} queued, ${t.expired || 0} expired, ${t.sourcesFailed || 0} failed sources.`);
+        } else {
+          setJobAutomationStatus(job.error || summary.error || 'Collection failed.', true);
+        }
         await loadJobAutomation();
       } catch (err) {
         setJobAutomationStatus(err.message || 'Collection failed.', true);
@@ -2220,21 +2282,23 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (pipelineRunBtn) {
     pipelineRunBtn.addEventListener('click', async () => {
+      if (pipelineWatcherActive) return;
       pipelineRunBtn.disabled = true;
-      setJobAutomationStatus('Running full discovery + verification pipeline…');
+      setJobAutomationStatus('Starting full discovery + verification pipeline in the background…');
       try {
-        const result = await jobAdminJson('/api/admin/job-feed/pipeline/run', {
+        await jobAdminJson('/api/admin/job-feed/pipeline/run', {
           method: 'POST',
           body: JSON.stringify({ dryRun: Boolean(jobFeedDryRun?.checked) }),
         });
-        const report = result.report || {};
-        const totals = report.ats?.totals || {};
-        setJobAutomationStatus(`Pipeline done in ${Math.round((report.durationMs || 0) / 1000)}s: ${totals.published || 0} new published, ${totals.queued || 0} queued, ${report.custom?.jobsFound || 0} custom portal jobs found${report.stoppedByBudget ? ', stopped at time budget' : ''}.`, !result.ok);
-        await loadJobAutomation();
+        await watchPipelineJob();
       } catch (err) {
+        if (err.status === 409 && err.payload?.running) {
+          // Already running (another tab or an earlier click): just follow it.
+          await watchPipelineJob();
+          return;
+        }
         setJobAutomationStatus(err.message || 'Pipeline run failed.', true);
-      } finally {
-        pipelineRunBtn.disabled = false;
+        if (!pipelineWatcherActive) pipelineRunBtn.disabled = false;
       }
     });
   }
@@ -2242,13 +2306,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (discoveryRunBtn) {
     discoveryRunBtn.addEventListener('click', async () => {
       discoveryRunBtn.disabled = true;
-      setJobAutomationStatus('Running company discovery on the next seeded batch…');
+      setJobAutomationStatus('Starting company discovery in the background…');
       try {
-        const summary = await jobAdminJson('/api/admin/job-feed/discovery/run', {
+        await jobAdminJson('/api/admin/job-feed/discovery/run', {
           method: 'POST',
           body: JSON.stringify({ limit: 10 }),
         });
-        setJobAutomationStatus(`Discovery checked ${summary.attempted || 0} companies: ${summary.verified || 0} verified, ${summary.pending || 0} pending. Registry now ${summary.registry?.total || 0} companies (${summary.registry?.verified || 0} verified).`);
+        const job = await waitForAdminJob('discovery', () => {
+          setJobAutomationStatus('Checking seeded companies for verified career portals in the background…');
+        });
+        const summary = job.result || {};
+        if (job.ok) {
+          setJobAutomationStatus(`Discovery checked ${summary.attempted || 0} companies: ${summary.verified || 0} verified, ${summary.pending || 0} pending. Registry now ${summary.registry?.total || 0} companies (${summary.registry?.verified || 0} verified).`);
+        } else {
+          setJobAutomationStatus(job.error || 'Discovery failed.', true);
+        }
         await loadDiscoverySection();
       } catch (err) {
         setJobAutomationStatus(err.message || 'Discovery failed.', true);
@@ -2261,10 +2333,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (verificationRunBtn) {
     verificationRunBtn.addEventListener('click', async () => {
       verificationRunBtn.disabled = true;
-      setJobAutomationStatus('Re-verifying published auto jobs…');
+      setJobAutomationStatus('Starting re-verification of published auto jobs…');
       try {
-        const result = await jobAdminJson('/api/admin/job-feed/verify', { method: 'POST', body: JSON.stringify({ limit: 40 }) });
-        setJobAutomationStatus(`Verification checked ${result.checked || 0}: ${result.verified || 0} verified, ${result.review || 0} moved to review, ${result.rejected || 0} rejected, ${result.expired || 0} expired.`);
+        await jobAdminJson('/api/admin/job-feed/verify', { method: 'POST', body: JSON.stringify({ limit: 40 }) });
+        const job = await waitForAdminJob('verification', () => {
+          setJobAutomationStatus('Re-verifying published auto jobs in the background…');
+        });
+        const result = job.result || {};
+        if (job.ok) {
+          setJobAutomationStatus(`Verification checked ${result.checked || 0}: ${result.verified || 0} verified, ${result.review || 0} moved to review, ${result.rejected || 0} rejected, ${result.expired || 0} expired.`);
+        } else {
+          setJobAutomationStatus(job.error || 'Verification run failed.', true);
+        }
         await loadJobAutomation();
       } catch (err) {
         setJobAutomationStatus(err.message || 'Verification run failed.', true);
