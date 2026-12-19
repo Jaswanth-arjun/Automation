@@ -24,6 +24,10 @@ let dashboardTabId = null;
 let jobTabId = null;
 const extraJobTabIds = new Set();
 const trainTabIds = new Set();
+// Active LinkedIn login watchers, keyed by requestId. The matching
+// cookies.onChanged listener delivers a fresh li_at even if the MV3 service
+// worker was sleeping while the user signed in.
+const linkedInLoginWatches = new Map();
 
 function log(...args) {
   try { console.log('[Hamzooh Apply]', ...args); } catch {}
@@ -859,6 +863,44 @@ chrome.tabs.onCreated.addListener((tab) => {
   }
 });
 
+chrome.cookies?.onChanged?.addListener((info) => {
+  try {
+    if (!info || info.removed) return;
+    const cookie = info.cookie;
+    if (!cookie || cookie.name !== 'li_at' || !cookie.value) return;
+    const domain = String(cookie.domain || '').replace(/^\./, '').toLowerCase();
+    if (!/(^|\.)linkedin\.com$/.test(domain)) return;
+
+    for (const [requestId, watch] of linkedInLoginWatches) {
+      if (Date.now() > watch.deadline) {
+        linkedInLoginWatches.delete(requestId);
+        continue;
+      }
+      if (cookie.value === watch.baseline) continue;
+      watch.finish({ ok: true, liAt: cookie.value, switched: true });
+      return;
+    }
+
+    // Service worker may have restarted and lost the in-memory map. Pick up the
+    // persisted watch and deliver the new cookie directly.
+    chrome.storage.local.get('linkedInLoginWatch', ({ linkedInLoginWatch }) => {
+      if (!linkedInLoginWatch || !linkedInLoginWatch.sourceTabId) return;
+      if (Date.now() > linkedInLoginWatch.deadline) return;
+      if (cookie.value === linkedInLoginWatch.baseline) return;
+      chrome.storage.local.remove('linkedInLoginWatch').catch(() => {});
+      if (linkedInLoginWatch.tabId) chrome.tabs.remove(linkedInLoginWatch.tabId).catch(() => {});
+      chrome.tabs.sendMessage(linkedInLoginWatch.sourceTabId, {
+        source: 'hamzooh-extension',
+        type: 'HAMZOOH_LINKEDIN_COOKIE_RESULT',
+        requestId: linkedInLoginWatch.requestId || '',
+        ok: true,
+        liAt: cookie.value,
+        switched: true,
+      }).catch(() => {});
+    });
+  } catch { /* ignore */ }
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'HAMZOOH_AUTO_TRIGGER') {
     log('Auto-trigger received from tab', sender.tab?.id);
@@ -942,11 +984,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, error: 'Cookies permission unavailable.' });
           return;
         }
-        // NEVER hand out the LinkedIn session this browser already has. It can
-        // belong to a different Hamzooh account, and silently reusing it is how
-        // one account's LinkedIn login leaked into a brand-new account. Keep the
-        // current value as a baseline and only capture a cookie that appears or
-        // changes after this click (i.e. after the user types their credentials).
+        // Keep the current cookie as a baseline and capture only a cookie that
+        // appears or changes after this click (a fresh sign-in). If the browser
+        // is already signed in, the dashboard reads and connects that session
+        // up-front before calling this watcher.
         const before = await chrome.cookies
           .get({ url: 'https://www.linkedin.com', name: 'li_at' })
           .catch(() => null);
@@ -972,24 +1013,41 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         };
 
         const deadline = Date.now() + 5 * 60 * 1000;
-        const poll = setInterval(async () => {
+        let poll = null;
+        const finishWatch = (payload) => {
+          if (poll) clearInterval(poll);
+          linkedInLoginWatches.delete(requestId);
+          chrome.storage.local.remove('linkedInLoginWatch').catch(() => {});
+          if (payload?.ok) chrome.tabs.remove(loginTab.id).catch(() => {});
+          deliver(payload);
+        };
+        linkedInLoginWatches.set(requestId, { baseline, deadline, finish: finishWatch });
+        // Persist the watch so a restarted MV3 service worker can still deliver
+        // a cookie captured by the cookies.onChanged listener below.
+        storageSet({
+          linkedInLoginWatch: {
+            requestId,
+            sourceTabId: sourceTabId || 0,
+            tabId: loginTab.id,
+            baseline,
+            deadline,
+          },
+        }).catch(() => {});
+
+        poll = setInterval(async () => {
           try {
             const tab = await chrome.tabs.get(loginTab.id).catch(() => null);
             const cookie = await chrome.cookies
               .get({ url: 'https://www.linkedin.com', name: 'li_at' })
               .catch(() => null);
             if (cookie?.value && cookie.value !== baseline) {
-              clearInterval(poll);
-              if (tab) chrome.tabs.remove(loginTab.id).catch(() => {});
-              deliver({ ok: true, liAt: cookie.value, switched: true });
+              finishWatch({ ok: true, liAt: cookie.value, switched: true });
               return;
             }
             // Already signed in: LinkedIn sends the login tab straight to the
-            // feed, so the cookie never changes and the poll used to wait out
-            // the full 5 minutes and fail. "Reconnect" then looked like it did
-            // nothing, no matter how many times it was clicked. The user asked
-            // for this session by clicking Connect, and the server still refuses
-            // a LinkedIn account that belongs to another Hamzooh account.
+            // feed, so the cookie never changes. Some extension builds delivered
+            // this via alreadySignedIn; keep it as a fallback for the case where
+            // the dashboard already has a different baseline.
             const landedUrl = String(tab?.url || '');
             const alreadySignedIn = Boolean(baseline)
               && Boolean(cookie?.value)
@@ -997,14 +1055,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               && /linkedin\.com/i.test(landedUrl)
               && !/\/login|\/authwall|\/checkpoint|\/uas\/login|\/signup/i.test(landedUrl);
             if (alreadySignedIn) {
-              clearInterval(poll);
-              if (tab) chrome.tabs.remove(loginTab.id).catch(() => {});
-              deliver({ ok: true, liAt: baseline, alreadySignedIn: true });
+              finishWatch({ ok: true, liAt: baseline, alreadySignedIn: true });
               return;
             }
             if (Date.now() > deadline) {
-              clearInterval(poll);
-              deliver({
+              finishWatch({
                 ok: false,
                 ended: 'timeout',
                 error: 'LinkedIn login timed out (5 minutes). Click Connect LinkedIn to try again.',
@@ -1012,16 +1067,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               return;
             }
             if (!tab) {
-              clearInterval(poll);
-              deliver({
+              finishWatch({
                 ok: false,
                 ended: 'tab_closed',
                 error: 'The LinkedIn login tab was closed before signing in. Click Connect LinkedIn to try again.',
               });
             }
           } catch {
-            clearInterval(poll);
-            deliver({
+            finishWatch({
               ok: false,
               ended: 'error',
               error: 'Could not read the LinkedIn session from this browser. Reload the Hamzooh Apply extension and try again.',

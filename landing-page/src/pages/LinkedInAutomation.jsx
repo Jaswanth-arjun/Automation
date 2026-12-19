@@ -223,6 +223,10 @@ export default function LinkedInAutomation() {
   // user must either sign in with their own account or link it deliberately.
   const [browserSignedIn, setBrowserSignedIn] = useState(false);
   const lastCapturedCookieRef = useRef('');
+  // Baseline browser li_at when a Connect click starts. A cookie equal to the
+  // baseline is the pre-existing browser session (used once up-front); only a
+  // cookie that differs from it is a fresh sign-in captured afterwards.
+  const pendingCookieBaselineRef = useRef('');
 
   // Campaign form
   const [company, setCompany] = useState(() => cleanCompanyName(searchParams.get('company') || ''));
@@ -705,9 +709,6 @@ export default function LinkedInAutomation() {
   const accountLoading = !accountLoaded && !accountError;
 
   const flash = (type, text) => notify(type, text);
-  const [loginFrameSrc, setLoginFrameSrc] = useState('');
-  const [loginTypeText, setLoginTypeText] = useState('');
-  const [loginInputBusy, setLoginInputBusy] = useState(false);
 
   const connectWithCookieValue = async (cookieValue, options = {}) => {
     const result = await api.connectLinkedInCookie(userId, cookieValue, { freshLogin: options.freshLogin === true });
@@ -846,7 +847,8 @@ export default function LinkedInAutomation() {
       // Hamzooh account.
       const freshCapture = data.switched === true;
       const alreadySignedIn = data.alreadySignedIn === true;
-      if (data.ok && data.liAt && (freshCapture || alreadySignedIn)) {
+      const usableAlreadySignedIn = alreadySignedIn && data.liAt !== pendingCookieBaselineRef.current;
+      if (data.ok && data.liAt && (freshCapture || usableAlreadySignedIn)) {
         if (lastCapturedCookieRef.current === data.liAt) return;
         lastCapturedCookieRef.current = data.liAt;
         try {
@@ -872,12 +874,34 @@ export default function LinkedInAutomation() {
     return () => window.removeEventListener('message', onCookieSync);
   }, [userId]);
 
-  // Fallback only for deployments where the server cannot launch Chrome at all.
-  // The normal Connect flow opens a dedicated Chrome window on the automation
-  // profile, not a tab in the user's own browser.
-  const connectViaBrowserTabFallback = async (reason = '') => {
+  // Connect opens LinkedIn login in a new browser window/tab (the user's own
+  // browser) — never an in-page screen mirror. The Hamzooh Apply extension
+  // watches that tab, captures the session after sign-in and links it to this
+  // account automatically.
+  const openLinkedInLoginWindow = async () => {
+    pendingCookieBaselineRef.current = '';
     if (extensionPresent()) {
-      const ext = await startExtensionLinkedInLogin();
+      // This browser may already be signed in to LinkedIn. Use that session
+      // right away instead of opening a login tab and waiting for a cookie
+      // change that will never happen. The server still refuses a LinkedIn
+      // account that is already connected to another Hamzooh account.
+      const existing = await readExtensionLinkedInCookie();
+      if (existing.ok && existing.liAt) {
+        try {
+          await connectWithCookieValue(existing.liAt);
+          return;
+        } catch (err) {
+          if (isIdentityReuseError(err?.message)) {
+            flash('err', err.message);
+            return;
+          }
+          // Saved browser cookie was rejected (expired / invalid). Remember it
+          // as the baseline so the sign-in flow below waits for a new one.
+          pendingCookieBaselineRef.current = existing.liAt;
+        }
+      }
+      let ext = { ok: false };
+      try { ext = await startExtensionLinkedInLogin(); } catch { ext = { ok: false }; }
       if (ext.ok) {
         if (ext.outdated) {
           flash(
@@ -887,23 +911,64 @@ export default function LinkedInAutomation() {
           return;
         }
         setBrowserSignedIn(Boolean(ext.signedIn));
-        flash(
-          'info',
-          ext.signedIn
-            ? 'A LinkedIn login tab opened. This browser is already signed in to a LinkedIn account — sign out of LinkedIn in that tab if it is not the account for this Hamzooh login, then sign in. Hamzooh connects automatically once you do. To link the signed-in account on purpose, use “Use signed-in session”.'
-            : 'LinkedIn login opened in a new tab. Sign in there — Hamzooh will connect automatically.',
-        );
+        setConnectPending(true);
+        flash('info', 'LinkedIn login opened in a new browser window. Sign in there — Hamzooh connects automatically.');
         return;
       }
     }
     const opened = openLinkedInLoginTab();
-    flash(
-      opened ? 'info' : 'err',
-      opened
-        ? `${reason ? `${reason} ` : ''}LinkedIn login opened in a new tab. Sign in with the account for this Hamzooh login, then reload the Hamzooh Apply extension and click Connect LinkedIn again.`
-        : (reason || 'Could not open the LinkedIn login window. Allow pop-ups for this site, then try again.'),
-    );
+    if (opened) {
+      setConnectPending(true);
+      setBrowserSignedIn(true);
+      flash(
+        'info',
+        'LinkedIn login opened in a new browser window. Sign in with the account for this Hamzooh login, then reload the Hamzooh Apply extension and click “Use signed-in session”.',
+      );
+      return;
+    }
+    flash('err', 'Could not open the LinkedIn login window. Allow pop-ups for this site, then try again.');
   };
+
+  // Client-side cookie watcher: while waiting for a fresh sign-in, ask the
+  // extension for the current li_at every couple of seconds. This works even
+  // if the extension's background watcher was stopped or is an older build —
+  // the login tab is already open, so the moment LinkedIn sets a new cookie
+  // the account connects automatically.
+  useEffect(() => {
+    if (!connectPending || !userId) return undefined;
+    if (!extensionPresent()) return undefined;
+    let alive = true;
+    let timer = null;
+    const schedule = () => {
+      if (!alive) return;
+      timer = setTimeout(check, 2000);
+    };
+    const check = async () => {
+      if (!alive) return;
+      try {
+        const res = await readExtensionLinkedInCookie();
+        if (!alive || !res.ok || !res.liAt) return;
+        if (res.liAt === pendingCookieBaselineRef.current) return;
+        if (lastCapturedCookieRef.current === res.liAt) return;
+        lastCapturedCookieRef.current = res.liAt;
+        await connectWithCookieValue(res.liAt, { freshLogin: true });
+        return;
+      } catch (err) {
+        lastCapturedCookieRef.current = '';
+        if (alive) {
+          setConnectPending(false);
+          flash('err', err.message || 'Could not connect LinkedIn from the login tab.');
+        }
+        return;
+      }
+      schedule();
+    };
+    schedule();
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [connectPending, userId]);
 
   const handleConnect = async () => {
     if (!userId) {
@@ -913,39 +978,7 @@ export default function LinkedInAutomation() {
       setTimeout(() => window.location.assign('/auth'), 1200);
       return;
     }
-
-    // Always use the backend's dedicated automation Chrome profile first. It
-    // opens a separate Chrome window (sessions/<userId>/.chrome-data) — the
-    // exact profile campaigns use. Opening a tab in the user's normal browser
-    // only signs in that browser (where they may already be logged in) and
-    // leaves the automation profile logged out, so campaigns fail.
-    try {
-      const result = await api.connectLinkedIn(userId);
-      if (result.status === 'connected') {
-        setLiAccount(result.account);
-        setConnectPending(false);
-        setBrowserSignedIn(false);
-        flash('ok', `LinkedIn already connected as ${result.account?.memberName || 'LinkedIn Member'}.`);
-      } else {
-        setConnectPending(true);
-        flash('info', 'LinkedIn login window opened in a new Chrome browser. Sign in with your own account — 2FA is supported.');
-      }
-    } catch (err) {
-      if (isIdentityReuseError(err?.message)) {
-        flash('err', err.message);
-        return;
-      }
-      const message = String(err?.message || '');
-      // A running campaign is not a reason to open a browser-tab login: the
-      // user must stop it before connecting.
-      if (/stop the running (?:referral )?campaign/i.test(message)) {
-        flash('err', message);
-        return;
-      }
-      // Only fall back to the browser tab when the server genuinely cannot
-      // open Chrome (e.g. a headless deployment with no browser installed).
-      await connectViaBrowserTabFallback(message || 'Could not open the server login window.');
-    }
+    await openLinkedInLoginWindow();
   };
 
   // A stale session still looks "connected" to the account file, so the login
@@ -962,86 +995,6 @@ export default function LinkedInAutomation() {
       flash('err', err.message || 'Could not reconnect LinkedIn.');
       await loadAccount();
     }
-  };
-
-  useEffect(() => {
-    if (!pending || !userId) {
-      setLoginFrameSrc('');
-      return undefined;
-    }
-    let alive = true;
-    let timer = null;
-    let lastBlobUrl = '';
-    const tick = async () => {
-      if (!alive) return;
-      try {
-        const res = await fetch(`${api.linkedInLoginFrameUrl(userId)}&t=${Date.now()}`, {
-          cache: 'no-store',
-        });
-        if (!alive) return;
-        if (res.status === 200) {
-          const blob = await res.blob();
-          if (!alive) return;
-          const nextUrl = URL.createObjectURL(blob);
-          if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
-          lastBlobUrl = nextUrl;
-          setLoginFrameSrc(nextUrl);
-        }
-      } catch { /* retry next tick */ }
-      if (alive) timer = setTimeout(tick, 650);
-    };
-    tick();
-    return () => {
-      alive = false;
-      if (timer) clearTimeout(timer);
-      if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
-    };
-  }, [pending, userId]);
-
-  const refreshLoginFrameNow = async () => {
-    if (!userId) return;
-    setTimeout(async () => {
-      try {
-        const res = await fetch(`${api.linkedInLoginFrameUrl(userId)}&t=${Date.now()}`, { cache: 'no-store' });
-        if (res.status === 200) {
-          const blob = await res.blob();
-          setLoginFrameSrc(URL.createObjectURL(blob));
-        }
-      } catch { /* ignore */ }
-    }, 180);
-  };
-
-  const handleLoginFrameClick = async (event) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
-    try {
-      await api.sendLinkedInLoginInput({ userId, kind: 'click', x, y });
-      refreshLoginFrameNow();
-    } catch { /* ignore transient */ }
-  };
-
-  const handleSendLoginText = async (pressEnter = false) => {
-    if (!loginTypeText) return;
-    setLoginInputBusy(true);
-    try {
-      await api.sendLinkedInLoginInput({ userId, kind: 'type', text: loginTypeText });
-      if (pressEnter) await api.sendLinkedInLoginInput({ userId, kind: 'key', key: 'Enter' });
-      setLoginTypeText('');
-      refreshLoginFrameNow();
-    } catch (err) {
-      flash('err', err.message || 'Could not send input to LinkedIn browser.');
-    } finally {
-      setLoginInputBusy(false);
-    }
-  };
-
-  const handleSendLoginKey = async (key) => {
-    try {
-      await api.sendLinkedInLoginInput({ userId, kind: 'key', key });
-      refreshLoginFrameNow();
-    } catch { /* ignore */ }
   };
 
   const handleCancelConnect = async () => {
@@ -1358,8 +1311,9 @@ export default function LinkedInAutomation() {
                 <>
                   <strong>Finish signing in to LinkedIn</strong>
                   <small>
-                    Chrome is open for your profile and a live copy is shown below. Log in with your
-                    own account — 2FA is supported and your password never reaches this dashboard.
+                    LinkedIn login opened in a new browser window. Sign in there with your own
+                    account — 2FA is supported and your password never reaches this dashboard.
+                    This page updates automatically once you finish.
                   </small>
                   <div className="liq-session-meta">
                     <span><Loader2 className="spin" size={11} /> Waiting for your LinkedIn login</span>
@@ -1405,6 +1359,17 @@ export default function LinkedInAutomation() {
                   <button type="button" className="liq-btn" onClick={handleConnect}>
                     <ExternalLink size={13} /> Reopen window
                   </button>
+                  {browserSignedIn && (
+                    <button
+                      type="button"
+                      className="liq-btn"
+                      onClick={handleUseBrowserSession}
+                      disabled={cookieBusy}
+                      title="Link the LinkedIn account already signed in to this browser"
+                    >
+                      <ShieldCheck size={13} /> Use signed-in session
+                    </button>
+                  )}
                   <button type="button" className="liq-btn subtle" onClick={handleCancelConnect}>
                     Cancel
                   </button>
@@ -1431,91 +1396,6 @@ export default function LinkedInAutomation() {
               )}
             </div>
           </section>
-
-          {pending && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="LinkedIn Sign-In Browser"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 9999,
-                background: 'rgba(15, 23, 42, 0.65)',
-                backdropFilter: 'blur(4px)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: 20,
-              }}
-            >
-              <section
-                className="liq-cookie"
-                style={{
-                  width: '100%',
-                  maxWidth: 880,
-                  margin: 0,
-                  background: '#ffffff',
-                  borderRadius: 16,
-                  padding: 18,
-                  boxShadow: '0 24px 64px rgba(15, 23, 42, 0.35)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12 }}>
-                  <label style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>
-                    Sign in to LinkedIn (click any field below, then type)
-                  </label>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" className="liq-btn subtle" onClick={refreshLoginFrameNow}>
-                      <RefreshCw size={12} /> Refresh
-                    </button>
-                    <button type="button" className="liq-btn subtle" onClick={handleCancelConnect} aria-label="Close LinkedIn login">
-                      <X size={14} /> Close
-                    </button>
-                  </div>
-                </div>
-                <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid #e2e8f0', background: '#0f172a', minHeight: 320, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  {loginFrameSrc ? (
-                    <img
-                      src={loginFrameSrc}
-                      alt="Interactive LinkedIn login browser"
-                      onClick={handleLoginFrameClick}
-                      style={{ width: '100%', maxHeight: 540, objectFit: 'contain', display: 'block', cursor: 'pointer' }}
-                    />
-                  ) : (
-                    <div style={{ color: '#cbd5e1', fontSize: 13, padding: 24 }}>Starting Chrome LinkedIn login window…</div>
-                  )}
-                </div>
-                <div className="liq-cookie-row" style={{ marginTop: 10 }}>
-                  <input
-                    value={loginTypeText}
-                    onChange={(event) => setLoginTypeText(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        handleSendLoginText(true);
-                      }
-                    }}
-                    placeholder="Click a field above, then type email / password / 2FA code here and press Enter…"
-                    disabled={loginInputBusy}
-                    autoComplete="off"
-                  />
-                  <button type="button" className="liq-btn primary" onClick={() => handleSendLoginText(false)} disabled={loginInputBusy || !loginTypeText}>
-                    Type
-                  </button>
-                  <button type="button" className="liq-btn" onClick={() => handleSendLoginKey('Enter')}>
-                    Enter
-                  </button>
-                  <button type="button" className="liq-btn subtle" onClick={() => handleSendLoginKey('Tab')}>
-                    Tab
-                  </button>
-                  <button type="button" className="liq-btn subtle" onClick={() => handleSendLoginKey('Backspace')}>
-                    Backspace
-                  </button>
-                </div>
-              </section>
-            </div>
-          )}
 
           {actionMsg && (
             <div className={`liq-flash ${actionMsg.type}`} role="status">

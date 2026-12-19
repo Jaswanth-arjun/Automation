@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  linkedInCompanyDomainsFromEvidence,
+  readLinkedInCompanyDomains,
+} from '../lib/linkedin-company-domains.js';
+
+test('company domain evidence is normalised, deduped and filtered', () => {
+  const domains = linkedInCompanyDomainsFromEvidence({
+    hrefs: [
+      'https://www.drivetrain.ai/',
+      'https://drivetrain.ai/about',
+      'https://www.linkedin.com/redir/redirect?url=https%3A%2F%2Fdrivetrain.ai%2F',
+      'https://www.acme.io/careers',
+      'https://abcd.keka.com/careers',
+      'https://twitter.com/drivetrainai',
+    ],
+    texts: ['drivetrain.ai', 'WWW.DRIVETRAIN.AI'],
+    jsonUrls: ['https://drivetrain.ai/?trk=abc', 'https://media.licdn.com/logo.png'],
+  });
+  assert.deepEqual(domains, ['drivetrain.ai', 'acme.io']);
+});
+
+test('a company page with a LinkedIn redirect or embedded JSON website is still read', async () => {
+  const evidence = { hrefs: ['https://www.drivetrain.ai/?trk=x'], texts: [], jsonUrls: [] };
+  const page = { evaluate: async () => evidence };
+  assert.deepEqual(await readLinkedInCompanyDomains(page), ['drivetrain.ai']);
+});
+
+test('a failing page read retries once and then reports no domains', async () => {
+  let calls = 0;
+  const page = {
+    evaluate: async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('Execution context was destroyed');
+      return { hrefs: ['https://drivetrain.ai'], texts: [], jsonUrls: [] };
+    },
+  };
+  assert.deepEqual(await readLinkedInCompanyDomains(page), ['drivetrain.ai']);
+  assert.equal(calls, 2);
+});
+
+function fakeCompanyPage({ candidates = [], about = {} }) {
+  let currentUrl = '';
+  return {
+    url: () => currentUrl,
+    async goto(url) {
+      currentUrl = url;
+    },
+    async waitForFunction() {
+      return true;
+    },
+    async evaluate(fn) {
+      const source = typeof fn === 'function' ? fn.toString() : String(fn);
+      if (source.includes('createTreeWalker')) {
+        const match = currentUrl.match(/\/company\/([^/]+)\/about/);
+        const slug = match ? decodeURIComponent(match[1]) : '';
+        return about[slug] || { hrefs: [], texts: [], jsonUrls: [] };
+      }
+      if (source.includes('skipSlugs')) {
+        return candidates;
+      }
+      if (source.includes('data-entity-urn')) {
+        const match = currentUrl.match(/\/company\/([^/]+)\/about/);
+        const slug = match ? decodeURIComponent(match[1]) : '';
+        return about[`${slug}:id`] || '';
+      }
+      // Heading-readiness check.
+      return true;
+    },
+  };
+}
+
+test('resolveLinkedInCompanyId checks the website on the company about page, not the search page', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const page = fakeCompanyPage({
+    candidates: [{ slug: 'drivetrain', id: '', matches: true }],
+    about: {
+      drivetrain: {
+        hrefs: [],
+        texts: [],
+        jsonUrls: ['https://www.drivetrain.ai/?trk=organization_guest_main-feed-card'],
+      },
+      'drivetrain:id': '27039067',
+    },
+  });
+  const id = await resolveLinkedInCompanyId(page, 'Drivetrain', { companyDomain: 'drivetrain.ai' });
+  assert.equal(id, '27039067');
+});
+
+test('resolveLinkedInCompanyId rejects a same-named company whose about page lists another website', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const page = fakeCompanyPage({
+    candidates: [{ slug: 'otherdrivetrain', id: '', matches: true }],
+    about: {
+      otherdrivetrain: {
+        hrefs: ['https://someoneelse.com/'],
+        texts: [],
+        jsonUrls: [],
+      },
+      'otherdrivetrain:id': '111',
+    },
+  });
+  const id = await resolveLinkedInCompanyId(page, 'Drivetrain', { companyDomain: 'drivetrain.ai' });
+  assert.equal(id, '');
+});
+
+test('resolveLinkedInCompanyId uses the id from the search card when the about page id is not exposed', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const page = fakeCompanyPage({
+    candidates: [{ slug: 'drivetrain', id: '27039067', matches: true }],
+    about: {
+      drivetrain: {
+        hrefs: [],
+        texts: ['drivetrain.ai'],
+        jsonUrls: [],
+      },
+    },
+  });
+  const id = await resolveLinkedInCompanyId(page, 'Drivetrain', { companyDomain: 'drivetrain.ai' });
+  assert.equal(id, '27039067');
+});
+
+test('resolveLinkedInCompanyId still returns a company id when no domain is required', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const page = fakeCompanyPage({
+    candidates: [{ slug: 'drivetrain', id: '27039067', matches: true }],
+    about: {
+      drivetrain: { hrefs: ['https://www.drivetrain.ai/'], texts: [], jsonUrls: [] },
+      'drivetrain:id': '27039067',
+    },
+  });
+  assert.equal(await resolveLinkedInCompanyId(page, 'Drivetrain', {}), '27039067');
+});
