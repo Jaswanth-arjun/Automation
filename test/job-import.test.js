@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { structureJobDescription, buildJobDraft } from '../lib/job-import.js';
+import { structureJobDescription, buildJobDraft, isSingleJobPosting, isGenericListingTitle, extractJobDescriptionContainerHtml } from '../lib/job-import.js';
 import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from '../landing-page/src/lib/jobIdentity.js';
 
 const ORACLE_PAGE = [
@@ -423,5 +423,72 @@ test('job board page keeps only the posting and structures it cleanly', () => {
   assert.ok(output.includes('## Growth Path'), 'a labelled section heading must be formatted');
   assert.ok(output.includes('## Why Join Canonical?'), 'a bulleted section label must become a heading');
   assert.ok(!output.includes('## Salary'), 'promo metadata must not become a section heading');
+});
+
+// Keka career pages put the posting in server-rendered HTML with their own
+// labels ("The Opportunity", "What You'll Achieve", "What You'll Bring") and no
+// JSON-LD. They are real single-job pages even without the usual
+// "Responsibilities / Qualifications" wording.
+const KEKA_POSTING_TEXT = [
+  '• Title: Software Engineering Intern - (Client / Mobile - Android, iOS)',
+  '• Department: Technology / Mobile Engineering',
+  '• Eligibility: Final-year students or recent graduates (B.Tech / B.E. / MCA or equivalent)',
+  'The Opportunity',
+  'Nudge is building India’s commerce rewards platform. As a Client Intern, you will build features in this app alongside our mobile engineers.',
+  'What You’ll Achieve',
+  '• Build screens and flows for bill scanning, account linking, rewards and in-app games.',
+  '• Integrate with backend REST APIs, handle networking, caching and offline behaviour.',
+  'What You’ll Bring',
+  '• Hands-on experience building apps on at least one mobile platform: Android (Kotlin/Java), iOS (Swift).',
+  '• Strong fundamentals in Data Structures and Algorithms, and familiarity with Git.',
+  'Why You’ll Love Working Here',
+  '• Direct Mentorship: Work closely with the engineers who built the app.',
+].join('\n');
+
+test('single-job detection accepts Keka-style postings without classic section labels', () => {
+  assert.equal(isSingleJobPosting({
+    title: 'Software Engineering Intern - Client (Mobile)',
+    description: KEKA_POSTING_TEXT,
+    url: 'https://nudge.keka.com/careers/jobdetails/94987',
+  }), true);
+  const draft = buildJobDraft({
+    posting: { title: 'Software Engineering Intern - Client (Mobile)', company: 'Nudge', description: KEKA_POSTING_TEXT },
+    meta: { title: 'Software Engineering Intern - Client (Mobile)', company: 'Nudge', location: 'Bengaluru' },
+    openUrl: 'https://nudge.keka.com/careers/jobdetails/94987',
+  });
+  assert.equal(draft.title, 'Software Engineering Intern - Client (Mobile)');
+  assert.equal(draft.company, 'Nudge');
+  assert.ok(draft.description.includes('Build screens and flows for bill scanning'), 'the posting body must survive');
+});
+
+test('careers listing titles are rejected while real role titles stay accepted', () => {
+  assert.equal(isGenericListingTitle('Careers at Nudge'), true);
+  assert.equal(isGenericListingTitle('Nudge Careers'), true);
+  assert.equal(isGenericListingTitle('Open Positions | Nudge'), true);
+  assert.equal(isGenericListingTitle('Jobs'), true);
+  assert.equal(isGenericListingTitle('Software Engineering Intern - Client (Mobile)'), false);
+  assert.equal(isGenericListingTitle('Software Engineering Intern - Careers'), false);
+  assert.equal(isSingleJobPosting({
+    title: 'Careers at Nudge',
+    description: `Open positions at Nudge. ${'Join our team and apply for our open roles today. '.repeat(12)}`,
+    url: 'https://nudge.keka.com/careers',
+  }), false);
+});
+
+test('job description container extraction reads nested posting markup without page chrome', () => {
+  const body = 'Build screens and flows for bill scanning, account linking, rewards and in-app games. '.repeat(4);
+  const html = `<!doctype html><html><body>
+    <header><a href="/careers">Home</a><h1>Software Engineering Intern</h1></header>
+    <div class="job-description-container kch-description-color">
+      <ul><li><strong>Title:</strong> Software Engineering Intern</li></ul>
+      <div><h3>The Opportunity</h3><p>${body}</p><div><span>Nested posting content.</span></div></div>
+    </div>
+    <footer><a href="/careers">View all job openings</a></footer>
+  </body></html>`;
+  const inner = extractJobDescriptionContainerHtml(html);
+  assert.ok(inner.includes('Build screens and flows for bill scanning'), 'posting text must be extracted');
+  assert.ok(inner.includes('Nested posting content'), 'nested elements must stay inside the container');
+  assert.ok(!inner.includes('View all job openings'), 'footer must not be included');
+  assert.ok(!inner.includes('Home'), 'header must not be included');
 });
 

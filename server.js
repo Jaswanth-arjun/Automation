@@ -44,7 +44,7 @@ import { renderCoverLetterPdf } from './lib/cover-letter-pdf.js';
 import { buildCoverLetterContext, coverLetterPrompt, fallbackCoverLetter, withFullText } from './lib/cover-letter.js';
 import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, keywordMatches, parseModelJson, validateTailoredResume, filterSkillsToJobRequirements } from './lib/job-analysis.js';
 import { calculateAtsScore, analyzeJobRequirements, SKILL_CATALOG } from './landing-page/src/lib/atsScore.js';
-import { buildJobDraft, cleanJobDescriptionText, structureJobDescription } from './lib/job-import.js';
+import { buildJobDraft, cleanJobDescriptionText, structureJobDescription, extractJobDescriptionContainerHtml, isSingleJobPosting } from './lib/job-import.js';
 import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from './landing-page/src/lib/jobIdentity.js';
 import { referralGreetingName, buildReferralMatchReasons } from './landing-page/src/lib/referralEmail.js';
 import { remember, hashKey } from './lib/job-cache.js';
@@ -593,11 +593,12 @@ app.post('/api/jobs/import', async (req, res) => {
       return res.status(422).json({ error: 'The description on that page could not be read. Paste it manually instead.' });
     }
     const titleText = draft.title.trim();
-    const genericTitle = /^(?:careers?|jobs?|job\s*(?:search|board|openings?)|home|open\s+positions?|search\s+results?)$/i.test(titleText)
-      || /\b(?:careers?|jobs?|job\s*board|open\s+positions?|job\s*search)$/i.test(titleText)
-      || /\bcareers?\b/i.test(titleText);
-    const sectionSignals = (draft.description.match(/responsibilit|requirement|qualification|what\s+you(?:'|’)?ll\s+do|about\s+the\s+(?:role|job)|job\s+description|skills/i) || []).length;
-    if (genericTitle || sectionSignals === 0) {
+    if (!isSingleJobPosting({
+      title: titleText,
+      sourceTitle: fetched.meta?.title || '',
+      description: draft.description,
+      url: targetUrl,
+    })) {
       return res.status(422).json({
         error: 'That link opened a careers listing rather than a single job. Open the job and copy its own address (the one with the job title).',
       });
@@ -2714,8 +2715,11 @@ function extractJobMetadata(html, rawUrl, plainText = '', domLogo = '') {
 
     // 3) Title candidates, in priority order (covers SPA shells like mynexthire).
     const candidates = [];
+    const pushCandidate = (value, source = 'text') => {
+      if (value) candidates.push({ value, source });
+    };
     const ogTitle = metaContent(html, ['og:title', 'twitter:title']);
-    if (ogTitle) candidates.push(ogTitle);
+    if (ogTitle) pushCandidate(ogTitle, 'meta');
     // JSON-LD: "jobTitle" / "title" / "name"
     const ldBlocks = [...String(html).matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
     for (const block of ldBlocks) {
@@ -2724,7 +2728,7 @@ function extractJobMetadata(html, rawUrl, plainText = '', domLogo = '') {
         const items = Array.isArray(json) ? json : [json];
         for (const item of items) {
           const t = item?.jobTitle || item?.title || (typeof item?.name === 'string' && item.name);
-          if (t && String(t).length < 120) candidates.push(String(t));
+          if (t && String(t).length < 120) pushCandidate(String(t), 'jsonld');
           const hiringOrg = item?.hiringOrganization?.name;
           if (hiringOrg && !company) company = String(hiringOrg).trim();
         }
@@ -2734,29 +2738,35 @@ function extractJobMetadata(html, rawUrl, plainText = '', domLogo = '') {
     const nextData = html.match(/<script[^>]*id=["']__NEXT_DATA__["'[^>]*>([\s\S]*?)<\/script>/i);
     if (nextData?.[1]) {
       const m = nextData[1].match(/"(?:jobTitle|title|job_title|positionName)"\s*:\s*"([^"]{3,100})"/);
-      if (m?.[1]) candidates.push(m[1]);
+      if (m?.[1]) pushCandidate(m[1], 'state');
     }
     const anyJobKey = html.match(/"(?:jobTitle|job_title|positionName)"\s*:\s*"([^"]{3,100})"/);
-    if (anyJobKey?.[1]) candidates.push(anyJobKey[1]);
+    if (anyJobKey?.[1]) pushCandidate(anyJobKey[1], 'state');
     const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-    if (h1?.[1]) candidates.push(h1[1]);
+    if (h1?.[1]) pushCandidate(h1[1], 'h1');
     const h2job = html.match(/<h2[^>]*>([^<]{4,100}(?:Intern|Engineer|Developer|Manager|Executive|Analyst|Designer|Specialist|Lead|Associate)[^<]{0,40})<\/h2>/i);
-    if (h2job?.[1]) candidates.push(h2job[1]);
+    if (h2job?.[1]) pushCandidate(h2job[1], 'h2');
     const titleTag = html.match(/<title[^>]*>([^<]*)<\/title>/i);
-    if (titleTag?.[1]) candidates.push(titleTag[1]);
+    if (titleTag?.[1]) pushCandidate(titleTag[1], 'title');
     // Plain-text pattern: "Agentic AI Intern" + "ID: 7189 | Fresher | Bengaluru"
     const textBlob = String(plainText || '');
     const idLine = textBlob.match(/^([A-Z][A-Za-z0-9&+\-./ ]{3,80})\s*\n\s*ID\s*:/m);
-    if (idLine?.[1]) candidates.push(idLine[1]);
+    if (idLine?.[1]) pushCandidate(idLine[1], 'text');
 
     for (const cand of candidates) {
-      const cleaned = cleanTitleText(cand);
+      const cleaned = cleanTitleText(cand.value);
       if (!cleaned || cleaned.length < 3 || cleaned.length > 110) continue;
       if (/^(home|jobs|careers|job search|back to jobs)$/i.test(cleaned)) continue;
-      let t = cleaned;
-      if (t.includes(' - ')) t = t.split(' - ')[0].trim();
-      else if (t.includes(' | ')) t = t.split(' | ')[0].trim();
-      else if (/\s+at\s+/i.test(t)) t = t.split(/\s+at\s+/i)[0].trim();
+      // An h1 is the posting's own heading ("Software Engineering Intern -
+      // Client (Mobile)"), so keep role qualifiers instead of cutting at the
+      // first dash. Metadata/title tags usually carry "Role - Company" and are
+      // trimmed to the first segment below.
+      let t = cand.source === 'h1' ? cleanRoleTitle(cleaned) : cleaned;
+      if (cand.source !== 'h1') {
+        if (t.includes(' - ')) t = t.split(' - ')[0].trim();
+        else if (t.includes(' | ')) t = t.split(' | ')[0].trim();
+        else if (/\s+at\s+/i.test(t)) t = t.split(/\s+at\s+/i)[0].trim();
+      }
       if (t.length >= 3) { title = t; break; }
     }
 
@@ -2890,6 +2900,7 @@ async function fetchJobTextUncached(url) {
         return {
           domLogo,
           jobBody: pickBody([
+            '.job-description-container',
             '.show-more-less-html__markup',
             '.description__text',
             '.jobs-description__content',
@@ -2995,12 +3006,14 @@ async function fetchJobTextUncached(url) {
     // describes the job better than the page markup does.
     const jsonLdHtml = extractJobPostingDescriptionHtml(html);
     const jsonLdText = jsonLdHtml ? htmlToLines(decodeEntities(jsonLdHtml)).slice(0, 30000) : '';
-    // A dedicated job-body container (LinkedIn's .show-more-less-html__markup,
-    // common ATS description wrappers) is the posting itself. Prefer it over the
-    // full page, which also carries navigation, sign-in prompts and job lists.
+    // A dedicated job-body container (Keka's .job-description-container,
+    // LinkedIn's .show-more-less-html__markup, common ATS description wrappers)
+    // is the posting itself. Prefer it over the full page, which also carries
+    // navigation, sign-in prompts and job lists.
+    const staticJobBodyHtml = jobBody?.html ? '' : extractJobDescriptionContainerHtml(html);
     const containerText = jobBody?.html
       ? htmlToLines(jobBody.html)
-      : String(jobBody?.text || '').trim();
+      : (staticJobBodyHtml ? htmlToLines(staticJobBodyHtml) : String(jobBody?.text || '').trim());
     const useContainer = containerText.length >= 300 && proseScore(containerText) >= 2;
     // A valid JobPosting JSON-LD carries the posting's own copy. Job boards and
     // aggregator pages wrap the same posting in navigation, promo blocks and
