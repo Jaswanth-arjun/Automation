@@ -14,6 +14,7 @@ import { adminJobStore } from '../lib/adminJobStore';
 import { profileStore, applicationStore, reconcileSubmittedApplications, reconcileDetectedSubmissions } from '../lib/api';
 import { DEMO_JOBS } from '../lib/mockData';
 import { calculateMatchScore } from '../lib/matchScore';
+import { compareByMatchScore } from '../lib/jobRanking';
 import { useAuth } from '../lib/auth';
 import './Applications.css';
 
@@ -193,6 +194,7 @@ export default function Applications() {
     });
     // Re-score each tracked job with the same engine as Top Matches / Jobs so the
     // tracker can never show a stale number from when the resume was accepted.
+    // Applications are ordered by the refreshed job match score descending.
     const profile = profileStore.get() || {};
     const allJobs = [...adminJobStore.getWithFreshDates(), ...DEMO_JOBS];
     const userId = user?.id || user?.email || 'anon';
@@ -220,7 +222,7 @@ export default function Applications() {
         companyLogoUrl: job.companyLogoUrl || job.logo || '',
         logoLink: job.applyLink || entry.jobUrl || '',
       };
-    });
+    }).sort(compareByMatchScore);
   }, [trackable, statusFilter, query, user]);
 
   const summary = useMemo(() => ({

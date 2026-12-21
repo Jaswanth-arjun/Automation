@@ -768,7 +768,7 @@ test('digest matcher counts jobs by the user local day, ranks eligible matches a
   assert.equal(empty.strongMatchCount, 0);
 });
 
-test('digest orders explicit batch matches first, then remaining eligible matches; mismatched batch is excluded', () => {
+test('digest orders eligible matches strictly by job match score descending; mismatched batch is excluded', () => {
   const now = new Date('2026-12-17T04:00:00.000Z');
   const base = {
     company: 'Acme',
@@ -813,12 +813,12 @@ test('digest orders explicit batch matches first, then remaining eligible matche
   assert.equal(digest.graduationYears.includes(2026), true);
   assert.equal(digest.matchedCount, 2);
   assert.equal(digest.batchMatchCount, 1);
-  assert.equal(digest.topMatches[0].jobId, 'job_batch_lower');
-  assert.equal(digest.topMatches[0].batchMatch, true);
-  assert.equal(digest.remainingMatches[0].jobId, 'job_generic_higher');
-  assert.equal(digest.remainingMatches[0].batchMatch, false);
+  assert.equal(digest.topMatches[0].jobId, 'job_generic_higher');
+  assert.equal(digest.topMatches[0].batchMatch, false);
+  assert.equal(digest.remainingMatches[0].jobId, 'job_batch_lower');
+  assert.equal(digest.remainingMatches[0].batchMatch, true);
   assert.equal(digest.remainingMatches.some((m) => m.jobId === 'job_batch_mismatch'), false);
-  assert.ok(digest.topMatches[0].score < digest.remainingMatches[0].score, 'batch match must outrank a higher generic score');
+  assert.ok(digest.topMatches[0].score > digest.remainingMatches[0].score, 'higher job match score must rank first even for a newer/batch role');
 });
 
 test('digest day boundary follows the requested timezone', () => {
@@ -892,7 +892,7 @@ test('digest email contains counts and apply-flow links that escape HTML', () =>
   assert.equal(digestEmail.applyFlowUrl('abc', { baseUrl: 'https://app.example/', dayKey: '2026-12-17' }), 'https://app.example/dashboard/apply/abc?utm_source=job_digest&utm_medium=email&utm_campaign=daily_fresher_digest&utm_date=2026-12-17');
 });
 
-test('shared dashboard ranking puts batch matches first, then eligible score order, and excludes mismatched batches', () => {
+test('shared dashboard ranking is score-descending for all eligible jobs, newer breaks ties, and mismatched batches are excluded', () => {
   assert.deepEqual(jobRanking.extractProfileGraduationYears({ batch: '2026', education: [{ graduationYear: '2024' }] }), [2024, 2026]);
   assert.deepEqual(jobRanking.extractProfileGraduationYears({ batch: '2026' }), [2026]);
   assert.deepEqual(jobMatch.parseGraduationYears('Open to 2025/2026/2027 batch'), [2025, 2026, 2027]);
@@ -936,13 +936,37 @@ test('shared dashboard ranking puts batch matches first, then eligible score ord
   }));
   const ranked = jobRanking.rankMatchedJobs(scored, profile);
   assert.equal(ranked.length, 2);
-  assert.equal(ranked[0].id, 'batch_lower');
+  assert.equal(ranked[0].id, 'generic_higher');
   assert.equal(ranked[0].matchRank, 1);
-  assert.equal(ranked[0].batchMatch, true);
-  assert.equal(ranked[1].id, 'generic_higher');
+  assert.equal(ranked[0].batchMatch, false);
+  assert.equal(ranked[1].id, 'batch_lower');
   assert.equal(ranked[1].matchRank, 2);
-  assert.equal(ranked[1].batchMatch, false);
-  assert.ok(ranked[0].matchResult.score < ranked[1].matchResult.score);
+  assert.equal(ranked[1].batchMatch, true);
+  assert.ok(ranked[0].matchResult.score > ranked[1].matchResult.score);
+
+  // Newly posted jobs are ranked by their match score too: a newer, lower
+  // score job never jumps above an older, higher score job. Exact score ties
+  // use the newer posting.
+  const tieOlder = {
+    id: 'tie_older',
+    title: 'Software Engineer - Fresher',
+    company: 'Acme',
+    postedAt: '2026-12-10T02:30:00.000Z',
+    matchResult: { status: 'scored', score: 80 },
+  };
+  const tieNewer = { ...tieOlder, id: 'tie_newer', postedAt: '2026-12-17T02:30:00.000Z' };
+  const newerLower = { ...tieOlder, id: 'newer_lower', postedAt: '2026-12-18T02:30:00.000Z', matchResult: { status: 'scored', score: 40 } };
+  const ordered = jobRanking.rankMatchedJobs([newerLower, tieOlder, tieNewer], {});
+  assert.deepEqual(ordered.map((job) => job.id), ['tie_newer', 'tie_older', 'newer_lower']);
+
+  // Application/activity rows share the same ordering (score descending, then
+  // newer activity), and unscored rows stay below scored rows.
+  const appRows = [
+    { company: 'A', title: 'Support', matchScore: null, lastActivityAt: '2026-12-18T00:00:00.000Z' },
+    { company: 'B', title: 'QA', matchScore: 55, lastActivityAt: '2026-12-17T00:00:00.000Z' },
+    { company: 'C', title: 'Backend', matchScore: 69, lastActivityAt: '2026-12-10T00:00:00.000Z' },
+  ].sort(jobRanking.compareByMatchScore);
+  assert.deepEqual(appRows.map((row) => row.company), ['C', 'B', 'A']);
 
   // A profile that stores only `batch` (no education year) still passes the
   // mandatory graduation-year eligibility check.

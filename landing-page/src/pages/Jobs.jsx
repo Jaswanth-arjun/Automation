@@ -6,7 +6,7 @@ import { DEMO_JOBS } from '../lib/mockData';
 import { adminJobStore } from '../lib/adminJobStore';
 import { profileStore, applicationStore } from '../lib/api';
 import { computeJobScores, getProfileReadiness, getActiveResume } from '../lib/matchScore';
-import { rankMatchedJobs } from '../lib/jobRanking';
+import { rankMatchedJobs, compareByMatchScore } from '../lib/jobRanking';
 import { savedJobsStore } from '../lib/savedJobsStore';
 import { useAuth } from '../lib/auth';
 
@@ -81,7 +81,7 @@ export default function Jobs() {
   }, [profile, resumeTick]);
 
   // Once a profile is ready, show only eligible profile + batch matches in
-  // shared dashboard/email order (batch matches first, then score descending).
+  // shared order (job match score descending, newer jobs break ties).
   const rankedMatches = useMemo(
     () => rankMatchedJobs(scoredJobs, profile || {}),
     [scoredJobs, profile],
@@ -126,8 +126,8 @@ export default function Jobs() {
     const scoredMissing = computeJobScores(profile || {}, missingApplied, {
       userId: user?.id || user?.email || 'anon',
     });
-    // Keep ranked live matches first; closed/removed applied roles stay visible
-    // at the end until they expire for this user.
+    // Keep closed/removed applied roles visible with their refreshed score;
+    // the final match sort below orders every card by score descending.
     return [...decorated, ...scoredMissing];
   }, [baseJobs, appliedJobs, profile, user, resumeTick]);
 
@@ -149,17 +149,9 @@ export default function Jobs() {
     }
 
     if (sortBy === 'match') {
-      if (!profileReady) {
-        // Scored jobs first, highest score first; unscored jobs keep posting order.
-        list = [...list].sort((a, b) => {
-          const aScored = typeof a.matchResult?.score === 'number';
-          const bScored = typeof b.matchResult?.score === 'number';
-          if (aScored !== bScored) return aScored ? -1 : 1;
-          if (aScored && bScored) return b.matchResult.score - a.matchResult.score;
-          return (a.postedDaysAgo ?? 99) - (b.postedDaysAgo ?? 99);
-        });
-      }
-      // When profileReady, baseJobs is already ranked batch-first then score.
+      // Score descending for every card (including newly posted and applied
+      // roles); newer jobs only break exact score ties. Unscored items stay last.
+      list = [...list].sort(compareByMatchScore);
     } else if (sortBy === 'recent') {
       list = [...list].sort((a, b) => (a.postedDaysAgo || 99) - (b.postedDaysAgo || 99));
     }

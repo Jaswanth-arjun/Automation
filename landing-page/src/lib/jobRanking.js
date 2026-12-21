@@ -6,10 +6,10 @@
  *   1. Only jobs the user is eligible for are included (`matchResult.status ===
  *      'scored'`). Jobs that fail graduation-year/experience eligibility or
  *      cannot be scored are not shown as matches.
- *   2. Jobs that explicitly target the user's passed-out/upcoming batch come
- *      first, sorted by score.
- *   3. Remaining eligible jobs follow, also sorted by score.
- *   4. Newer jobs break ties.
+ *   2. Mismatched graduation batches are excluded, including on the digest.
+ *   3. Every remaining eligible job is ordered strictly by job match score
+ *      descending — newly posted jobs never jump ahead of a higher match.
+ *   4. Newer jobs break exact score ties.
  */
 import { parseGraduationYears } from './jobMatch.js';
 import { graduationYearFrom } from './educationYears.js';
@@ -71,21 +71,37 @@ export function batchFitForJob(job, profileOrYears) {
   };
 }
 
-function timestampOf(job) {
-  const raw = job?.postedAt || job?.createdAt || job?.ingestion?.firstSeenAt || 0;
+/** Numeric job match score for a job card, tracker entry or activity row. */
+export function matchScoreOf(job) {
+  const raw = job?.matchResult?.score ?? job?.matchScore;
+  if (raw === null || raw === undefined || raw === '') return null;
+  const score = Number(raw);
+  return Number.isFinite(score) ? score : null;
+}
+
+export function matchTimestampOf(job) {
+  const raw = job?.postedAt
+    || job?.createdAt
+    || job?.ingestion?.firstSeenAt
+    || job?.appliedAt
+    || job?.lastActivityAt
+    || 0;
   const time = new Date(raw).getTime();
   return Number.isFinite(time) ? time : 0;
 }
 
-function scoreOf(job) {
-  const score = Number(job?.matchResult?.score);
-  return Number.isFinite(score) ? score : -1;
-}
-
-function batchTier(fit) {
-  if (fit === 'match') return 2;
-  if (fit === 'open') return 1;
-  return 0;
+/**
+ * Shared user-facing ordering: job match score descending, then newer first.
+ * Items without a numeric score stay below scored items. Works on job cards
+ * (`matchResult.score`), tracker entries and activity rows (`matchScore`).
+ */
+export function compareByMatchScore(a, b) {
+  const aScore = matchScoreOf(a);
+  const bScore = matchScoreOf(b);
+  if (aScore === null && bScore !== null) return 1;
+  if (aScore !== null && bScore === null) return -1;
+  if (aScore !== null && bScore !== null && bScore !== aScore) return bScore - aScore;
+  return matchTimestampOf(b) - matchTimestampOf(a);
 }
 
 /**
@@ -101,13 +117,7 @@ export function rankMatchedJobs(scoredJobs, profileOrYears, { limit = 0 } = {}) 
     .filter((job) => job && job.matchResult?.status === 'scored')
     .map((job) => ({ job, batch: batchFitForJob(job, userYears) }))
     .filter(({ batch }) => batch.fit !== 'mismatch')
-    .sort((a, b) => {
-      const tierDiff = batchTier(b.batch.fit) - batchTier(a.batch.fit);
-      if (tierDiff !== 0) return tierDiff;
-      const scoreDiff = scoreOf(b.job) - scoreOf(a.job);
-      if (scoreDiff !== 0) return scoreDiff;
-      return timestampOf(b.job) - timestampOf(a.job);
-    })
+    .sort((a, b) => compareByMatchScore(a.job, b.job))
     .map(({ job, batch }, index) => ({
       ...job,
       matchResult: {

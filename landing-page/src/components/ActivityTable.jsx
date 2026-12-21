@@ -10,6 +10,7 @@ import {
   activityStore, appBucket, buildActivityRows, fetchActivitySources, norm,
 } from '../lib/activityStore';
 import { timeAgo } from '../lib/timeAgo';
+import { compareByMatchScore } from '../lib/jobRanking';
 import './ActivityTable.css';
 
 const PAGE_SIZE = 8;
@@ -102,7 +103,7 @@ export default function ActivityTable({ jobs = [], matchedCount = 0, onStartOutr
         applyLink: companyJob?.applyLink || companyJob?.sourceUrl || row.app?.jobSnapshot?.applyLink || row.app?.jobUrl || '',
         matchScore: job?.matchResult?.score ?? row.app?.matchScore ?? row.matchScore,
       };
-    });
+    }).sort(compareByMatchScore);
   }, [sources, version, jobs]);
 
   const counts = useMemo(() => ({
