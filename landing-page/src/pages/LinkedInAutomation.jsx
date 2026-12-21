@@ -471,6 +471,9 @@ export default function LinkedInAutomation() {
                   : current
               ));
               notify('ok', `LinkedIn connected as ${data.account.memberName || 'LinkedIn Member'}.`);
+              // The server heals parked campaigns on reconnect; refresh so the
+              // page's campaign state catches up even if the push was missed.
+              refreshData().catch(() => { });
             }
           }
         } else if (type === 'log') {

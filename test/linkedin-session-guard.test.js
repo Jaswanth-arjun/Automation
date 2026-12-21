@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectLinkedInPage, isLinkedInBlocked, classifyLinkedInPageState } from '../lib/linkedin-session-guard.js';
+import { buildLiAtCookie } from '../lib/session-manager.js';
 
 // `dom` is what page.evaluate returns: the markers found on the page.
 function fakePage(url, dom) {
@@ -12,6 +13,21 @@ function fakePage(url, dom) {
 
 const signedIn = { hasNav: true, hasAppShell: true };
 const loading = {};
+
+test('a synced li_at cookie is persisted for the later campaign browser', () => {
+  const now = Date.UTC(2026, 11, 21, 10, 0, 0);
+  const cookie = buildLiAtCookie('  li-at-value  ', { now, ttlDays: 30 });
+  assert.equal(cookie.name, 'li_at');
+  assert.equal(cookie.value, 'li-at-value');
+  assert.equal(cookie.domain, '.linkedin.com');
+  assert.equal(cookie.httpOnly, true);
+  assert.equal(cookie.secure, true);
+  // Without an expiry Chrome treats it as a session cookie and drops it when
+  // the short-lived verification browser closes, so every resume looked like
+  // an expired LinkedIn session.
+  assert.equal(cookie.expires, Math.floor(now / 1000) + 30 * 24 * 60 * 60);
+  assert.ok(cookie.expires > Math.floor(now / 1000));
+});
 
 test('signed-in feed with "security check" words in posts is not a challenge', async () => {
   const page = fakePage('https://www.linkedin.com/feed/', signedIn);

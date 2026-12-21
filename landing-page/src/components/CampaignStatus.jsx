@@ -211,7 +211,15 @@ export default function CampaignStatus({
       if (closed) return;
       try {
         const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        socket = new WebSocket(`${protocol}://${window.location.host}/linkedin-api`);
+        // The socket token scopes campaign pushes to this signed-in account.
+        // Without it the server treats the socket as anonymous and never sends
+        // campaign_update, so the card stayed on a stale "Needs attention"
+        // error even after reconnecting LinkedIn healed the campaign.
+        const wsToken = localStorage.getItem('hamzooh_token')
+          || localStorage.getItem('hamzo_token')
+          || localStorage.getItem('mailmind_token')
+          || '';
+        socket = new WebSocket(`${protocol}://${window.location.host}/linkedin-api${wsToken ? `?token=${encodeURIComponent(wsToken)}` : ''}`);
       } catch {
         return;
       }
@@ -232,6 +240,10 @@ export default function CampaignStatus({
           return;
         }
         setCampaign((current) => (message.type === 'init' && current ? current : incoming));
+        // A fresh server push means the campaign state changed (for example a
+        // reconnect healed a needs_attention error to paused). Drop any local
+        // action error from the previous state so it does not mask the update.
+        if (message.type === 'campaign_update') setError('');
       };
       socket.onclose = () => {
         if (!closed) retry = setTimeout(connect, 5000);
@@ -243,11 +255,9 @@ export default function CampaignStatus({
 
     const poll = setInterval(() => {
       const status = campaignRef.current?.status;
-      // Stop polling if there's a fatal error to prevent crash loops
-      if (status === 'needs_attention' || status === 'failed') {
-        console.log('[CampaignStatus] Stopped polling due to error status:', status);
-        return;
-      }
+      // Keep polling while a campaign is active, including needs_attention:
+      // reconnecting LinkedIn heals that state on the server, and the card must
+      // pick up the paused campaign even if a socket event was missed.
       if (!status || ACTIVE_STATUSES.includes(status)) load();
     }, 7000);
 
