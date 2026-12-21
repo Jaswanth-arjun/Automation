@@ -81,6 +81,22 @@ test('background job failures are captured instead of thrown', async () => {
   assert.match(job.error, /boom/);
 });
 
+test('structured failures keep their status and payload for polling', async () => {
+  bg.resetBackgroundJobs();
+  const started = bg.startBackgroundJob('structured', 'Structured job', async () => ({
+    ok: false,
+    status: 400,
+    payload: { error: 'Provide the candidate resume text for this tailoring request.' },
+  }));
+  assert.equal(started.ok, true);
+  await waitUntil('structured job to finish', () => !bg.isBackgroundJobRunning('structured'));
+  const job = bg.getBackgroundJob('structured');
+  assert.equal(job.running, false);
+  assert.equal(job.ok, false);
+  assert.equal(job.result.status, 400);
+  assert.match(job.result.payload.error, /candidate resume text/i);
+});
+
 test('pipeline admin route answers immediately and exposes pollable job status', async () => {
   bg.resetBackgroundJobs();
   fs.rmSync(feedDir, { recursive: true, force: true });

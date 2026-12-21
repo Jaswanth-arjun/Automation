@@ -24,6 +24,69 @@ export function authHeaders() {
   return token && token !== 'demo_token' ? { Authorization: `Bearer ${token}` } : {};
 }
 
+/**
+ * Cloudflare/proxy error pages are HTML, not JSON. Showing the raw page in the
+ * dashboard looked like a crash ("<!DOCTYPE html>..."), so turn HTML bodies
+ * into a short human message instead.
+ */
+function htmlErrorMessage(text) {
+  const raw = String(text || '');
+  if (!/<(?:!doctype|html|head|body|title|div|h1)\b/i.test(raw)) return '';
+  const title = (raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const heading = (raw.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const label = `${title} ${heading}`;
+  if (/524|timeout|timed out/i.test(label) || /524:\s*A timeout occurred/i.test(raw)) {
+    return 'The server took too long to respond. Please try again in a moment.';
+  }
+  if (/access denied|attention required|just a moment|cloudflare/i.test(label)) {
+    return 'The request was blocked by the server proxy. Refresh the page and try again.';
+  }
+  if (title) return title.slice(0, 180);
+  if (heading) return heading.slice(0, 180);
+  return 'The server returned an HTML error page instead of a JSON response. Please try again.';
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Resume tailoring now runs as a background job (long runs exceed Cloudflare's
+ * request timeout). Poll until it finishes and return the same payload the old
+ * synchronous endpoint returned.
+ */
+async function waitForTailorJob(key) {
+  const deadline = Date.now() + 15 * 60 * 1000;
+  let transientFailures = 0;
+  while (Date.now() < deadline) {
+    try {
+      const data = await apiFetch('', `/api/external-job/tailor/jobs/${encodeURIComponent(key)}`, { cache: 'no-store' });
+      transientFailures = 0;
+      if (!data?.running) {
+        if (data?.result) return data.result;
+        throw new Error('The tailoring job finished without a result. Please try again.');
+      }
+    } catch (err) {
+      const status = Number(err?.status) || 0;
+      const gatewayError = !status || status === 502 || status === 504 || status === 524;
+      if (gatewayError && transientFailures < 5) {
+        transientFailures += 1;
+        await sleep(Math.min(8000, 1500 * transientFailures));
+        continue;
+      }
+      throw err;
+    }
+    await sleep(1500);
+  }
+  throw new Error('Resume tailoring is taking too long. Please try again in a moment.');
+}
+
 export async function apiFetch(baseUrl, path, options = {}) {
   const token = getToken();
   const headers = {
@@ -40,7 +103,9 @@ export async function apiFetch(baseUrl, path, options = {}) {
       payload = JSON.parse(text);
       message = payload.error || payload.message || message;
     } catch {
-      if (text) message = text.slice(0, 300);
+      const htmlMessage = htmlErrorMessage(text);
+      if (htmlMessage) message = htmlMessage;
+      else if (text) message = text.slice(0, 300);
     }
     const error = new Error(message);
     error.status = res.status;
@@ -53,6 +118,9 @@ export async function apiFetch(baseUrl, path, options = {}) {
     throw error;
   }
   const text = await res.text();
+  if (text && /^\s*</.test(text)) {
+    throw new Error(htmlErrorMessage(text) || 'The server returned an HTML page instead of JSON. Please try again.');
+  }
   return text ? JSON.parse(text) : {};
 }
 
@@ -162,7 +230,11 @@ export const api = {
   restoreEmployees: (employees) => apiFetch('', '/api/employees/bulk', { method: 'POST', body: JSON.stringify({ employees }) }),
   deleteEmployee: (id) => apiFetch('', `/api/employees/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getSentEmails: () => apiFetch('', '/api/sent-emails'),
-  tailorExternalJob: (payload) => apiFetch('', '/api/external-job/tailor', { method: 'POST', body: JSON.stringify(payload) }),
+  tailorExternalJob: async (payload) => {
+    const started = await apiFetch('', '/api/external-job/tailor', { method: 'POST', body: JSON.stringify(payload) });
+    if (started?.started && started?.job?.key) return waitForTailorJob(started.job.key);
+    return started;
+  },
   generateCoverLetter: (payload) => apiFetch('', '/api/cover-letter/generate', { method: 'POST', body: JSON.stringify(payload) }),
   renderCoverLetterPdf: (payload) => apiFetch('', '/api/cover-letter/render-pdf', { method: 'POST', body: JSON.stringify(payload) }),
   renderEditedResumePdf: (html) => apiFetch('', '/api/resume/render-edited-pdf', { method: 'POST', body: JSON.stringify({ html }) }),

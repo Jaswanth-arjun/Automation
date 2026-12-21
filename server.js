@@ -67,6 +67,7 @@ import { LiveView } from './lib/live-view.js';
 import { connectMongo, isMongoActive, CandidateModel } from './lib/mongodb.js';
 import { readJobs, writeJobs, normalizeJobLinkKey } from './lib/jobs-store.js';
 import { registerJobAutomationRoutes } from './lib/job-automation-routes.js';
+import { getBackgroundJob, startBackgroundJob } from './lib/job-feed/background-jobs.js';
 import { startJobScheduler } from './lib/job-scheduler.js';
 
 connectMongo().catch((err) => console.error('MongoDB startup error:', err.message));
@@ -1578,11 +1579,13 @@ function refundAiAction(req, featureKey) {
 }
 
 /**
- * Never leak a provider message or a raw 500 for capacity problems.
- * 503 + Retry-After lets the dashboard retry smoothly instead of showing a
- * crash; real bugs keep their own status.
+ * Map an AI/provider error to the HTTP status + JSON body callers expect.
+ * Shared by the synchronous routes and the background resume-tailoring job so
+ * both paths report the same busy/allowance/validation failures.
+ * Never leaks a provider message or a raw 500 for capacity problems; 503 +
+ * Retry-After lets the dashboard retry smoothly instead of showing a crash.
  */
-function sendAiError(res, err, fallbackMessage = 'The AI engine is unavailable right now.') {
+function aiErrorDetails(err, fallbackMessage = 'The AI engine is unavailable right now.') {
   const busy = err?.code === 'AI_BUSY'
     || err?.code === 'AI_PROVIDERS_FAILED'
     || err?.code === 'NO_AI_PROVIDER'
@@ -1591,16 +1594,29 @@ function sendAiError(res, err, fallbackMessage = 'The AI engine is unavailable r
   const budget = err?.code === 'AI_BUDGET_EXCEEDED';
   if (busy || budget) {
     const retryAfterMs = Number(err?.retryAfterMs) || (busy ? 8000 : 60000);
-    res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
-    return res.status(busy ? 503 : 429).json({
-      error: busy
-        ? 'The AI engine is busy right now. Please retry in a few seconds.'
-        : 'This application has used its AI allowance for now.',
-      code: busy ? 'AI_BUSY' : 'AI_BUDGET_EXCEEDED',
+    return {
+      status: busy ? 503 : 429,
       retryAfterMs,
-    });
+      payload: {
+        error: busy
+          ? 'The AI engine is busy right now. Please retry in a few seconds.'
+          : 'This application has used its AI allowance for now.',
+        code: busy ? 'AI_BUSY' : 'AI_BUDGET_EXCEEDED',
+        retryAfterMs,
+      },
+    };
   }
-  return res.status(500).json({ error: err?.message || fallbackMessage });
+  const status = Number(err?.status);
+  return {
+    status: status >= 400 && status < 600 ? status : 500,
+    payload: { error: err?.message || fallbackMessage },
+  };
+}
+
+function sendAiError(res, err, fallbackMessage = 'The AI engine is unavailable right now.') {
+  const info = aiErrorDetails(err, fallbackMessage);
+  if (info.retryAfterMs) res.setHeader('Retry-After', String(Math.max(1, Math.ceil(info.retryAfterMs / 1000))));
+  return res.status(info.status).json(info.payload);
 }
 
 function decodeGmailBody(payload) {
@@ -4089,17 +4105,17 @@ function mergeJobKeywords(...lists) {
   return [...seen.values()];
 }
 
-app.post('/api/external-job/tailor', async (req, res) => {
-  // Resume tailoring is the metered AI action (Free 5/mo, Pro 50/mo).
-  if (!guardFeature(req, res, FEATURE_KEYS.RESUME_TAILOR)) return;
-  try {
-    const { url, profile, resumeText, profileResumeText, jobDescription, title, company, template, jobId, jobSkills, jobKeywords: clientKeywords, retailor } = req.body || {};
-    const preferredFormatId = RESUME_TEMPLATE_FORMATS[String(template || '').toLowerCase()] || RESUME_TEMPLATE_FORMATS.classic;
-    const jobUrl = publicJobUrl(url);
-    if (!jobUrl && !jobDescription) {
-      refundAiAction(req, FEATURE_KEYS.RESUME_TAILOR);
-      return res.status(400).json({ error: 'Enter a public job link or paste the complete job description.' });
-    }
+// Resume tailoring can legitimately take longer than Cloudflare's ~100s request
+// limit (multiple model calls, ATS lifting, PDF rendering). It runs as a
+// background job so the POST answers immediately and the dashboard polls for
+// the finished resume instead of receiving a Cloudflare 524 HTML error page.
+async function runResumeTailoring(payload, { userId = '' } = {}) {
+  const { url, profile, resumeText, profileResumeText, jobDescription, title, company, template, jobId, jobSkills, jobKeywords: clientKeywords, retailor } = payload || {};
+  const preferredFormatId = RESUME_TEMPLATE_FORMATS[String(template || '').toLowerCase()] || RESUME_TEMPLATE_FORMATS.classic;
+  const jobUrl = publicJobUrl(url);
+  if (!jobUrl && !jobDescription) {
+    throw Object.assign(new Error('Enter a public job link or paste the complete job description.'), { status: 400 });
+  }
     const pastedPosting = jobDescription
       ? validateJobDescription({ title, company, description: cleanJobDescriptionText(jobDescription) || jobDescription })
       : null;
@@ -4113,8 +4129,7 @@ app.post('/api/external-job/tailor', async (req, res) => {
     const profileFallback = String(profileResumeText || '').trim();
     const sourceResume = resumeTextIsUsable(supplied) ? supplied : profileFallback;
     if (!resumeTextIsUsable(sourceResume)) {
-      refundAiAction(req, FEATURE_KEYS.RESUME_TAILOR);
-      return res.status(400).json({ error: 'Provide the candidate resume text for this tailoring request.' });
+      throw Object.assign(new Error('Provide the candidate resume text for this tailoring request.'), { status: 400 });
     }
     const baselineSource = resumeTextIsUsable(supplied)
       ? 'uploaded-resume'
@@ -4269,9 +4284,9 @@ ${jobText.slice(0, 16000)}`;
           // Double-click / retry with identical inputs must not be billed twice.
           // Re-tailor sends a nonce so it always regenerates instead of
           // returning the cached copy of the resume the user already has.
-          cacheKey: `tailor:${resolveUser(req)?.id || ''}:${hashKey(attemptPrompt)}${retailor ? `:${String(retailor)}` : ''}`,
+          cacheKey: `tailor:${userId}:${hashKey(attemptPrompt)}${retailor ? `:${String(retailor)}` : ''}`,
           cacheTtlMs: 30 * 60 * 1000,
-          userId: resolveUser(req)?.id || '',
+          userId,
         });
         const reply = parseModelJson(answer);
         if (attempt === 0 && reply && typeof reply === 'object' && (typeof reply.summary !== 'string' || !Array.isArray(reply.skills))) {
@@ -4355,8 +4370,8 @@ ${jobText.slice(0, 16000)}`;
       jobText,
       jobTitle: cleanTitleText(fetched.posting?.title || parsed.title || title || ''),
       sourceResume,
-      userId: resolveUser(req)?.id || '',
-      cacheKey: `tailor:${resolveUser(req)?.id || ''}:${hashKey(`${sourceResume}:${jobText}:${retailor || ''}`)}`,
+      userId,
+      cacheKey: `tailor:${userId}:${hashKey(`${sourceResume}:${jobText}:${retailor || ''}`)}`,
     });
     // Drop skills this JD never asks for. The candidate keeps them in their
     // master profile; the tailored page only spends space on what the role and
@@ -4447,10 +4462,10 @@ ${jobText.slice(0, 16000)}`;
     const alreadyPresentKeywords = ats.matchedKeywordsBefore || [];
     const missingKeywords = ats.missingKeywords || [];
     const scoreDelta = (ats.afterScore || 0) - (ats.beforeScore || 0);
-    const userId = resolveUser(req)?.id || profile?.id || 'anonymous';
-    const reportKey = req.body?.jobId ? String(req.body.jobId) : hashKey(openUrl || finalTitle + finalCompany);
-    saveTailorReportRecord(userId, reportKey, {
-      userId,
+    const reportUser = userId || profile?.id || 'anonymous';
+    const reportKey = payload?.jobId ? String(payload.jobId) : hashKey(openUrl || finalTitle + finalCompany);
+    saveTailorReportRecord(reportUser, reportKey, {
+      userId: reportUser,
       jobId: reportKey,
       jobTitle: finalTitle,
       company: finalCompany,
@@ -4484,7 +4499,7 @@ ${jobText.slice(0, 16000)}`;
       }).catch((e) => console.warn('[Auto-Apply Discovery] Error:', e.message));
     }
 
-    res.json({
+    return {
       job: {
         url: openUrl,
         sourceUrl: jobUrl ? jobUrl.toString() : '',
@@ -4520,13 +4535,63 @@ ${jobText.slice(0, 16000)}`;
       originalResumeText: sourceResume,
       formats,
       recommendedId: preferredFormatId,
-    });
-  } catch (err) {
-    console.error('External resume tailor failed:', err);
-    // A failed run must not consume the Free user's monthly tailoring credit.
-    refundAiAction(req, FEATURE_KEYS.RESUME_TAILOR);
-    return sendAiError(res, err, 'Could not tailor a resume for that job link.');
+    };
+}
+
+app.post('/api/external-job/tailor', (req, res) => {
+  // Resume tailoring is the metered AI action (Free 5/mo, Pro 50/mo).
+  if (!guardFeature(req, res, FEATURE_KEYS.RESUME_TAILOR)) return;
+  const user = resolveUser(req);
+  const ownerUserId = user?.id || 'anonymous';
+  const tier = aiTierStorage.getStore() || 'legacy';
+  const payload = req.body || {};
+  const jobKey = `resume-tailor:${ownerUserId}:${crypto.randomUUID()}`;
+  const started = startBackgroundJob(jobKey, 'Resume tailoring', () => aiTierStorage.run(tier, async () => {
+    try {
+      const data = await runResumeTailoring(payload, { userId: user?.id || '' });
+      return { ok: true, data };
+    } catch (err) {
+      console.error('External resume tailor failed:', err);
+      // A failed run must not consume the Free user's monthly tailoring credit.
+      if (user) refundFeature(user, FEATURE_KEYS.RESUME_TAILOR, 1);
+      return { ok: false, ...aiErrorDetails(err, 'Could not tailor a resume for that job link.') };
+    }
+  }), { meta: { kind: 'resume-tailor', ownerUserId } });
+  if (!started.ok) {
+    if (user) refundFeature(user, FEATURE_KEYS.RESUME_TAILOR, 1);
+    return res.status(409).json(started);
   }
+  return res.status(202).json({ ok: true, started: true, job: started.job });
+});
+
+app.get('/api/external-job/tailor/jobs/:key', (req, res) => {
+  const job = getBackgroundJob(req.params.key);
+  const ownerUserId = resolveUser(req)?.id || 'anonymous';
+  if (!job || job.meta?.kind !== 'resume-tailor' || job.meta?.ownerUserId !== ownerUserId) {
+    return res.status(404).json({
+      error: 'That tailoring job was not found. It may have expired after a server restart — start tailoring again.',
+    });
+  }
+  if (job.running) {
+    return res.json({
+      ok: true,
+      running: true,
+      job: {
+        key: job.key,
+        label: job.label,
+        startedAt: job.startedAt,
+        durationMs: job.durationMs,
+      },
+    });
+  }
+  const result = job.result || {};
+  if (job.ok && result.data) {
+    return res.json({ ok: true, running: false, result: result.data });
+  }
+  const status = Number(result.status);
+  const payload = result.payload || { error: result.error || job.error || 'Could not tailor a resume for that job link.' };
+  if (result.retryAfterMs) res.setHeader('Retry-After', String(Math.max(1, Math.ceil(Number(result.retryAfterMs) / 1000))));
+  return res.status(status >= 400 && status < 600 ? status : 500).json(payload);
 });
 
 const TAILOR_REPORTS_FILE = path.join(process.cwd(), 'data', 'tailor_reports.json');
