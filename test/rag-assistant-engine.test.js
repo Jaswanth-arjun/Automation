@@ -1,6 +1,84 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { ragEngine, normCompany, parseResumeFilename } from '../lib/rag-assistant-engine.js';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { HamzoohRAGEngine, normCompany, parseResumeFilename } from '../lib/rag-assistant-engine.js';
+
+// The engine reads the workspace data directory, which changes as campaigns run
+// and connections are synced. Build a small fixture instead of asserting on
+// whatever records happen to exist on the machine running the tests.
+const fixtureDir = mkdtempSync(join(tmpdir(), 'rag-assistant-test-'));
+const resumeDir = join(fixtureDir, 'resumes');
+mkdirSync(resumeDir, { recursive: true });
+
+writeFileSync(join(fixtureDir, 'connections.json'), JSON.stringify([
+  {
+    id: 'https://www.linkedin.com/in/savio',
+    name: 'Savio Coelho',
+    company: 'Twilio',
+    role: 'Software Engineer',
+    headline: 'Google Data Analytics Certified',
+    profileUrl: 'https://www.linkedin.com/in/savio',
+    status: 'replied',
+    replyText: 'Sure, happy to refer you.',
+    sentDate: '2026-11-01T10:00:00.000Z',
+  },
+  {
+    id: 'https://www.linkedin.com/in/priya',
+    name: 'Priya Sharma',
+    company: 'Twilio',
+    role: 'Engineering Manager',
+    headline: 'Twilio',
+    profileUrl: 'https://www.linkedin.com/in/priya',
+    status: 'pending',
+    replyText: '',
+    sentDate: '2026-11-02T10:00:00.000Z',
+  },
+  {
+    id: 'https://www.linkedin.com/in/alex',
+    name: 'Alex Kim',
+    company: 'Stripe',
+    role: 'Software Engineer',
+    headline: 'Software Engineer at Stripe, used to be at Twilio',
+    profileUrl: 'https://www.linkedin.com/in/alex',
+    status: 'pending',
+    replyText: '',
+    sentDate: '2026-11-03T10:00:00.000Z',
+  },
+]));
+
+writeFileSync(join(fixtureDir, 'sent_emails.json'), JSON.stringify([
+  {
+    id: 'email-1',
+    recipient: 'recruiter@twilio.com',
+    recipientName: 'Twilio Recruiter',
+    company: 'Twilio',
+    jobTitle: 'Software Engineer Intern',
+    status: 'Replied',
+    replyText: 'Thanks for reaching out!',
+    sentAt: '2026-11-05T10:00:00.000Z',
+  },
+  {
+    id: 'email-2',
+    recipient: 'eng@stripe.com',
+    recipientName: 'Stripe Engineer',
+    company: 'Stripe',
+    jobTitle: 'Backend Intern',
+    status: 'Sent',
+    sentAt: '2026-11-06T10:00:00.000Z',
+  },
+]));
+
+writeFileSync(join(fixtureDir, 'employees.json'), '[]');
+writeFileSync(join(fixtureDir, 'jobs.json'), '[]');
+writeFileSync(join(resumeDir, '1795170982735_NELLURU-Twilio-tailored-resume.pdf'), '%PDF-1.4\n');
+
+const ragEngine = new HamzoohRAGEngine({ dataDir: fixtureDir, resumeDir });
+
+after(() => {
+  rmSync(fixtureDir, { recursive: true, force: true });
+});
 
 test('company query never borrows people from other companies', () => {
   // Savio Coelho works at Twilio and only holds a Google certification, so a
