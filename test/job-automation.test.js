@@ -49,6 +49,7 @@ const jobRanking = await import('../landing-page/src/lib/jobRanking.js');
 const jobMatch = await import('../landing-page/src/lib/jobMatch.js');
 const lifecycle = await import('../landing-page/src/lib/applicationLifecycle.js');
 const jobTracker = await import('../landing-page/src/lib/jobTracker.js');
+const resumeOrder = await import('../landing-page/src/lib/resumeOrder.js');
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                           */
@@ -975,6 +976,29 @@ test('shared dashboard ranking is score-descending for all eligible jobs, newer 
   assert.equal(batchOnlyScore.status, 'scored');
   assert.equal(batchOnlyScore.eligibility.checks.find((check) => check.label === 'Graduation year')?.status, 'pass');
   assert.ok(typeof now.getTime() === 'number');
+});
+
+test('resume versions keep the active resume first, then remaining versions newest-first', () => {
+  const versions = [
+    { id: 'old', name: 'old.pdf', uploadedAt: '2026-12-10T10:00:00.000Z', isActive: false },
+    { id: 'active', name: 'active.pdf', uploadedAt: '2026-12-15T10:00:00.000Z', isActive: true },
+    { id: 'newest', name: 'newest.pdf', uploadedAt: '2026-12-19T10:00:00.000Z', isActive: false },
+    { id: 'middle', name: 'middle.pdf', uploadedAt: '2026-12-18T10:00:00.000Z', isActive: false },
+  ];
+  assert.deepEqual(
+    resumeOrder.activeFirstThenNewest(versions).map((item) => item.id),
+    ['active', 'newest', 'middle', 'old'],
+  );
+  assert.deepEqual(
+    resumeOrder.newestFirst(versions).map((item) => item.id),
+    ['newest', 'middle', 'active', 'old'],
+  );
+  // Selection changes move the active card to the top without reordering the rest.
+  const switched = versions.map((item) => ({ ...item, isActive: item.id === 'old' }));
+  assert.deepEqual(
+    resumeOrder.activeFirstThenNewest(switched).map((item) => item.id),
+    ['old', 'newest', 'middle', 'active'],
+  );
 });
 
 /* ------------------------------------------------------------------ */

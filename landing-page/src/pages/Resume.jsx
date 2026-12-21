@@ -3,6 +3,7 @@ import { Upload, FileText, Trash2, CheckCircle, Clock, Plus, X, Eye, LayoutTempl
 import { resumeStore, profileStore, coverLetterStore, api } from '../lib/api';
 import { downloadCoverLetterPdf, openCoverLetterPdf, coverLetterFileName } from '../lib/coverLetterPdf';
 import { RESUME_TEMPLATES, getSelectedTemplateId, setSelectedTemplateId } from '../lib/resumeTemplates';
+import { newestFirst, activeFirstThenNewest } from '../lib/resumeOrder';
 import JobAnalyzerModal from '../components/JobAnalyzerModal';
 import { extractProfilePdf, resumeUrlsFromText } from '../components/JobAnalyzerModal.helpers';
 
@@ -442,37 +443,9 @@ export default function ResumeManager() {
   const handleSetActive = (id) => setResumes(resumeStore.setActive(id));
   const handleRemove = (id) => setResumes(resumeStore.remove(id));
 
-  // Newest version first: the card the user just generated is the one they
-  // look for, so it sits at the top of the list.
-  const timeOf = (item) => {
-    const raw = item?.uploadedAt || item?.createdAt || item?.updatedAt || item?.savedAt || item?.date || 0;
-    const time = new Date(raw).getTime();
-    if (Number.isFinite(time)) return time;
-    // Older records used an Indian-style day/month/year string, which Date
-    // cannot parse once the day is above 12. Read it as DD/MM/YYYY.
-    const dmy = String(raw || '').match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
-    if (dmy) {
-      const day = Number(dmy[1]);
-      const month = Number(dmy[2]) - 1;
-      let year = Number(dmy[3]);
-      if (year < 100) year += 2000;
-      if (day >= 1 && day <= 31 && month >= 0 && month <= 11) {
-        const parsed = new Date(year, month, day).getTime();
-        if (Number.isFinite(parsed)) return parsed;
-      }
-    }
-    return 0;
-  };
-
-  // Some older records stored the date as a display string, so timestamps can
-  // be missing or identical. The store always appends new versions, so use the
-  // array position as the tie-breaker: highest index = most recently generated.
-  const newestFirst = (list) => list
-    .map((item, index) => ({ item, index, time: timeOf(item) }))
-    .sort((a, b) => (b.time - a.time) || (b.index - a.index))
-    .map((entry) => entry.item);
-
-  const orderedResumes = useMemo(() => newestFirst(resumes), [resumes]);
+  // Active resume always sits first; remaining versions follow newest-first so
+  // a newly generated resume appears right after the active one.
+  const orderedResumes = useMemo(() => activeFirstThenNewest(resumes), [resumes]);
   const orderedCoverLetters = useMemo(() => newestFirst(coverLetters), [coverLetters]);
 
   return (
@@ -606,7 +579,7 @@ export default function ResumeManager() {
               <article key={r.id} className={`resume-card ${r.isActive ? 'active' : ''}`} onClick={() => openPdf(r.pdfBase64)} style={{ cursor: r.pdfBase64 ? 'pointer' : 'default' }}>
                 <div className="resume-card-head">
                   <div className="resume-card-icon"><FileText size={20} /></div>
-                  <strong className="resume-card-name">{r.name}</strong>
+                  <strong className="resume-card-name" title={r.name}>{r.name}</strong>
                 </div>
                 <div className="resume-card-meta">
                   <span>{r.size}</span>
@@ -652,7 +625,7 @@ export default function ResumeManager() {
                 >
                   <div className="resume-card-head">
                     <div className="resume-card-icon"><FileText size={20} /></div>
-                    <strong className="resume-card-name">{fileName}</strong>
+                    <strong className="resume-card-name" title={fileName}>{fileName}</strong>
                   </div>
                   <div className="resume-card-meta">
                     <span>{cl.jobTitle || '1 page PDF'}</span>
