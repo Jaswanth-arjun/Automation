@@ -67,7 +67,7 @@ import { LiveView } from './lib/live-view.js';
 import { connectMongo, isMongoActive, CandidateModel } from './lib/mongodb.js';
 import { readJobs, writeJobs, normalizeJobLinkKey } from './lib/jobs-store.js';
 import { registerJobAutomationRoutes } from './lib/job-automation-routes.js';
-import { getBackgroundJob, startBackgroundJob } from './lib/job-feed/background-jobs.js';
+import { getBackgroundJob, startBackgroundJob, updateBackgroundJob } from './lib/job-feed/background-jobs.js';
 import { startJobScheduler } from './lib/job-scheduler.js';
 
 connectMongo().catch((err) => console.error('MongoDB startup error:', err.message));
@@ -1539,6 +1539,7 @@ async function askModel(prompt, {
   userId = '',
   taskId = '',
   budget = {},
+  timeoutMs = null,
 } = {}) {
   const plan = aiTierStorage.getStore();
   // 'legacy' means premium billing is off (full access), so it gets the Pro
@@ -1554,6 +1555,7 @@ async function askModel(prompt, {
     taskId,
     budget,
     tier,
+    ...(timeoutMs ? { timeoutMs } : {}),
     // Development: isPaidOpenAiActive() is false, so this stays on the free
     // lane. Production: the paid lane is enabled and the tier picks the model.
     paid: isPaidOpenAiActive(),
@@ -3542,18 +3544,22 @@ async function liftAtsScore(resume, ctx = {}) {
 
   // Pass 2: the model rewrites the summary and bullets around the remaining
   // gaps, so the keywords carry context instead of only a list mention.
-  for (let attempt = 0; attempt < 2 && coverage.afterScore < target; attempt += 1) {
+  // One repair attempt is enough: every extra attempt is another full JSON
+  // generation on slow free gateways and made tailoring take minutes.
+  const maxAttempts = Number.isFinite(Number(ctx.maxAttempts)) ? Math.max(0, Number(ctx.maxAttempts)) : 1;
+  for (let attempt = 0; attempt < maxAttempts && coverage.afterScore < target; attempt += 1) {
     const gaps = [...new Set([...(coverage.missingKeywords || []), ...(coverage.unverifiedSkills || [])])].filter(Boolean);
     if (!gaps.length) break;
     try {
       const answer = await askModel(atsRepairPrompt(current, gaps, { ...ctx, target }, coverage.afterScore), {
         role: 'primary',
         json: true,
-        maxTokens: 3400,
+        maxTokens: 2400,
         temperature: 0.2,
         cacheKey: `${ctx.cacheKey || 'tailor-ats'}:${attempt}:${hashKey(gaps.join(','))}`,
         cacheTtlMs: 30 * 60 * 1000,
         userId: ctx.userId || '',
+        timeoutMs: ctx.timeoutMs || null,
       });
       const reply = parseModelJson(answer);
       if (!reply || typeof reply !== 'object') break;
@@ -4109,13 +4115,18 @@ function mergeJobKeywords(...lists) {
 // limit (multiple model calls, ATS lifting, PDF rendering). It runs as a
 // background job so the POST answers immediately and the dashboard polls for
 // the finished resume instead of receiving a Cloudflare 524 HTML error page.
-async function runResumeTailoring(payload, { userId = '' } = {}) {
+async function runResumeTailoring(payload, { userId = '', onProgress = null } = {}) {
   const { url, profile, resumeText, profileResumeText, jobDescription, title, company, template, jobId, jobSkills, jobKeywords: clientKeywords, retailor } = payload || {};
+  const report = (stage, percent) => {
+    if (typeof onProgress !== 'function') return;
+    try { onProgress({ stage, percent }); } catch { /* progress is best-effort */ }
+  };
   const preferredFormatId = RESUME_TEMPLATE_FORMATS[String(template || '').toLowerCase()] || RESUME_TEMPLATE_FORMATS.classic;
   const jobUrl = publicJobUrl(url);
   if (!jobUrl && !jobDescription) {
     throw Object.assign(new Error('Enter a public job link or paste the complete job description.'), { status: 400 });
   }
+    report('Reading job description', 8);
     const pastedPosting = jobDescription
       ? validateJobDescription({ title, company, description: cleanJobDescriptionText(jobDescription) || jobDescription })
       : null;
@@ -4228,7 +4239,7 @@ PARSED JD SIGNALS
 - Degree expected: ${jdAnalysis.requiresDegree ? 'yes' : 'not specified'}
 - Years required: ${jdAnalysis.requiredYears || 0}
 
-RETURN these JSON keys IN THIS ORDER (the resume itself first; the keyword audit last, because a long audit list used to exhaust the reply before the resume was written):
+RETURN these JSON keys IN THIS ORDER (the resume itself first, because a long trailing audit list used to exhaust the reply before the resume was written):
 - name, location, phone, email, linkedin, github: candidate contact info
 - summary: tailored professional summary
 - skills: array of {label, value} — group skills by category
@@ -4238,10 +4249,6 @@ RETURN these JSON keys IN THIS ORDER (the resume itself first; the keyword audit
 - extras: array of {label, value}
 - title: the job title from the JD
 - company: the company name
-- keywords: array of ALL important keywords extracted from the job description
-- addedKeywords: array of keywords you ADDED that were NOT in the original resume (genuine only)
-- removedKeywords: array of keywords you REMOVED from the original resume
-- alreadyPresentKeywords: array of JD keywords that were ALREADY in the original resume
 ${preferredFormatId === 'modern' ? `
 SELECTED TEMPLATE: Modern. Fill these extra fields exactly so the layout is correct:
 - internships: also return "company" (employer only) and "location" (city, country or "Remote"); "title" must then be the role only, never the employer.
@@ -4261,8 +4268,10 @@ ${jobText.slice(0, 16000)}`;
     let parsed = null;
     let firstError = null;
     let partialReply = null;
+    const tailorTimeoutMs = Number(process.env.TAILOR_AI_TIMEOUT_MS || 120000);
     for (let attempt = 0; attempt < 2 && !parsed; attempt += 1) {
       try {
+        report(attempt === 0 ? 'Writing tailored resume' : 'Retrying tailored resume', attempt === 0 ? 20 : 22);
         // A truncated or slightly malformed reply is repaired instead of
         // failing the whole run; the section restorers then fill any gap.
         // Retry 2 asks for the resume body alone: when a reply is cut off after
@@ -4272,14 +4281,15 @@ ${jobText.slice(0, 16000)}`;
         const attemptPrompt = attempt === 0
           ? prompt
           : resumeOnly
-            ? `${prompt}\n\nIMPORTANT: your previous reply was cut off before the resume itself. Return ONLY name, location, phone, email, linkedin, github, summary, skills, internships, projects, education and extras. Do NOT return keywords, addedKeywords, removedKeywords or alreadyPresentKeywords. Keep each entry detail to exactly three short sentences and close every brace and bracket.`
+            ? `${prompt}\n\nIMPORTANT: your previous reply was cut off before the resume itself. Return ONLY name, location, phone, email, linkedin, github, summary, skills, internships, projects, education and extras. Keep each entry detail to exactly three short sentences and close every brace and bracket.`
             : `${prompt}\n\nIMPORTANT: the previous reply was cut off. Keep each entry detail to its three short bullets (under 60 words total) and close every brace and bracket.`;
         const answer = await askModel(attemptPrompt, {
           role: 'primary',
           json: true,
-          // The resume body alone is ~1.2k tokens, so 2.6k left no room for the
-          // keyword audit and every reply was truncated before the resume.
-          maxTokens: attempt === 0 ? 4200 : 3000,
+          // The resume body alone is ~1.2k tokens; the keyword report is
+          // computed locally, so 3.2k is enough without asking a slow free
+          // gateway to generate unused audit fields.
+          maxTokens: attempt === 0 ? 3200 : 2600,
           temperature: 0.2,
           // Double-click / retry with identical inputs must not be billed twice.
           // Re-tailor sends a nonce so it always regenerates instead of
@@ -4287,6 +4297,9 @@ ${jobText.slice(0, 16000)}`;
           cacheKey: `tailor:${userId}:${hashKey(attemptPrompt)}${retailor ? `:${String(retailor)}` : ''}`,
           cacheTtlMs: 30 * 60 * 1000,
           userId,
+          // Free gateways can need longer than the default 60s to generate a
+          // full resume; aborting early caused 3x retries and made it slower.
+          timeoutMs: tailorTimeoutMs,
         });
         const reply = parseModelJson(answer);
         if (attempt === 0 && reply && typeof reply === 'object' && (typeof reply.summary !== 'string' || !Array.isArray(reply.skills))) {
@@ -4309,6 +4322,15 @@ ${jobText.slice(0, 16000)}`;
         parsed = sanitizeTailoredResume(validateTailoredResume(merged), sourceResume);
       } catch (geminiErr) {
         firstError = firstError || geminiErr;
+        // Only a bad/incomplete model reply is worth a second attempt. A
+        // provider timeout, 429 or outage would just burn another full wait.
+        const status = Number(geminiErr?.status) || 0;
+        const code = String(geminiErr?.code || '');
+        const message = String(geminiErr?.message || '');
+        const providerFailure = status >= 400
+          || Boolean(code)
+          || /timeout|timed out|aborted|fetch failed|network|rate[\s-]?limit|busy|all ai providers failed/i.test(message);
+        if (providerFailure) break;
       }
     }
     if (!parsed) {
@@ -4351,6 +4373,7 @@ ${jobText.slice(0, 16000)}`;
     // A keyword is only restored if the candidate genuinely demonstrated it in
     // the uploaded resume or their own structured profile.
     let atsSafeFitted = preserveExistingAtsKeywords(fitted, sourceKeywords, profileEvidence);
+    report('Optimizing ATS keywords', 55);
     // Use the remaining one-page space for evidence-backed bullets instead of
     // leaving a large blank area at the bottom of the PDF.
     atsSafeFitted = await fillPageGaps(atsSafeFitted, sourceKeywords);
@@ -4372,6 +4395,8 @@ ${jobText.slice(0, 16000)}`;
       sourceResume,
       userId,
       cacheKey: `tailor:${userId}:${hashKey(`${sourceResume}:${jobText}:${retailor || ''}`)}`,
+      timeoutMs: tailorTimeoutMs,
+      maxAttempts: 1,
     });
     // Drop skills this JD never asks for. The candidate keeps them in their
     // master profile; the tailored page only spends space on what the role and
@@ -4400,6 +4425,7 @@ ${jobText.slice(0, 16000)}`;
     ];
     // The user's selected template drives the resume: its format comes first
     // and is the recommended one; the rest stay available for preview.
+    report('Rendering resume PDFs', 78);
     const formats = [
       formatDefs.find((f) => f.id === preferredFormatId),
       ...formatDefs.filter((f) => f.id !== preferredFormatId),
@@ -4462,6 +4488,7 @@ ${jobText.slice(0, 16000)}`;
     const alreadyPresentKeywords = ats.matchedKeywordsBefore || [];
     const missingKeywords = ats.missingKeywords || [];
     const scoreDelta = (ats.afterScore || 0) - (ats.beforeScore || 0);
+    report('Finalizing report', 95);
     const reportUser = userId || profile?.id || 'anonymous';
     const reportKey = payload?.jobId ? String(payload.jobId) : hashKey(openUrl || finalTitle + finalCompany);
     saveTailorReportRecord(reportUser, reportKey, {
@@ -4548,7 +4575,10 @@ app.post('/api/external-job/tailor', (req, res) => {
   const jobKey = `resume-tailor:${ownerUserId}:${crypto.randomUUID()}`;
   const started = startBackgroundJob(jobKey, 'Resume tailoring', () => aiTierStorage.run(tier, async () => {
     try {
-      const data = await runResumeTailoring(payload, { userId: user?.id || '' });
+      const data = await runResumeTailoring(payload, {
+        userId: user?.id || '',
+        onProgress: (progress) => updateBackgroundJob(jobKey, progress),
+      });
       return { ok: true, data };
     } catch (err) {
       console.error('External resume tailor failed:', err);
@@ -4581,6 +4611,7 @@ app.get('/api/external-job/tailor/jobs/:key', (req, res) => {
         label: job.label,
         startedAt: job.startedAt,
         durationMs: job.durationMs,
+        progress: job.progress || null,
       },
     });
   }

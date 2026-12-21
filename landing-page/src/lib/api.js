@@ -61,14 +61,18 @@ function sleep(ms) {
  * request timeout). Poll until it finishes and return the same payload the old
  * synchronous endpoint returned.
  */
-async function waitForTailorJob(key) {
+async function waitForTailorJob(key, { onProgress } = {}) {
   const deadline = Date.now() + 15 * 60 * 1000;
   let transientFailures = 0;
   while (Date.now() < deadline) {
     try {
       const data = await apiFetch('', `/api/external-job/tailor/jobs/${encodeURIComponent(key)}`, { cache: 'no-store' });
       transientFailures = 0;
-      if (!data?.running) {
+      if (data?.running) {
+        if (typeof onProgress === 'function' && data?.job?.progress) {
+          try { onProgress(data.job.progress); } catch { /* UI progress is best-effort */ }
+        }
+      } else {
         if (data?.result) return data.result;
         throw new Error('The tailoring job finished without a result. Please try again.');
       }
@@ -230,9 +234,9 @@ export const api = {
   restoreEmployees: (employees) => apiFetch('', '/api/employees/bulk', { method: 'POST', body: JSON.stringify({ employees }) }),
   deleteEmployee: (id) => apiFetch('', `/api/employees/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getSentEmails: () => apiFetch('', '/api/sent-emails'),
-  tailorExternalJob: async (payload) => {
+  tailorExternalJob: async (payload, options = {}) => {
     const started = await apiFetch('', '/api/external-job/tailor', { method: 'POST', body: JSON.stringify(payload) });
-    if (started?.started && started?.job?.key) return waitForTailorJob(started.job.key);
+    if (started?.started && started?.job?.key) return waitForTailorJob(started.job.key, options);
     return started;
   },
   generateCoverLetter: (payload) => apiFetch('', '/api/cover-letter/generate', { method: 'POST', body: JSON.stringify(payload) }),

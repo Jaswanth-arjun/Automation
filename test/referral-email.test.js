@@ -221,6 +221,14 @@ test('subject uses the real role and company', () => {
   );
 });
 
+test('draft builder tolerates a missing job while the apply page is still loading', () => {
+  // Apply.jsx builds its initial state before the "job not found" guard; on a
+  // hard refresh the job store is still syncing, so `job` can be undefined.
+  assert.doesNotThrow(() => buildReferralEmail({ profile: PROFILE, job: null, hasResume: false }));
+  assert.doesNotThrow(() => buildReferralEmail({ profile: PROFILE, job: undefined, hasResume: false }));
+  assert.equal(referralSubject(null), 'Application Referral Request: Role');
+});
+
 test('cleans certificate suffix, plural article grammar, hyphen spacing, and requisition title noise', () => {
   const messyProfile = {
     fullName: 'Nelluru Jaswanth',

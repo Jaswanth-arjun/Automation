@@ -97,6 +97,26 @@ test('structured failures keep their status and payload for polling', async () =
   assert.match(job.result.payload.error, /candidate resume text/i);
 });
 
+test('background jobs expose progress updates while running', async () => {
+  bg.resetBackgroundJobs();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const started = bg.startBackgroundJob('progress', 'Progress job', async () => {
+    await gate;
+    return { ok: true };
+  });
+  assert.equal(started.ok, true);
+  assert.equal(started.job.progress, null);
+  const updated = bg.updateBackgroundJob('progress', { stage: 'Writing tailored resume', percent: 20 });
+  assert.equal(updated.progress.stage, 'Writing tailored resume');
+  assert.equal(updated.progress.percent, 20);
+  assert.equal(bg.getBackgroundJob('progress').progress.stage, 'Writing tailored resume');
+  // Updates after the job finishes are ignored.
+  release();
+  await waitUntil('progress job to finish', () => !bg.isBackgroundJobRunning('progress'));
+  assert.equal(bg.updateBackgroundJob('progress', { stage: 'Late', percent: 99 }), null);
+});
+
 test('pipeline admin route answers immediately and exposes pollable job status', async () => {
   bg.resetBackgroundJobs();
   fs.rmSync(feedDir, { recursive: true, force: true });

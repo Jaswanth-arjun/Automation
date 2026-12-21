@@ -191,6 +191,7 @@ export default function Apply() {
   const [copiedNoteIndex, setCopiedNoteIndex] = useState(null);
   const [emailSentIndex, setEmailSentIndex] = useState(null);
   const [isTailoring, setIsTailoring] = useState(false);
+  const [tailorProgress, setTailorProgress] = useState('');
   const [tailorResult, setTailorResult] = useState(null);
   const [tailorError, setTailorError] = useState('');
   const [formatId, setFormatId] = useState('recommended');
@@ -227,6 +228,23 @@ export default function Apply() {
     activePollsRef.current.forEach((id) => clearInterval(id));
     activePollsRef.current = [];
   }, []);
+
+  // A hard refresh (or a digest/email link) can land here before the job list
+  // has loaded from the backend, so `job` is null on the first render. Wait for
+  // that one sync before deciding the posting no longer exists.
+  const [jobLookupDone, setJobLookupDone] = useState(() => Boolean(activeJob || appliedJobSnapshot));
+  useEffect(() => {
+    if (jobLookupDone) return undefined;
+    let alive = true;
+    const timer = setTimeout(() => { if (alive) setJobLookupDone(true); }, 8000);
+    adminJobStore.syncWithBackend()
+      .catch(() => null)
+      .then(() => { if (alive) setJobLookupDone(true); });
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [jobLookupDone, jobId]);
 
   // Applied roles stay reachable from this page after the posting closes, and
   // disappear once the application expires for this account.
@@ -731,8 +749,8 @@ export default function Apply() {
     variation,
   });
 
-  const [emailSubject, setEmailSubject] = useState(() => referralSubject(job));
-  const [emailBody, setEmailBody] = useState(() => generateInitialDraft());
+  const [emailSubject, setEmailSubject] = useState(() => (job ? referralSubject(job) : ''));
+  const [emailBody, setEmailBody] = useState(() => (job ? generateInitialDraft() : ''));
   const toneIndexRef = useRef(0); // avoids a stale index when tone clicks are rapid
   const rewriteRoundRef = useRef(0); // each rewrite asks for a distinct composition
   const [isRewriting, setIsRewriting] = useState(false);
@@ -896,6 +914,7 @@ export default function Apply() {
     const force = Boolean(options && options.force);
     if (isTailoring) return;
     setIsTailoring(true);
+    setTailorProgress('');
     setTailorError('');
     try {
       const link = job?.applyLink || job?.url || window.location.href;
@@ -952,6 +971,8 @@ export default function Apply() {
         jobSkills: jobSkillKeywords,
         template: getSelectedTemplateId(),
         ...(force ? { retailor: Date.now() } : {}),
+      }, {
+        onProgress: (progress) => setTailorProgress(progress?.stage || ''),
       });
 
       const chosen = result.formats?.find(f => f.id === result.recommendedId) || result.formats?.[0];
@@ -1012,6 +1033,7 @@ export default function Apply() {
       setTailorError(message);
     } finally {
       setIsTailoring(false);
+      setTailorProgress('');
     }
   };
 
@@ -1963,6 +1985,17 @@ export default function Apply() {
   };
 
   if (!job) {
+    if (!jobLookupDone) {
+      return (
+        <div className="page-apply" style={{ padding: '40px 20px', maxWidth: '800px', margin: '0 auto' }}>
+          <button className="btn-ghost" onClick={() => navigate('/dashboard/jobs')}><ArrowLeft size={16} /> Back to Jobs</button>
+          <div style={{ textAlign: 'center', padding: '60px 20px' }}>
+            <h3>Loading this application…</h3>
+            <p>Fetching the job details for this posting.</p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="page-apply" style={{ padding: '40px 20px', maxWidth: '800px', margin: '0 auto' }}>
         <button className="btn-ghost" onClick={() => navigate('/dashboard/jobs')}><ArrowLeft size={16} /> Back to Jobs</button>
@@ -3278,7 +3311,7 @@ export default function Apply() {
               <span className="tailor-start-icon"><Sparkles size={18} /></span>
               <div className="tailor-start-copy">
                 <h3>Tailor resume for this role</h3>
-                <p>Re-align your resume highlights with the job description and cover more of its keywords. Takes a few seconds.</p>
+                <p>{isTailoring ? (tailorProgress || 'Starting tailoring…') : 'Re-align your resume highlights with the job description and cover more of its keywords. Takes a few seconds.'}</p>
               </div>
               <button
                 type="button"

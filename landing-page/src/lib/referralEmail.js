@@ -631,7 +631,7 @@ export function buildReferralEmail({
 } = {}) {
   const fullName = String(profile.fullName || '').trim() || 'Candidate';
   const jobTitle = jobTitleOf(job);
-  const company = String(job.company || '').trim() || 'your company';
+  const company = String(job?.company || '').trim() || 'your company';
   // `variation` lets "Rewrite message" produce a genuinely different composition
   // for the same job without ever inventing facts: only the order of evidence,
   // the opening/ask phrasing and the emphasis rotate.
