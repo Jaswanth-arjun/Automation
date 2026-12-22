@@ -400,7 +400,7 @@ export default function Apply() {
   // Stage 1 target: one company-wide referral-message count, independent of liPerRole.
   const [liReferralTarget, setLiReferralTarget] = useState(5);
   const [liUseAI, setLiUseAI] = useState(true);
-  const [liWatchLive, setLiWatchLive] = useState(false);
+  const [liWatchLive, setLiWatchLive] = useState(true);
   const [liNote, setLiNote] = useState(DEFAULT_CONNECTION_NOTE);
   const [liStarting, setLiStarting] = useState(false);
   const [liCampaignMsg, setLiCampaignMsg] = useState(null);
@@ -504,6 +504,26 @@ export default function Apply() {
     if (typeof prefs.note === 'string') setLiNote(resolveConnectionNote(prefs.note));
   }, []);
 
+  // Reattach to a campaign that is still running after a page refresh, so the
+  // live mirror appears again instead of the tab looking idle.
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await api.getActiveCampaign();
+        const active = res?.active;
+        if (!alive || !active) return;
+        if (!['queued', 'running', 'waiting', 'paused', 'needs_attention'].includes(active.status)) return;
+        const targetCompany = cleanCompanyName(liCompany || job?.company || '');
+        const activeCompany = cleanCompanyName(active.company || '');
+        if (targetCompany && activeCompany && targetCompany.toLowerCase() !== activeCompany.toLowerCase()) return;
+        setLiCampaign(active);
+        setLiIsRunning(Boolean(res.running) || ['queued', 'running', 'waiting'].includes(active.status));
+      } catch { /* CampaignStatus polling keeps the card current */ }
+    })();
+    return () => { alive = false; };
+  }, [job?.id, job?.company]);
+
   // Mirror the live campaign's own settings so re-opening a job shows exactly
   // what is running rather than stale form values.
   useEffect(() => {
@@ -514,8 +534,9 @@ export default function Apply() {
     if (typeof config.referralTarget === 'number' && config.referralTarget >= 0) setLiReferralTarget(config.referralTarget);
     if (typeof config.useAINotes === 'boolean') setLiUseAI(config.useAINotes);
     // Watch Automation only picks the mirror. The browser itself is always
-    // headless, so an old config without `watch` means watching is off.
-    if (typeof config.watch === 'boolean') setLiWatchLive(config.watch);
+    // headless, and campaigns saved before watch mode defaulted on still show
+    // the mirror while a run is active (the Disable mirror button hides it).
+    if (config.watch === true) setLiWatchLive(true);
     if (typeof config.connectionNote === 'string') setLiNote(resolveConnectionNote(config.connectionNote));
   }, [liCampaign?.id]);
 

@@ -132,3 +132,30 @@ test('resolveLinkedInCompanyId still returns a company id when no domain is requ
   });
   assert.equal(await resolveLinkedInCompanyId(page, 'Drivetrain', {}), '27039067');
 });
+
+test('resolveLinkedInCompanyId tries the likely slug first, reports progress and stops when asked', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const page = fakeCompanyPage({
+    candidates: [{ slug: 'otherdrivetrain', id: '', matches: true }],
+    about: {
+      drivetrain: { hrefs: ['https://drivetrain.ai/'], texts: [], jsonUrls: [] },
+      'drivetrain:id': '27039067',
+    },
+  });
+  const progress = [];
+  const id = await resolveLinkedInCompanyId(page, 'Drivetrain', {
+    companyDomain: 'drivetrain.ai',
+    onProgress: (message) => progress.push(message),
+    shouldStop: () => false,
+  });
+  assert.equal(id, '27039067');
+  assert.ok(progress.some((message) => /likely LinkedIn page/i.test(message)));
+  assert.ok(progress.some((message) => /Confirmed the LinkedIn company page/i.test(message)));
+  assert.equal(progress.some((message) => /company directory/i.test(message)), false);
+
+  const stoppedBeforeStart = await resolveLinkedInCompanyId(page, 'Drivetrain', {
+    companyDomain: 'drivetrain.ai',
+    shouldStop: () => true,
+  });
+  assert.equal(stoppedBeforeStart, '');
+});

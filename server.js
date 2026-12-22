@@ -6503,13 +6503,13 @@ function liveEngineFor(campaignId) {
 
 app.get('/api/campaigns/:id/live', async (req, res) => {
   try {
-    const engine = liveEngineFor(req.params.id);
-    const snapshot = engine ? await liveView.snapshot(engine) : null;
     const campaign = campaignStore.get(req.params.id);
     const owner = linkedInUserId(req, req.query.userId);
     if (campaign && campaignStore.ownerOf(campaign) !== owner) {
       return res.status(404).json({ available: false, reason: 'Campaign not found.' });
     }
+    const engine = liveEngineFor(req.params.id);
+    const snapshot = engine ? await liveView.snapshot(engine) : null;
     const step = engine && engine.currentStep ? engine.currentStep : null;
     const caption = readableCaption(step?.message || campaign?.lastActivity || '');
     res.set('Cache-Control', 'no-store');
