@@ -54,7 +54,7 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
     let timer = null;
     const tick = () => {
       if (!alive) return;
-      setFrameSrc(`${api.campaignLiveFrameUrl(campaignId)}?t=${Date.now()}`);
+      setFrameSrc(api.campaignLiveFrameUrl(campaignId, Date.now()));
       timer = setTimeout(tick, active ? FRAME_INTERVAL_MS : FRAME_INTERVAL_MS * 4);
     };
     tick();

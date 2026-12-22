@@ -203,8 +203,16 @@ export const api = {
   stopCampaign: (id) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
   // Watch Automation: a mirror of the page the campaign engine is working in.
   getCampaignLive: (id) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/live`),
-  // Loaded as an <img>, which cannot send an Authorization header.
-  campaignLiveFrameUrl: (id) => `${LINKEDIN_API}/api/campaigns/${encodeURIComponent(id)}/live/frame?token=${encodeURIComponent(getToken() || '')}`,
+  // Loaded as an <img>, which cannot send an Authorization header. The token
+  // and cache-buster must be separate query params (`?token=...&t=...`), or the
+  // token becomes `TOKEN?t=...` and the frame request is rejected as another
+  // account's campaign.
+  campaignLiveFrameUrl: (id, cacheBust = '') => {
+    const base = `${LINKEDIN_API}/api/campaigns/${encodeURIComponent(id)}/live/frame?token=${encodeURIComponent(getToken() || '')}`;
+    return cacheBust === '' || cacheBust === null || cacheBust === undefined
+      ? base
+      : `${base}&t=${encodeURIComponent(cacheBust)}`;
+  },
 
   // Per-user LinkedIn account connect
   // No `'default'` fallback: an empty id must ask the server for "nobody", not
