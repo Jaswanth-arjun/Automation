@@ -120,6 +120,16 @@ test('live snapshot streams CDP frames from memory without calling screenshot', 
   assert.equal(second.streaming, true);
   assert.equal(second.url, 'https://www.linkedin.com/feed/');
   assert.deepEqual(Buffer.from(second.jpeg), frameA);
+  assert.ok(second.frameId);
+  const same = await live.snapshot(engine);
+  assert.equal(same.frameId, second.frameId, 'an unchanged frame keeps the same id');
+
+  const frameB = Buffer.from([0xff, 0xd8, 0x03, 0x04, 0xff, 0xd9]);
+  client.emit('Page.screencastFrame', { data: frameB.toString('base64'), sessionId: 8 });
+  await wait(1);
+  const third = await live.snapshot(engine);
+  assert.notEqual(third.frameId, second.frameId, 'a new painted frame gets a new id');
+  assert.deepEqual(Buffer.from(third.jpeg), frameB);
   assert.ok(calls.some((call) => call.command === 'Page.screencastFrameAck' && call.params.sessionId === 7));
   assert.equal(calls.some((call) => call.command === 'Page.captureScreenshot'), false, 'no screenshot is needed while frames stream');
   assert.equal(calls.some((call) => call.command === 'screenshot'), false);
@@ -174,6 +184,41 @@ test('live stream never pairs a stale frame with a new page URL', async () => {
   assert.equal(search.url, 'https://www.linkedin.com/search/results/people/');
   assert.deepEqual(Buffer.from(search.jpeg), searchFrame);
   await live.forget('s3');
+});
+
+test('a brief page lookup stall keeps the last frame instead of blinking the mirror', async () => {
+  const { page, client, calls } = fakeCdpPage({ url: 'https://www.linkedin.com/search/results/people/' });
+  let stall = false;
+  const engine = {
+    campaignId: 's5',
+    livePage: () => (stall ? new Promise(() => {}) : Promise.resolve(page)),
+  };
+  const live = new LiveView({ seedDelayMs: 10000, metaTimeoutMs: 20 });
+  await live.snapshot(engine);
+  await wait();
+  const frame = Buffer.from([0xff, 0xd8, 0x55, 0xff, 0xd9]);
+  client.emit('Page.screencastFrame', { data: frame.toString('base64'), sessionId: 5 });
+  await wait(1);
+  const first = await live.snapshot(engine);
+  assert.equal(first.available, true);
+
+  stall = true;
+  const started = Date.now();
+  const stalled = await live.snapshot(engine);
+  assert.ok(Date.now() - started < 500);
+  assert.equal(stalled.available, true);
+  assert.equal(stalled.streaming, true);
+  assert.equal(stalled.stalled, true);
+  assert.equal(stalled.frameId, first.frameId);
+  assert.deepEqual(Buffer.from(stalled.jpeg), frame);
+  assert.equal(calls.filter((call) => call.command === 'Page.startScreencast').length, 1, 'the stream is not restarted');
+  assert.equal(calls.some((call) => call.command === 'Page.stopScreencast'), false);
+
+  stall = false;
+  const resumed = await live.snapshot(engine);
+  assert.equal(resumed.available, true);
+  assert.equal(resumed.frameId, first.frameId);
+  await live.forget('s5');
 });
 
 test('live stream stops the old page and clears the old frame when the active tab changes', async () => {

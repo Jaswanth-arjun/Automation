@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Radio, RefreshCw, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { deriveLiveAutomationState } from './liveAutomationState';
 import './LiveAutomationView.css';
 
 // Frames are served from the backend's cached CDP stream, so polling memory is
-// cheap. Faster polls make the mirror feel live without screenshotting the
-// automation page on every request.
-const FRAME_INTERVAL_MS = 500;
+// cheap. The frame id only changes when Chrome paints a new frame, so the
+// dashboard swaps the image only when there is something new to show.
+const FRAME_INTERVAL_MS = 450;
 const META_INTERVAL_MS = 900;
 
 function nextInterval(baseMs, active, hiddenMultiplier = 4) {
@@ -33,11 +34,14 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
   // the next one loads, so the screen never goes blank between refreshes.
   const [frames, setFrames] = useState([]);
   const [loadedSrc, setLoadedSrc] = useState('');
-  const [seenFrame, setSeenFrame] = useState(false);
   const [error, setError] = useState('');
   const [missingRoute, setMissingRoute] = useState(false);
+  const metaRef = useRef(null);
   const shownCampaignRef = useRef('');
   const frameSeqRef = useRef(0);
+  const epochRef = useRef(0);
+  const shownFrameIdRef = useRef('');
+  const pendingFrameIdRef = useRef('');
 
   useEffect(() => {
     if (!campaignId) return undefined;
@@ -47,13 +51,19 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
       try {
         const res = await api.getCampaignLive(campaignId);
         if (!alive) return;
-        setMeta(res || null);
+        const next = res || null;
+        metaRef.current = next;
+        setMeta(next);
         setError('');
         setMissingRoute(false);
       } catch (err) {
         if (!alive) return;
-        setMeta(null);
-        setMissingRoute(err.status === 404);
+        const fatal = err.status === 404;
+        if (fatal) {
+          metaRef.current = null;
+          setMeta(null);
+        }
+        setMissingRoute(fatal);
         setError(err.message || 'Live view unavailable.');
       }
       timer = setTimeout(read, nextInterval(META_INTERVAL_MS, active, 3));
@@ -62,19 +72,37 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
     return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [campaignId, active]);
 
+  // Drop stale frames as soon as the backend says nothing is being mirrored
+  // (browser closed, campaign parked/finished, or between pages), or when the
+  // campaign itself can no longer be loaded. This is what prevents an old
+  // screenshot from lingering under a "not running" message.
+  useEffect(() => {
+    if (meta) {
+      const state = deriveLiveAutomationState(meta, { active });
+      if (!state.clearFrame) return;
+    }
+    epochRef.current += 1;
+    shownFrameIdRef.current = '';
+    pendingFrameIdRef.current = '';
+    setFrames((previous) => (previous.length ? [] : previous));
+    setLoadedSrc((previous) => (previous ? '' : previous));
+  }, [meta, active]);
+
   useEffect(() => {
     if (!campaignId) return undefined;
 
     // A different campaign must not show the previous campaign's last frame.
     if (shownCampaignRef.current !== campaignId) {
       shownCampaignRef.current = campaignId;
+      epochRef.current += 1;
       frameSeqRef.current = 0;
+      metaRef.current = null;
+      shownFrameIdRef.current = '';
+      pendingFrameIdRef.current = '';
       setFrames([]);
       setLoadedSrc('');
-      setSeenFrame(false);
     }
-    // Nothing is running: keep the last frame if we already had one, and make
-    // no failing frame requests in the background.
+    // Nothing is running: make no failing frame requests in the background.
     if (!active) return undefined;
 
     let alive = true;
@@ -86,26 +114,41 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
 
     const tick = () => {
       if (!alive) return;
-      const url = api.campaignLiveFrameUrl(campaignId, Date.now());
+      const current = metaRef.current;
+      const state = deriveLiveAutomationState(current, { active });
+      if (!current || !state.available || !state.activeEngine) {
+        schedule();
+        return;
+      }
+      const frameId = String(current.frameId || current.at || '');
+      if (!frameId) {
+        schedule();
+        return;
+      }
+      if (frameId === String(shownFrameIdRef.current || '')
+        || frameId === String(pendingFrameIdRef.current || '')) {
+        schedule();
+        return;
+      }
+
+      pendingFrameIdRef.current = frameId;
+      const epoch = epochRef.current;
+      const url = api.campaignLiveFrameUrl(campaignId, frameId);
       // Decode the next frame off-screen first. Only after that succeeds does
       // it replace the visible frame, so a slow or failed request keeps the
       // previous screen instead of flashing blank.
       const loader = new Image();
       loader.decoding = 'async';
       loader.onload = () => {
-        if (!alive) return;
+        if (!alive || epoch !== epochRef.current) return;
+        if (pendingFrameIdRef.current !== frameId) return;
         frameSeqRef.current += 1;
         const id = frameSeqRef.current;
-        setFrames((previous) => {
-          const top = previous[previous.length - 1];
-          if (top && top.src === url) return previous;
-          // Keep only the last painted frame as the underlay.
-          return [...previous.slice(-1), { id, src: url }];
-        });
+        setFrames((previous) => [...previous.slice(-1), { id, src: url, frameId }]);
         schedule();
       };
       loader.onerror = () => {
-        // Keep the current frame on screen and try again next tick.
+        if (pendingFrameIdRef.current === frameId) pendingFrameIdRef.current = '';
         schedule();
       };
       loader.src = url;
@@ -117,27 +160,18 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
 
   if (!campaignId) return null;
 
-  const live = Boolean(meta && meta.available);
-  const syncing = Boolean(meta && meta.syncing);
-  const stateLabel = active ? (live ? (syncing ? 'Updating' : 'Live') : 'Connecting') : 'Not running';
-  const waitingText = !active
-    ? 'No automation is running right now.'
-    : missingRoute
-      ? 'Live view needs the backend restarted before it can stream.'
-      : (meta && meta.reason) || error || 'Waiting for the automation browser…';
-  // Plain sentence for the footer: the step the engine reports, or a fallback.
-  const caption = String((meta && meta.caption) || '').trim();
-  const doingText = caption
-    || (active ? 'Starting the browser and signing in to LinkedIn…' : 'No automation is running right now.');
+  const view = deriveLiveAutomationState(meta, { active, error, missingRoute });
+  const hasPaintedFrame = frames.some((frame) => frame.src === loadedSrc);
+  const stateClass = view.tone === 'live' ? 'is-live' : (view.tone === 'warn' ? 'is-warn' : '');
 
   return (
     <div className="lv">
       <div className="lv-head">
         <span className="lv-title"><Radio size={13} /> Live automation</span>
         <div className="lv-head-actions">
-          <span className={`lv-state ${active && live ? 'is-live' : ''}`}>
+          <span className={`lv-state ${stateClass}`}>
             <i />
-            {stateLabel}
+            {view.label}
           </span>
           {onDisable ? (
             <button
@@ -177,24 +211,24 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
                   style={isTop ? { opacity: loadedSrc === frame.src ? 1 : 0 } : undefined}
                   onLoad={() => {
                     if (!isTop) return;
+                    if (pendingFrameIdRef.current === frame.frameId) pendingFrameIdRef.current = '';
+                    shownFrameIdRef.current = frame.frameId;
                     setLoadedSrc(frame.src);
-                    setSeenFrame(true);
-                    // The new frame is painted on top; drop the old underlay.
-                    setFrames((previous) => (previous.length > 1 ? [previous[previous.length - 1]] : previous));
                   }}
                   onError={() => {
                     if (!isTop) return;
                     // A failed refresh must not blank the mirror; keep the last frame.
+                    if (pendingFrameIdRef.current === frame.frameId) pendingFrameIdRef.current = '';
                     setFrames((previous) => (previous.length > 1 ? previous.slice(0, -1) : []));
                   }}
                 />
               );
             })}
           </div>
-          {!seenFrame && (
+          {!hasPaintedFrame && (
             <div className="lv-wait">
-              <RefreshCw size={15} className={active ? 'lv-spin' : ''} />
-              <span>{waitingText}</span>
+              <RefreshCw size={15} className={active && !view.finished && !view.attention ? 'lv-spin' : ''} />
+              <span>{view.waitMessage}</span>
             </div>
           )}
         </div>
@@ -203,7 +237,7 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
       <div className="lv-foot">
         <div className="lv-doing" role="status" aria-live="polite">
           <span className="lv-doing-label">Agent is doing</span>
-          <span className="lv-doing-text">{doingText}</span>
+          <span className="lv-doing-text">{view.doing}</span>
         </div>
         <div className="lv-meta">
           <span>{company ? `${company} · live mirror` : 'Live mirror'}</span>

@@ -3022,7 +3022,7 @@ export default function Apply() {
                   }}>
                     <LiveAutomationView
                       campaignId={liCampaign.id}
-                      active={liIsRunning}
+                      active={liIsRunning || liCampaign?.status === 'paused'}
                       company={liCompany}
                       onDisable={() => setLiWatchLive(false)}
                     />

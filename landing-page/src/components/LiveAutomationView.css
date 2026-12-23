@@ -84,6 +84,15 @@
   animation: lv-pulse 1.4s ease-in-out infinite;
 }
 
+.lv-state.is-warn {
+  color: #b45309;
+}
+
+.lv-state.is-warn i {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+}
+
 @keyframes lv-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }

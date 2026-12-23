@@ -6604,6 +6604,16 @@ function liveEngineFor(campaignId) {
   return activeCampaignEngine;
 }
 
+function liveIdleReason(campaign) {
+  const status = String(campaign?.status || '');
+  if (status === 'paused') return 'Campaign is paused. Resume it to keep watching the automation browser.';
+  if (status === 'needs_attention') return 'Automation needs your attention. Resume or start the campaign again to continue watching the browser.';
+  if (status === 'completed' || status === 'partially_completed') return 'Campaign finished. The automation browser is closed.';
+  if (status === 'failed') return 'Campaign failed. The automation browser is closed.';
+  if (status === 'stopped') return 'Campaign stopped. The automation browser is closed.';
+  return 'No automation is running for this campaign.';
+}
+
 app.get('/api/campaigns/:id/live', async (req, res) => {
   try {
     const campaign = campaignStore.get(req.params.id);
@@ -6618,20 +6628,23 @@ app.get('/api/campaigns/:id/live', async (req, res) => {
     const snapshot = engineRunning ? await liveView.snapshot(engine) : null;
     const step = engine && engine.currentStep ? engine.currentStep : null;
     const caption = readableCaption(step?.message || campaign?.lastActivity || '');
+    const status = (campaign && campaign.status) || '';
     res.set('Cache-Control', 'no-store');
     res.json({
       available: Boolean(snapshot && snapshot.available),
-      reason: (snapshot && snapshot.reason) || (engineRunning ? '' : 'No automation is running for this campaign.'),
+      reason: (snapshot && snapshot.reason) || (engineRunning ? '' : liveIdleReason(campaign)),
       url: (snapshot && snapshot.url) || '',
       title: (snapshot && snapshot.title) || '',
       at: (snapshot && snapshot.at) || 0,
+      frameId: (snapshot && snapshot.frameId) || 0,
+      running: engineRunning,
       syncing: Boolean(snapshot && snapshot.syncing),
       streaming: Boolean(snapshot && snapshot.streaming),
       // What the agent is doing right now, in readable words.
       caption,
       captionLevel: (step && step.level) || 'info',
       captionAt: (step && step.at) || 0,
-      status: (campaign && campaign.status) || '',
+      status,
     });
   } catch (err) {
     res.status(500).json({ available: false, reason: err.message || 'Live view failed.' });
