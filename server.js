@@ -1,6 +1,7 @@
 import './lib/env.js';
 import express from 'express';
 import http from 'http';
+import https from 'https';
 import { WebSocketServer, WebSocket } from 'ws';
 import path from 'path';
 import fs from 'fs';
@@ -45,6 +46,8 @@ import { buildCoverLetterContext, coverLetterPrompt, fallbackCoverLetter, withFu
 import { extractJobPostingJsonLd, extractJobPostingDescriptionHtml, validateJobDescription, keywordsFromJob, calculateKeywordCoverage, keywordMatches, parseModelJson, validateTailoredResume, filterSkillsToJobRequirements } from './lib/job-analysis.js';
 import { calculateAtsScore, analyzeJobRequirements, SKILL_CATALOG } from './landing-page/src/lib/atsScore.js';
 import { buildJobDraft, cleanJobDescriptionText, structureJobDescription, extractJobDescriptionContainerHtml, isSingleJobPosting } from './lib/job-import.js';
+import { isAvatureJobDetailPage, buildAvaturePostingPage } from './lib/avature.js';
+import { resolveCompanyLogo } from './lib/company-logo-resolver.js';
 import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from './landing-page/src/lib/jobIdentity.js';
 import { referralGreetingName, buildReferralMatchReasons } from './landing-page/src/lib/referralEmail.js';
 import { remember, hashKey } from './lib/job-cache.js';
@@ -565,6 +568,33 @@ app.post('/api/jobs/upload-logo', uploadLogo.single('logo'), (req, res) => {
   res.json({ path: `/uploads/${req.file.filename}` });
 });
 
+// Resolve a working company logo for any job card whose logo URLs fail. The
+// answer is cached, and a resolved logo also repairs the stored job record so
+// the same lookup does not run again.
+app.get('/api/company-logo', async (req, res) => {
+  const company = String(req.query.company || '').slice(0, 120);
+  const website = String(req.query.website || '').slice(0, 300);
+  const logo = String(req.query.logo || '').slice(0, 600);
+  const applyLink = String(req.query.applyLink || '').slice(0, 600);
+  const jobId = String(req.query.jobId || '').slice(0, 120);
+  try {
+    const resolved = await resolveCompanyLogo({ company, website, logo, applyLink });
+    if (resolved?.logo && jobId) {
+      try {
+        const jobs = readJobs();
+        const job = jobs.find((item) => String(item?.id) === jobId);
+        if (job && job.logo !== resolved.logo) {
+          job.logo = resolved.logo;
+          writeJobs(jobs);
+        }
+      } catch { /* the logo still renders even if the saved record is read-only */ }
+    }
+    res.json(resolved || { domain: '', logo: '', sources: [] });
+  } catch {
+    res.json({ domain: '', logo: '', sources: [] });
+  }
+});
+
 // Read a public job link and return a ready-to-review listing for the admin panel.
 app.post('/api/jobs/import', async (req, res) => {
   const jobUrl = publicJobUrl(req.body?.url);
@@ -604,6 +634,14 @@ app.post('/api/jobs/import', async (req, res) => {
         error: 'That link opened a careers listing rather than a single job. Open the job and copy its own address (the one with the job title).',
       });
     }
+    try {
+      const resolved = await resolveCompanyLogo({
+        company: draft.company,
+        logo: draft.companyLogoUrl || '',
+        applyLink: draft.applyLink || draft.sourceUrl || '',
+      });
+      if (resolved?.logo) draft.companyLogoUrl = resolved.logo;
+    } catch { /* keep the logo read from the page */ }
     res.json({ job: draft, sourceUrl: targetUrl, fetchedAt: new Date().toISOString() });
   } catch (err) {
     res.status(422).json({ error: err.message || 'That job link could not be read.' });
@@ -2830,6 +2868,66 @@ function extractJobMetadata(html, rawUrl, plainText = '', domLogo = '') {
   };
 }
 
+// Many career portals (Avature sites such as jobsearch.harman.com do this) serve
+// an incomplete TLS chain. Node's built-in fetch rejects it with
+// UNABLE_TO_VERIFY_LEAF_SIGNATURE, while browsers and curl repair the chain
+// themselves. Retry those public job pages without chain verification (no
+// cookies or credentials are sent).
+const JOB_PAGE_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml',
+  'Accept-Language': 'en-US,en;q=0.9',
+};
+const INCOMPLETE_TLS_CHAIN = /UNABLE_TO_VERIFY_LEAF_SIGNATURE|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|CERT_UNTRUSTED|DEPTH_ZERO_SELF_SIGNED_CERT/;
+
+function fetchPublicPageWithRelaxedTls(targetUrl, { headers = JOB_PAGE_HEADERS, timeoutMs = 20000, maxRedirects = 5 } = {}) {
+  return new Promise((resolve, reject) => {
+    let current;
+    try { current = new URL(targetUrl); } catch { reject(new Error('Invalid URL')); return; }
+    if (current.protocol !== 'https:') { reject(new Error('Only https job pages can use the relaxed reader.')); return; }
+    const req = https.get(current, {
+      headers: { ...headers, 'Accept-Encoding': 'identity' },
+      rejectUnauthorized: false,
+      timeout: timeoutMs,
+    }, (response) => {
+      const status = response.statusCode || 0;
+      if (status >= 300 && status < 400 && response.headers.location && maxRedirects > 0) {
+        response.resume();
+        let nextUrl;
+        try { nextUrl = new URL(response.headers.location, current).toString(); } catch { reject(new Error('Bad redirect')); return; }
+        fetchPublicPageWithRelaxedTls(nextUrl, { headers, timeoutMs, maxRedirects: maxRedirects - 1 }).then(resolve, reject);
+        return;
+      }
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        url: current.toString(),
+        text: Buffer.concat(chunks).toString('utf8'),
+      }));
+      response.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+  });
+}
+
+async function fetchJobPageHtml(url) {
+  try {
+    const response = await fetch(url, {
+      headers: JOB_PAGE_HEADERS,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(15000),
+    });
+    return { ok: response.ok, status: response.status, url: response.url || url, text: await response.text() };
+  } catch (error) {
+    const code = String(error?.cause?.code || error?.code || '');
+    if (!INCOMPLETE_TLS_CHAIN.test(code)) throw error;
+    return fetchPublicPageWithRelaxedTls(url);
+  }
+}
+
 async function fetchJobTextUncached(url) {
   const greenhouseJob = async () => {
     let source;
@@ -3352,18 +3450,18 @@ async function fetchJobTextUncached(url) {
 
   let staticParsed = null;
   try {
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        Accept: 'text/html,application/xhtml+xml',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(15000),
-    });
-    const html = await res.text();
-    if (res.ok && !isJobErrorPage(res.url || url, html)) {
-      const parsed = parse({ html, finalUrl: res.url || url });
+    const page = await fetchJobPageHtml(url);
+    const html = page.text;
+    if (page.ok && !isJobErrorPage(page.url || url, html)) {
+      // Avature-hosted career portals (for example jobsearch.harman.com) ship
+      // the whole posting server-rendered, with label/value job facts and a
+      // description article. Read that structure directly instead of the page
+      // chrome, so no headless browser is needed.
+      if (isAvatureJobDetailPage(html)) {
+        const avature = buildAvaturePostingPage(html, page.url || url);
+        if (avature) return parse(avature);
+      }
+      const parsed = parse({ html, finalUrl: page.url || url });
       // A WAF/cookie shell (notably careers.ibm.com) can be long enough to pass
       // the length check while carrying no posting at all. Accept the static
       // read only when it has real job prose; otherwise render it in Chrome

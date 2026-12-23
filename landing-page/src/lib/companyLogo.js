@@ -19,7 +19,7 @@ const ATS_HOSTS = [
   'shine.com', 'timesjobs.com', 'turbohire.co', 'recruiterbox.com',
   'workatastartup.com', 'ycombinator.com', 'unstop.com', 'internshala.com',
   'hackerrank.com', 'codility.com', 'hirevue.com', 'mynexthire.com',
-  'jobdexo.com', 'jobgether.com',
+  'jobdexo.com', 'jobgether.com', 'avature.net',
 ];
 
 const CITY_WORDS = /\b(hyderabad|bangalore|bengaluru|pune|mumbai|chennai|delhi|new delhi|noida|gurgaon|gurugram|kolkata|ahmedabad|india)\b/g;
