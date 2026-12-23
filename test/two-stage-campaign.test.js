@@ -45,14 +45,14 @@ function invitePerson(index, role, result = 'success') {
   };
 }
 
-function makeEngine({ people, referralTarget = 5, perRole = 5, roles = ['Java Developer', 'React Developer', 'Software Engineer'] }) {
+function makeEngine({ people, referralTarget = 5, perRole = 5, roles = ['Java Developer', 'React Developer', 'Software Engineer'], alumniTarget, userProfile = { fullName: 'Test User' }, stats = {} }) {
   const engine = new ReferralCampaignEngine({
     id: 'camp_test_two_stage',
     company: 'ABC Technologies',
     role: 'Software Engineer',
     people,
-    config: { roles, perRole, referralTarget, useAINotes: false, userProfile: { fullName: 'Test User' } },
-    stats: {},
+    config: { roles, perRole, referralTarget, alumniTarget, useAINotes: false, userProfile },
+    stats,
   });
 
   // Isolate the accounting from the browser, the filesystem store and AI.
@@ -204,4 +204,249 @@ test('stage 1 never searches by role — only the company', () => {
   assert.equal(engine.config.company, 'ABC Technologies');
   assert.equal(engine.config.referralTarget, 5);
   assert.equal(engine.config.perRole, 5);
+});
+
+// ─── Stage 1.5: same-college alumni step ─────────────────────
+
+const COLLEGE = 'Sri Venkateswara College of Engineering';
+const ALUMNI_PROFILE = {
+  fullName: 'Asha Rao',
+  batch: '2027',
+  education: [{ institution: COLLEGE, branch: 'CSE', graduationYear: '2027' }],
+};
+
+const ALUMNI_NAMES = ['Ravi Kumar', 'Priya Sharma', 'Arjun Rao'];
+
+function alumniCandidate(index) {
+  return {
+    name: ALUMNI_NAMES[index - 1] || `Alumnus ${index}`,
+    url: `https://www.linkedin.com/in/alumni-${index}`,
+    headline: `Engineer at ABC Technologies`,
+    alumniSource: 'company+school',
+    companyFacetApplied: true,
+    schoolFacetApplied: true,
+  };
+}
+
+function wireAlumni(engine, { candidates = [], result = { success: true } } = {}) {
+  engine.alumniCalls = [];
+  engine.alumniFindCalls = 0;
+  engine.saveAlumniConnection = () => {};
+  engine.findAlumni = async () => {
+    engine.alumniFindCalls += 1;
+    return { results: candidates, companyFacetApplied: true, schoolFacetApplied: true, error: null };
+  };
+  engine.createAlumniInviteEngine = () => ({ fake: true });
+  engine.sendAlumniInvite = async (inviteEngine, candidate, note, college, found) => {
+    engine.alumniCalls.push({ candidate, note, college: college.name, found });
+    if (engine.onAlumniSend) {
+      const out = engine.onAlumniSend(engine.alumniCalls.length);
+      if (out) return out;
+    }
+    if (typeof result === 'function') return result(candidate, note, college, found);
+    return { ...result, note: result.success ? note : result.note };
+  };
+}
+
+function alumniRow(engine, candidate) {
+  return engine.people.find((p) => p.phase === 'alumni' && p.profileUrl === candidate.url);
+}
+
+test('stage 1.5 sends personalised same-college notes before Stage 2', async () => {
+  const candidates = [alumniCandidate(1), alumniCandidate(2), alumniCandidate(3)];
+  const engine = makeEngine({ people: [], alumniTarget: 2, userProfile: ALUMNI_PROFILE });
+  wireAlumni(engine, { candidates });
+
+  await engine.runAlumniStage();
+
+  assert.equal(engine.alumniFindCalls, 1);
+  assert.equal(engine.alumniCalls.length, 2, 'only the alumni target is sent');
+  for (const call of engine.alumniCalls) {
+    assert.ok(call.note.length <= 300);
+    assert.match(call.note, /^Hi (Ravi|Priya),/);
+    assert.match(call.note, /also from Sri Venkateswara College of Engineering/);
+    assert.match(call.note, /fellow alumnus/i);
+    assert.match(call.note, /Software Engineer/);
+    assert.match(call.note, /ABC Technologies/);
+  }
+  const stats = engine.stageAlumniStats();
+  assert.equal(stats.target, 2);
+  assert.equal(stats.matched, 2);
+  assert.equal(stats.sent, 2);
+  assert.equal(stats.status, 'completed');
+  assert.equal(engine.alumniDone, true);
+
+  // Stage 1 and Stage 2 totals are untouched by the alumni step.
+  assert.equal(engine.stage1Stats().matched, 0);
+  assert.equal(engine.stage1Stats().sent, 0);
+  assert.deepEqual(engine.stage2Stats().roles.map((row) => row.target), [5, 5, 5]);
+  assert.equal(engine.stage2Stats().sent, 0);
+  assert.equal(engine.statsPatch().alumniSent, 2);
+  assert.equal(engine.statsPatch().invitesSent, 0);
+  assert.equal(engine.statsPatch().processed, 0, 'alumni rows do not distort Stage 1/2 progress counters');
+});
+
+test('stage 1.5 still sends alumni notes when Stage 1 found a first-degree connection', async () => {
+  const connected = person(1, { fromLive: true, connection: 'connected' });
+  const engine = makeEngine({ people: [connected], alumniTarget: 2, userProfile: ALUMNI_PROFILE });
+  wireAlumni(engine, { candidates: [alumniCandidate(1)] });
+
+  await engine.runAlumniStage();
+
+  assert.equal(engine.alumniFindCalls, 1);
+  assert.equal(engine.alumniCalls.length, 1, 'alumni are still contacted when 1st-degree connections exist');
+  assert.equal(engine.stageAlumniStats().matched, 1);
+  assert.equal(engine.stageAlumniStats().sent, 1);
+  assert.equal(engine.alumniDone, true);
+  // Stage 1 stays intact, and Stage 2 still starts with its full targets.
+  assert.equal(engine.stage1Stats().matched, 1);
+  assert.deepEqual(engine.stage2Stats().roles.map((row) => row.target), [5, 5, 5]);
+  assert.equal(engine.stage2Stats().sent, 0);
+});
+
+test('stage 1.5 with no alumni found finishes cleanly and Stage 2 still works', async () => {
+  const connected = person(1, { fromLive: true, connection: 'connected' });
+  const engine = makeEngine({ people: [connected], alumniTarget: 2, userProfile: ALUMNI_PROFILE });
+  wireAlumni(engine, { candidates: [] });
+
+  await engine.runAlumniStage();
+
+  assert.equal(engine.alumniFindCalls, 1);
+  assert.equal(engine.alumniCalls.length, 0);
+  assert.equal(engine.stageAlumniStats().status, 'no_alumni');
+  assert.equal(engine.alumniDone, true);
+  assert.equal(engine.stage1Stats().matched, 1);
+  assert.deepEqual(engine.stage2Stats().roles.map((row) => row.target), [5, 5, 5]);
+  assert.equal(engine.stage2Stats().sent, 0);
+});
+
+test('stage 1.5 skips safely when the profile has no college and Stage 2 still works', async () => {
+  const engine = makeEngine({ people: [], userProfile: { fullName: 'Test User' } });
+  wireAlumni(engine, { candidates: [alumniCandidate(1)] });
+
+  await engine.runAlumniStage();
+
+  assert.equal(engine.alumniFindCalls, 0);
+  assert.equal(engine.stageAlumniStats().matched, 0);
+  assert.equal(engine.alumniDone, true);
+  assert.deepEqual(engine.stage2Stats().roles.map((row) => row.target), [5, 5, 5]);
+});
+
+test('stage 1.5 resume skips already-contacted alumni and never repeats a request', async () => {
+  const candidates = [alumniCandidate(1), alumniCandidate(2), alumniCandidate(3)];
+  const first = makeEngine({ people: [], alumniTarget: 2, userProfile: ALUMNI_PROFILE });
+  wireAlumni(first, { candidates });
+  first.onAlumniSend = (count) => { if (count >= 1) first.shouldStop = true; };
+
+  await first.runAlumniStage();
+  assert.equal(first.stageAlumniStats().sent, 1);
+  assert.equal(first.alumniDone, false, 'a stopped alumni step must not look finished');
+
+  const resumedPeople = first.people.map((item) => ({ ...item }));
+  const second = makeEngine({ people: resumedPeople, alumniTarget: 2, userProfile: ALUMNI_PROFILE, stats: { stage1Complete: true } });
+  wireAlumni(second, { candidates });
+  await second.runAlumniStage();
+
+  const successful = second.people.filter((p) => p.phase === 'alumni' && p.result === 'success');
+  assert.equal(successful.length, 2);
+  assert.equal(new Set(successful.map((p) => p.name)).size, 2, 'no alumnus was requested twice');
+  assert.equal(second.alumniCalls.length, 1, 'only the missing second request is sent');
+});
+
+test('stage 1.5 verification rejects wrong-college profiles and unconfirmed employers', async () => {
+  const engine = makeEngine({ people: [], userProfile: ALUMNI_PROFILE });
+  const candidate = alumniCandidate(1);
+  const college = { name: COLLEGE };
+
+  engine.readAlumniProfileSections = async () => ({
+    education: 'Anna University, B.E. CSE, 2023 - 2027',
+    experience: 'ABC Technologies · Present',
+    profileText: 'Anna University',
+  });
+  const wrongCollege = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: true });
+  assert.equal(wrongCollege.ok, false);
+  assert.match(wrongCollege.reason, /Education does not list/);
+
+  engine.readAlumniProfileSections = async () => ({
+    education: `B.E. CSE, ${COLLEGE}, 2023 - 2027`,
+    experience: 'Other Company · Engineer · 2022 - Present',
+    profileText: '',
+  });
+  const wrongEmployer = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: false });
+  assert.equal(wrongEmployer.ok, false);
+  assert.match(wrongEmployer.reason, /Current employer is not confirmed/);
+
+  engine.readAlumniProfileSections = async () => ({
+    education: `B.E. CSE, ${COLLEGE}, 2023 - 2027`,
+    experience: 'ABC Technologies · Software Engineer · Present',
+    profileText: '',
+  });
+  const okWithFacet = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: true });
+  assert.equal(okWithFacet.ok, true);
+  const okWithoutFacet = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: false });
+  assert.equal(okWithoutFacet.ok, true);
+});
+
+test('sendAlumniInvite passes the same-college note and verification callback to the invite flow', async () => {
+  const engine = makeEngine({ people: [], userProfile: ALUMNI_PROFILE });
+  const candidate = alumniCandidate(1);
+  const college = { name: COLLEGE };
+  const found = { companyFacetApplied: true, schoolFacetApplied: true };
+  let captured = null;
+  const fakeInviteEngine = {
+    connectViaProfilePage: async (...args) => {
+      captured = args;
+      return { success: true };
+    },
+  };
+  const note = 'Hi Ravi, also from Sri Venkateswara College of Engineering. I would love to connect with a fellow alumnus. Thank you!';
+  const result = await engine.sendAlumniInvite(fakeInviteEngine, candidate, note, college, found);
+  assert.equal(result.success, true);
+  assert.equal(captured[0], engine.browser);
+  assert.equal(captured[1], candidate.url);
+  assert.equal(captured[2], candidate.name);
+  assert.equal(captured[4], 'Software Engineer');
+  const options = captured[5];
+  assert.equal(options.noteOverride, note);
+  assert.equal(options.requireNote, true);
+  assert.equal(options.skipGenderInference, true);
+  assert.equal(typeof options.verifyProfile, 'function');
+});
+
+test('start runs Stage 1, then the alumni step, then Stage 2', async () => {
+  const engine = makeEngine({ people: [], userProfile: ALUMNI_PROFILE });
+  const order = [];
+  engine.launchBrowser = async () => {};
+  engine.verifySession = async () => {};
+  engine.discover = async () => { order.push('discover'); engine.people = []; };
+  engine.verifyPendingPeople = async () => {};
+  engine.loadPreviousCampaignMessages = () => {};
+  engine.closeBrowser = async () => {};
+  engine.runStage1 = async () => { order.push('stage1'); engine.stage1Done = true; };
+  engine.markPendingSkipped = async () => { order.push('pending'); };
+  engine.runAlumniStage = async () => { order.push('alumni'); engine.alumniDone = true; };
+  engine.runInviteStage = async () => { order.push('stage2'); engine.stage2Done = true; };
+
+  await engine.start();
+
+  assert.deepEqual(order, ['discover', 'stage1', 'pending', 'alumni', 'stage2']);
+});
+
+test('stage 1.5 rejects unverified candidates before sending and continues to next', async () => {
+  const candidates = [alumniCandidate(1), alumniCandidate(2)];
+  const engine = makeEngine({ people: [], alumniTarget: 2, userProfile: ALUMNI_PROFILE });
+  wireAlumni(engine, {
+    candidates,
+    result: (candidate, note) => (
+      candidate.name === ALUMNI_NAMES[0]
+        ? { rejected: true, error: 'Education does not list the college.' }
+        : { success: true, note }
+    ),
+  });
+
+  await engine.runAlumniStage();
+
+  assert.equal(engine.stageAlumniStats().sent, 1);
+  assert.equal(alumniRow(engine, candidates[0]), undefined, 'rejected profiles are not recorded as alumni rows');
+  assert.ok(alumniRow(engine, candidates[1]));
 });

@@ -33,6 +33,7 @@ const STATUS_META = {
 const STAGE_LABELS = {
   discovery: 'Searching existing network at company',
   stage1_referral: 'Messaging network connections',
+  stage_alumni: 'Sending same-college alumni connection requests',
   stage2_invites: 'Sending new connection requests (per role)',
   done: 'Outreach completed',
 };
@@ -58,6 +59,7 @@ function isInviteRow(person) {
 }
 
 function personStageLabel(person) {
+  if (person.phase === 'alumni') return 'Same-college alumni request';
   if (isInviteRow(person)) return STAGE2_PERSON_LABEL;
   if (person.connection === 'pending') return 'Stage 2 · Invite pending';
   if (person.connection === 'connected' || person.action === 'message'
@@ -73,6 +75,7 @@ const STAGE_STATUS = {
   completed: { label: 'Completed', tone: 'success' },
   partially_completed: { label: 'Partially Completed', tone: 'warn' },
   no_connections: { label: 'No Eligible Connections', tone: 'neutral' },
+  no_alumni: { label: 'No Alumni Found', tone: 'neutral' },
 };
 
 const RESULT_LABEL = {
@@ -363,6 +366,12 @@ export default function CampaignStatus({
   }, [campaign, stats.stage1, stats.stage2]);
 
   const stage1 = stats.stage1 || legacyStages?.stage1 || null;
+  const stageAlumni = stats.stageAlumni || null;
+  const showAlumniStage = Boolean(stageAlumni && (
+    Number(stageAlumni.matched) > 0
+    || stageAlumni.status === 'in_progress'
+    || stageAlumni.complete
+  ));
   const stage2 = (stats.stage2 && Array.isArray(stats.stage2.roles) ? stats.stage2 : null)
     || (legacyStages?.stage2?.roles?.length ? legacyStages.stage2 : null);
   const total = stats.totalEligible || 0;
@@ -397,7 +406,7 @@ export default function CampaignStatus({
         <div className="cst-empty-title">
           <Users size={15} /> No referral campaign yet
         </div>
-        <p>Start a campaign to message your existing connections company-wide, then send role-wise connection requests — the activity log appears here as soon as it runs.</p>
+        <p>Start a campaign to message your existing connections company-wide, send same-college alumni notes when alumni are found, then send role-wise connection requests — the activity log appears here as soon as it runs.</p>
       </div>
     );
   }
@@ -447,7 +456,7 @@ export default function CampaignStatus({
             <div className="cst-count"><b>{remaining}</b><span>Remaining</span></div>
           </div>
 
-          {(stage1 || stage2) && (
+          {(stage1 || stage2 || showAlumniStage) && (
             <div className="cst-two-stage">
               {stage1 && (
                 <div className="cst-stage-block">
@@ -468,6 +477,27 @@ export default function CampaignStatus({
                     <div className="cst-count"><b>{stage1.failed}</b><span>Failed</span></div>
                     <div className="cst-count"><b>{stage1.skipped}</b><span>Skipped</span></div>
                     <div className="cst-count"><b>{stage1.remaining}</b><span>Remaining</span></div>
+                  </div>
+                </div>
+              )}
+
+              {showAlumniStage && (
+                <div className="cst-stage-block">
+                  <div className="cst-stage-block-head">
+                    <span>Alumni Connection Requests (Same College)</span>
+                    <span className={`cst-pill is-${(STAGE_STATUS[stageAlumni.status] || STAGE_STATUS.pending).tone}`}>
+                      {(STAGE_STATUS[stageAlumni.status] || STAGE_STATUS.pending).label}
+                    </span>
+                  </div>
+                  <div className="cst-stage-block-sub">
+                    Runs before Stage 2 · personalised same-college notes · skipped when no alumni match
+                  </div>
+                  <div className="cst-counts">
+                    <div className="cst-count"><b>{stageAlumni.target}</b><span>Target</span></div>
+                    <div className="cst-count"><b>{stageAlumni.matched}</b><span>Matched</span></div>
+                    <div className="cst-count"><b>{stageAlumni.sent}</b><span>Sent</span></div>
+                    <div className="cst-count"><b>{stageAlumni.failed}</b><span>Failed</span></div>
+                    <div className="cst-count"><b>{stageAlumni.skipped}</b><span>Skipped</span></div>
                   </div>
                 </div>
               )}
@@ -508,7 +538,7 @@ export default function CampaignStatus({
                 <div className="cst-counts is-five">
                   <div className="cst-count"><b>{stats.messagesSent || 0}</b><span>Referral Msgs</span></div>
                   <div className="cst-count"><b>{stats.invitesSent || 0}</b><span>Conn Requests</span></div>
-                  <div className="cst-count"><b>{(stats.messagesSent || 0) + (stats.invitesSent || 0)}</b><span>Successful</span></div>
+                  <div className="cst-count"><b>{(stats.messagesSent || 0) + (stats.alumniSent || 0) + (stats.invitesSent || 0)}</b><span>Successful</span></div>
                   <div className="cst-count"><b>{stats.failed || 0}</b><span>Failed</span></div>
                   <div className="cst-count"><b>{stats.skipped || 0}</b><span>Skipped</span></div>
                 </div>
@@ -521,6 +551,7 @@ export default function CampaignStatus({
               <CheckCircle2 size={14} />
               <span>
                 Campaign completed — {stats.messagesSent || 0} people messaged, {stats.invitesSent || 0} connection requests sent,
+                {stats.alumniSent ? ` ${stats.alumniSent} alumni requests sent,` : ''}
                 {' '}{stats.skipped || 0} skipped, {stats.failed || 0} failed.
               </span>
             </div>

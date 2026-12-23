@@ -6,7 +6,7 @@
 ![Chrome Extension](https://img.shields.io/badge/Chrome%20Extension-v1.9.27-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)
 ![Node Version](https://img.shields.io/badge/Node.js-v22+-green?style=for-the-badge&logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/React-v18-blue?style=for-the-badge&logo=react&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-80%20Passed-success?style=for-the-badge&logo=jest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-317%20Passed-success?style=for-the-badge&logo=node.js&logoColor=white)
 ![AI Models](https://img.shields.io/badge/AI%20Router-OpenAI%20%7C%20DeepSeek%20%7C%20Nara-purple?style=for-the-badge&logo=openai&logoColor=white)
 
 **An enterprise-grade, privacy-first career automation platform combining browser-level autonomous form filling, intelligent multi-model AI routing, dynamic resume tailoring, and targeted employee referral outreach.**
@@ -271,21 +271,30 @@ The extension (`extension/`) is built on Chrome Manifest V3:
 
 ## 🧪 Testing & Quality Assurance
 
-Hamzooh includes an automated test suite verifying form safety, model routing, resume generation, and multi-part location parsing:
+Hamzooh includes an automated regression and QA suite. Test files are discovered automatically, API contracts are inventoried, and data integrity is checked on every run.
 
 ```bash
-# Run the complete test suite
-npm test
+npm test                  # complete non-browser regression suite
+npm run lint              # syntax, imports, circular deps, duplicate routes
+npm run test:unit         # pure unit + frontend pure tests
+npm run test:integration  # module/route integration tests
+npm run test:api          # boots the real server with isolated temp data
+npm run test:e2e          # 11 Chrome browser tests for extension/filler.js
+npm run build:frontend    # Vite production build
+npm run verify            # all gates locally
+npm run test:related      # tests affected by your changed files
 ```
 
-### Test Coverage Highlights:
-- ✅ **Strict Lane Validation:** Verifies OpenAI credits are isolated to Auto Apply and disabled when `OPENAI_ENABLED=false`.
-- ✅ **Privacy & Consent Protection:** Ensures sensitive questions (work auth, sponsorship, SSN) are never guessed.
-- ✅ **Multi-Part Location Parsing:** Tests 3-part and 4-part Indian address segregation (City, District, State, Country).
-- ✅ **Single-Page PDF Generation:** Tests that tailored resumes never spill over to page 2 and maintain valid clickable URLs.
-- ✅ **Referral Safety Limits:** Ensures LinkedIn messaging respects recipient limits and previous conversation threads.
+QA documentation:
+- [Architecture analysis](docs/ARCHITECTURE.md)
+- [Feature dependency map](docs/FEATURE_DEPENDENCY_MAP.md)
+- [QA and testing guide](docs/QA_TESTING.md)
+- [Safe feature development workflow](docs/FEATURE_WORKFLOW.md)
+- [API inventory](docs/API_INVENTORY.md)
+- [Test execution report](docs/TEST_EXECUTION_REPORT.md)
+- [Remaining risks and recommendations](docs/RISKS_AND_RECOMMENDATIONS.md)
 
-**Current Test Status:** `80 pass, 0 fail`
+CI runs lint, API inventory check, unit, integration, API smoke, E2E, full regression and frontend build on every push/PR (`.github/workflows/ci.yml`). A bug fix must include a regression test; failing tests are fixed, never skipped or deleted.
 
 ---
 

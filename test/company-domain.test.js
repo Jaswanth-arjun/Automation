@@ -29,6 +29,12 @@ test('a job-board link is never taken as the employer website', () => {
   assert.equal(companyDomainFromJob(job), '');
 });
 
+test('the employer careers host identifies the job when no record description exists', () => {
+  assert.equal(companyDomainFromJob({ applyLink: 'https://jobsearch.harman.com/Jobs/123' }), 'jobsearch.harman.com');
+  assert.equal(companyDomainFromJob({ applyLink: 'https://jobs.avature.net/harman/Job/1' }), '');
+  assert.equal(companyDomainFromJob({ applyLink: 'https://www.linkedin.com/jobs/view/123' }), '');
+});
+
 test('social and tool links in the description are skipped', () => {
   const job = {
     description: 'Follow us on https://www.linkedin.com/company/acme/ and http://github.com/acme. Website - acme.dev',

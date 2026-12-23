@@ -3,8 +3,17 @@ import { Radio, RefreshCw, X } from 'lucide-react';
 import { api } from '../lib/api';
 import './LiveAutomationView.css';
 
-const FRAME_INTERVAL_MS = 1100;
-const META_INTERVAL_MS = 2200;
+// Frames are served from the backend's cached CDP stream, so polling memory is
+// cheap. Faster polls make the mirror feel live without screenshotting the
+// automation page on every request.
+const FRAME_INTERVAL_MS = 500;
+const META_INTERVAL_MS = 900;
+
+function nextInterval(baseMs, active, hiddenMultiplier = 4) {
+  const hidden = typeof document !== 'undefined' && document.hidden;
+  if (!active) return baseMs * hiddenMultiplier;
+  return hidden ? baseMs * hiddenMultiplier : baseMs;
+}
 
 function shortUrl(url) {
   const clean = String(url || '')
@@ -42,7 +51,7 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
         setMissingRoute(err.status === 404);
         setError(err.message || 'Live view unavailable.');
       }
-      timer = setTimeout(read, active ? META_INTERVAL_MS : META_INTERVAL_MS * 3);
+      timer = setTimeout(read, nextInterval(META_INTERVAL_MS, active, 3));
     };
     read();
     return () => { alive = false; if (timer) clearTimeout(timer); };
@@ -55,7 +64,7 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
     const tick = () => {
       if (!alive) return;
       setFrameSrc(api.campaignLiveFrameUrl(campaignId, Date.now()));
-      timer = setTimeout(tick, active ? FRAME_INTERVAL_MS : FRAME_INTERVAL_MS * 4);
+      timer = setTimeout(tick, nextInterval(FRAME_INTERVAL_MS, active, 4));
     };
     tick();
     return () => { alive = false; if (timer) clearTimeout(timer); };
@@ -64,7 +73,8 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
   if (!campaignId) return null;
 
   const live = Boolean(meta && meta.available);
-  const stateLabel = active ? (live ? 'Live' : 'Connecting') : 'Not running';
+  const syncing = Boolean(meta && meta.syncing);
+  const stateLabel = active ? (live ? (syncing ? 'Updating' : 'Live') : 'Connecting') : 'Not running';
   const waitingText = missingRoute
     ? 'Live view needs the backend restarted before it can stream.'
     : (meta && meta.reason) || error || (active ? 'Waiting for the automation browser…' : 'No automation is running right now.');
@@ -109,6 +119,7 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
             <img
               src={frameSrc}
               alt="Live view of the automation browser"
+              decoding="async"
               onLoad={() => setSeenFrame(true)}
               onError={() => setSeenFrame(false)}
             />

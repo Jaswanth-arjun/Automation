@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: true
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            landing-page/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix landing-page
+
+      - name: Lint and static architecture checks
+        run: npm run lint
+
+      - name: Check API inventory is current
+        run: npm run docs:api:check
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Integration tests
+        run: npm run test:integration
+
+      - name: API smoke tests
+        run: npm run test:api
+
+      - name: End-to-end tests (skips automatically when Chrome is unavailable)
+        run: npm run test:e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+
+      - name: Full regression suite
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build:frontend
+
+      - name: Check for accidental changes to tracked data
+        run: |
+          if [ -n "$(git status --porcelain -- data/)" ]; then
+            echo "Tests modified tracked data files:"
+            git status --porcelain -- data/
+            exit 1
+          fi

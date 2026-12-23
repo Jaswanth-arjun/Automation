@@ -111,6 +111,10 @@ export default function ActivityTable({ jobs = [], matchedCount = 0, onStartOutr
     contacted: rows.filter((row) => row.emailSent > 0 || row.liSent > 0).length,
     replied: rows.filter((row) => row.emailReplied > 0 || row.liReplied > 0).length,
     needs: rows.filter((row) => row.needsReply).length,
+    // The orange dot means there are replies the user has not opened yet.
+    // Once the reply drawer marks them seen, the dot goes away even while the
+    // row stays in "Needs reply" until the user replies or marks it handled.
+    unseen: rows.filter((row) => row.hasNewReply).length,
     applied: rows.filter((row) => appBucket(row.applicationStatus) === 'Applied').length,
     shortlisted: rows.filter((row) => appBucket(row.applicationStatus) === 'Shortlisted').length,
     rejected: rows.filter((row) => appBucket(row.applicationStatus) === 'Rejected').length,
@@ -231,7 +235,7 @@ export default function ActivityTable({ jobs = [], matchedCount = 0, onStartOutr
               onClick={() => setFilter(item)}
             >
               {item}
-              {item === 'Needs reply' && counts.needs > 0 && (
+              {item === 'Needs reply' && counts.unseen > 0 && (
                 <span className="activity-chip-dot" aria-hidden="true" />
               )}
             </button>

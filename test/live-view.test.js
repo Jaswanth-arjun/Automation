@@ -57,3 +57,152 @@ test('live snapshot does not hang when the engine page lookup never settles', as
   assert.equal(snap.available, false);
   assert.match(snap.reason, /starting up/);
 });
+
+function fakeCdpPage({ url = 'https://www.linkedin.com/feed/', seedData = '' } = {}) {
+  const calls = [];
+  const listeners = new Map();
+  const client = {
+    calls,
+    on(event, fn) {
+      listeners.set(event, [...(listeners.get(event) || []), fn]);
+    },
+    off(event, fn) {
+      listeners.set(event, (listeners.get(event) || []).filter((item) => item !== fn));
+    },
+    emit(event, payload) {
+      for (const fn of listeners.get(event) || []) fn(payload);
+    },
+    async send(command, params) {
+      calls.push({ command, params });
+      if (command === 'Page.captureScreenshot') return { data: seedData };
+      return undefined;
+    },
+    async detach() {
+      calls.push({ command: 'detach' });
+    },
+  };
+  let currentUrl = url;
+  const page = {
+    url: () => currentUrl,
+    title: async () => 'LinkedIn',
+    screenshot: async () => { throw new Error('screenshot must not run while streaming'); },
+    isClosed: () => false,
+    createCDPSession: async () => client,
+  };
+  return {
+    page,
+    client,
+    calls,
+    setUrl(next) { currentUrl = next; },
+  };
+}
+
+const wait = (ms = 15) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('live snapshot streams CDP frames from memory without calling screenshot', async () => {
+  const { page, client, calls } = fakeCdpPage();
+  const engine = { campaignId: 's1', livePage: async () => page };
+  const live = new LiveView({ seedDelayMs: 10000 });
+  const first = await live.snapshot(engine);
+  assert.equal(first.available, false);
+  assert.match(first.reason, /Starting live view/);
+  await wait();
+  assert.ok(calls.some((call) => call.command === 'Page.startScreencast'));
+  const start = calls.find((call) => call.command === 'Page.startScreencast');
+  assert.equal(start.params.format, 'jpeg');
+  assert.equal(start.params.everyNthFrame, 3);
+
+  const frameA = Buffer.from([0xff, 0xd8, 0x01, 0x02, 0xff, 0xd9]);
+  client.emit('Page.screencastFrame', { data: frameA.toString('base64'), sessionId: 7 });
+  await wait(1);
+  const second = await live.snapshot(engine);
+  assert.equal(second.available, true);
+  assert.equal(second.streaming, true);
+  assert.equal(second.url, 'https://www.linkedin.com/feed/');
+  assert.deepEqual(Buffer.from(second.jpeg), frameA);
+  assert.ok(calls.some((call) => call.command === 'Page.screencastFrameAck' && call.params.sessionId === 7));
+  assert.equal(calls.some((call) => call.command === 'Page.captureScreenshot'), false, 'no screenshot is needed while frames stream');
+  assert.equal(calls.some((call) => call.command === 'screenshot'), false);
+
+  await live.forget('s1');
+  assert.ok(calls.some((call) => call.command === 'Page.stopScreencast'));
+  assert.ok(calls.some((call) => call.command === 'detach'));
+});
+
+test('live stream seeds a static page once when no screencast frame arrives', async () => {
+  const seed = Buffer.from([0xff, 0xd8, 0xaa, 0xbb, 0xff, 0xd9]);
+  const { page, calls } = fakeCdpPage({ seedData: seed.toString('base64') });
+  const engine = { campaignId: 's2', livePage: async () => page };
+  const live = new LiveView({ seedDelayMs: 5, captureTimeoutMs: 500 });
+  await live.snapshot(engine);
+  await wait(35);
+  const snap = await live.snapshot(engine);
+  assert.equal(snap.available, true);
+  assert.deepEqual(Buffer.from(snap.jpeg), seed);
+  assert.equal(calls.filter((call) => call.command === 'Page.captureScreenshot').length, 1);
+  await live.snapshot(engine);
+  await live.snapshot(engine);
+  assert.equal(calls.filter((call) => call.command === 'Page.captureScreenshot').length, 1, 'seed capture is bounded to once per URL');
+  await live.forget('s2');
+});
+
+test('live stream never pairs a stale frame with a new page URL', async () => {
+  const { page, client, setUrl } = fakeCdpPage({ url: 'https://www.linkedin.com/company/harman/about/' });
+  const engine = { campaignId: 's3', livePage: async () => page };
+  const live = new LiveView({ seedDelayMs: 10000 });
+  await live.snapshot(engine);
+  await wait();
+  const companyFrame = Buffer.from([0xff, 0xd8, 0x11, 0xff, 0xd9]);
+  client.emit('Page.screencastFrame', { data: companyFrame.toString('base64'), sessionId: 1 });
+  await wait(1);
+  const company = await live.snapshot(engine);
+  assert.equal(company.available, true);
+  assert.equal(company.syncing, false);
+
+  setUrl('https://www.linkedin.com/search/results/people/');
+  const navigating = await live.snapshot(engine);
+  assert.equal(navigating.available, true);
+  assert.equal(navigating.syncing, true);
+  assert.equal(navigating.url, 'https://www.linkedin.com/company/harman/about/');
+  assert.deepEqual(Buffer.from(navigating.jpeg), companyFrame, 'old frame must keep its own URL while the new page loads');
+
+  const searchFrame = Buffer.from([0xff, 0xd8, 0x22, 0xff, 0xd9]);
+  client.emit('Page.screencastFrame', { data: searchFrame.toString('base64'), sessionId: 2 });
+  await wait(1);
+  const search = await live.snapshot(engine);
+  assert.equal(search.syncing, false);
+  assert.equal(search.url, 'https://www.linkedin.com/search/results/people/');
+  assert.deepEqual(Buffer.from(search.jpeg), searchFrame);
+  await live.forget('s3');
+});
+
+test('live stream stops the old page and clears the old frame when the active tab changes', async () => {
+  const first = fakeCdpPage({ url: 'https://www.linkedin.com/search/results/people/' });
+  const second = fakeCdpPage({ url: 'https://www.linkedin.com/in/someone/' });
+  let current = first.page;
+  const engine = { campaignId: 's4', livePage: async () => current };
+  const live = new LiveView({ seedDelayMs: 10000 });
+  await live.snapshot(engine);
+  await wait();
+  first.client.emit('Page.screencastFrame', { data: Buffer.from('page-one').toString('base64'), sessionId: 1 });
+  await wait(1);
+  assert.equal((await live.snapshot(engine)).available, true);
+
+  current = second.page;
+  const switching = await live.snapshot(engine);
+  assert.equal(switching.available, false);
+  assert.equal(switching.jpeg, null, 'the previous tab frame must not be reused for the new tab');
+  assert.match(switching.reason, /Starting live view/);
+  assert.ok(first.calls.some((call) => call.command === 'Page.stopScreencast'));
+  first.client.emit('Page.screencastFrame', { data: Buffer.from('late').toString('base64'), sessionId: 99 });
+  await wait(1);
+  assert.equal(first.calls.some((call) => call.command === 'Page.screencastFrameAck' && call.params.sessionId === 99), false, 'old tab frames are ignored after switching');
+  await wait();
+  second.client.emit('Page.screencastFrame', { data: Buffer.from('page-two').toString('base64'), sessionId: 2 });
+  await wait(1);
+  const next = await live.snapshot(engine);
+  assert.equal(next.available, true);
+  assert.deepEqual(Buffer.from(next.jpeg), Buffer.from('page-two'));
+  assert.equal(next.url, 'https://www.linkedin.com/in/someone/');
+  await live.forget('s4');
+});

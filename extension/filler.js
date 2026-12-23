@@ -2912,7 +2912,17 @@
     let filledCount = 0;
     controls.forEach((input) => {
       const type = (input.getAttribute('type') || '').toLowerCase();
-      const question = questionFor(input);
+      let question = questionFor(input);
+      // A standalone consent/terms checkbox sits beside unrelated fields, so
+      // the pool of nearby radio/checkbox options can hide its own label. Its
+      // own label is the consent question; without it the box stays unchecked
+      // and a required consent step blocks the application.
+      if (type === 'checkbox') {
+        const ownLabel = cleanPrompt(labelFor(input));
+        if (/privacy|acknowledge|agree|terms|consent|i understand|i certify|personal data/i.test(ownLabel)) {
+          question = ownLabel;
+        }
+      }
       const key = question.toLowerCase().slice(0, 180);
       const savedAnswer = findBestAnswer(question, answers);
       const hint = FIELD_HINTS.find((item) => item.test.test(question));

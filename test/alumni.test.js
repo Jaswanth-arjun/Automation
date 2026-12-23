@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  primaryCollege,
+  matchesCollege,
+  matchesCompany,
+  schoolSlugCandidates,
+  parseSchoolIdFromHtml,
+  buildAlumniSearchUrls,
+  buildAlumniNote,
+  alumniNoteMentionsCollege,
+} from '../lib/alumni.js';
+
+const SVCE = 'Sri Venkateswara College of Engineering';
+
+test('primaryCollege reads the saved profile education list and legacy fields', () => {
+  const fromList = primaryCollege({
+    fullName: 'Asha Rao',
+    batch: '2027',
+    education: [{ institution: SVCE, degree: 'B.E.', branch: 'CSE', graduationYear: '2027' }],
+  });
+  assert.equal(fromList.name, SVCE);
+  assert.equal(fromList.branch, 'CSE');
+  assert.equal(fromList.year, '2027');
+
+  const legacy = primaryCollege({ college: 'Anna University', year: '2026', department: 'IT' });
+  assert.equal(legacy.name, 'Anna University');
+  assert.equal(legacy.year, '2026');
+  assert.equal(legacy.branch, 'IT');
+
+  assert.equal(primaryCollege({ fullName: 'No College' }).name, '');
+});
+
+test('matchesCollege confirms the real college, acronym and rejects a different college', () => {
+  assert.equal(matchesCollege('Sri Venkateswara College of Engineering, Chennai', SVCE), true);
+  assert.equal(matchesCollege('B.E. at SVCE · 2023 - 2027', SVCE), true);
+  assert.equal(matchesCollege('Anna University, Guindy', SVCE), false);
+  assert.equal(matchesCollege('Government Engineering College, Thrissur', SVCE), false);
+  assert.equal(matchesCollege('', SVCE), false);
+  assert.equal(matchesCollege('some text', ''), false);
+});
+
+test('matchesCompany checks the target employer in profile experience text', () => {
+  assert.equal(matchesCompany('Harman International · Software Engineer · Present', 'Harman'), true);
+  assert.equal(matchesCompany('HARMAN (A Samsung company)', 'Harman International'), true);
+  assert.equal(matchesCompany('Google · Software Engineer · Present', 'Harman'), false);
+});
+
+test('school slug candidates cover the full name, acronym and college-word variant', () => {
+  const slugs = schoolSlugCandidates(SVCE);
+  assert.ok(slugs.includes('sri-venkateswara-college-of-engineering'));
+  assert.ok(slugs.includes('svce'));
+  assert.ok(slugs.includes('sri-venkateswara-of-engineering'));
+  assert.deepEqual(schoolSlugCandidates(''), []);
+});
+
+test('parseSchoolIdFromHtml reads the school id from school and organization URNs', () => {
+  assert.equal(parseSchoolIdFromHtml('<code>urn:li:fsd_school:1503</code>'), '1503');
+  assert.equal(parseSchoolIdFromHtml('{"entityUrn":"urn:li:fsd_company:2151499"}'), '2151499');
+  assert.equal(parseSchoolIdFromHtml('"schoolId":"998877"'), '998877');
+  assert.equal(parseSchoolIdFromHtml('no identifiers here'), '');
+});
+
+test('alumni search URLs use company + school facets first, then a safe fallback', () => {
+  const urls = buildAlumniSearchUrls({
+    companyName: 'Harman',
+    collegeName: SVCE,
+    companyId: '12345',
+    schoolId: '67890',
+  });
+  assert.ok(urls.length >= 2);
+  assert.equal(urls[0].source, 'company+school');
+  assert.equal(urls[0].companyFacetApplied, true);
+  assert.equal(urls[0].schoolFacetApplied, true);
+  const first = new URL(urls[0].url);
+  assert.equal(first.searchParams.get('currentCompany'), '["12345"]');
+  assert.equal(first.searchParams.get('schoolFilter'), '["67890"]');
+  const fallback = urls.find((item) => item.source === 'company+college-keyword');
+  assert.ok(fallback);
+  assert.equal(fallback.companyFacetApplied, true);
+  assert.equal(fallback.schoolFacetApplied, false);
+  assert.match(fallback.url, /currentCompany=/);
+  assert.equal(fallback.url.includes('schoolFilter'), false);
+
+  const noSchool = buildAlumniSearchUrls({ companyName: 'Harman', collegeName: SVCE, companyId: '12345' });
+  assert.equal(noSchool[0].schoolFacetApplied, false);
+  assert.ok(noSchool.some((item) => item.source === 'keyword'));
+});
+
+test('buildAlumniNote writes a personalised same-college note under 300 chars', () => {
+  const note = buildAlumniNote({
+    name: 'Ravi Kumar',
+    collegeName: SVCE,
+    senderName: 'Asha Rao',
+    senderField: 'CSE',
+    senderYear: '2027',
+    role: 'Software Engineer',
+    company: 'Harman International',
+  });
+  assert.ok(note.length <= 300, `note length ${note.length}`);
+  assert.match(note, /^Hi Ravi,/);
+  assert.match(note, /Asha Rao/);
+  assert.match(note, /2027 CSE/);
+  assert.match(note, /Sri Venkateswara College of Engineering/);
+  assert.match(note, /also from/);
+  assert.match(note, /fellow alumnus/i);
+  assert.match(note, /Software Engineer/);
+  assert.match(note, /Harman International/);
+  assert.equal(alumniNoteMentionsCollege(note, SVCE), true);
+  assert.equal(/\[|\{/.test(note), false, 'no placeholders');
+
+  const longNote = buildAlumniNote({
+    name: 'Ravi Kumar',
+    collegeName: 'Sri Venkateswara College of Engineering and Technology, Chennai Campus',
+    senderName: 'Asha Rao',
+    senderField: 'Computer Science and Engineering',
+    senderYear: '2027',
+    role: 'Senior Software Development Engineer Intern',
+    company: 'Harman International Industries Incorporated',
+  });
+  assert.ok(longNote.length <= 300, `long note length ${longNote.length}`);
+  assert.match(longNote, /[.!]$/);
+  assert.match(longNote, /also from/);
+  assert.equal(alumniNoteMentionsCollege(longNote, 'Sri Venkateswara College of Engineering and Technology, Chennai Campus'), true);
+});

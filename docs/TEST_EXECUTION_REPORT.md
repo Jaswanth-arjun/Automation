@@ -1,0 +1,97 @@
+# Test Execution Report
+
+## Environment
+
+- Date: 2026-12-23
+- OS: Windows (Git Bash); Node.js v22.19.0; npm; local Google Chrome installed (used for browser E2E)
+- Repository root: `D:\Automation`
+- API smoke tests ran with `HAMZOOH_TEST_MODE=true`, isolated temp `JOBS_FILE`, free local port, schedulers and auto-sync disabled, `MONGODB_URI=''` (no real DB, mail, AI, or account use)
+- No source changes were committed or pushed
+
+## 1. Baseline (before QA changes)
+
+| Check | Result |
+| --- | --- |
+| Existing `npm test` (27 files listed in old package.json) | 260 pass, 0 fail (~19.4 s) |
+| Omitted tests run separately: `test/company-domain.test.js` + 2 landing-page tests | 17 pass, 0 fail |
+| Existing `test/filler-browser.test.js` (not in old `npm test`) | 8 pass, 3 fail — layout A/B tests showed consent/terms checkboxes left unchecked; layout B submit overlay test failed because step 1 could not complete |
+| Lint / CI / API smoke / data integrity | Did not exist |
+
+The 3 browser failures were latent bugs in the unrun suite, not caused by the QA additions. They were investigated and fixed (see section 3).
+
+## 2. Final results (after all changes)
+
+| Check | Command | Exit | Result |
+| --- | --- | --- | --- |
+| Static lint + architecture checks | `npm run lint` | 0 | Passed: 159 JS files syntax-checked, 8 JSON files parsed, 352 relative imports resolved, 184 Express routes checked with 0 duplicates, 0 circular imports in `lib/`; 53 JSX files not syntax-checked (covered by Vite build) |
+| API inventory freshness | `npm run docs:api:check` | 0 | Passed: 184 endpoints up to date (`docs/API_INVENTORY.md`) |
+| Unit tier | `npm run test:unit` | 0 | 148 pass, 0 fail, 0 skipped (~1.86 s) |
+| Integration tier | `npm run test:integration` | 0 | 168 pass, 0 fail, 0 skipped (~15.69 s) |
+| API smoke tier | `npm run test:api` | 0 | 1 pass, 0 fail, 0 skipped (~1.64 s); real server, isolated temp job data, no data mutation |
+| Frontend pure tests | `npm run test:frontend` | 0 | 9 pass, 0 fail, 0 skipped (~0.10 s) |
+| Full regression suite (final run) | `npm test` | 0 | **317 pass, 0 fail, 0 skipped**, 0 cancelled, ~17.91 s |
+| Browser end-to-end tests | `npm run test:e2e` | 0 | **11 pass, 0 fail, 0 skipped**, ~266.8 s (4 m 27 s) — full suite run after the filler fix and timeout correction |
+| Frontend production build | `npm run build:frontend` | 0 | Passed in ~1.67 s; only Vite chunk-size warning (>600 kB) for existing large chunks |
+| Tracked data unchanged by tests | `git status --porcelain -- data/` | — | Empty (no data files modified) |
+| Leftover test server/browser processes | process check | — | None |
+
+Regression count breakdown: 148 unit + 168 integration + 1 API = 317 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
+
+### New test files added (15 tests)
+
+| File | Tests | Focus |
+| --- | --- | --- |
+| `test/avature.test.js` | 4 | Avature/Harman structured import, headings, location, split-span repair, listing-page rejection |
+| `test/company-logo.test.js` | 6 | ATS/logo rejection, domain candidates, logo sources, HTML extraction, resolver empty contract |
+| `test/data-integrity.test.js` | 4 | `jobs.json` validity/uniqueness/URLs, JSON store shapes, atomic store + corrupt tolerance, link key stability |
+| `test/api-smoke.test.js` | 1 (multiple contract assertions) | Real server boot, `/api/status`, `/api/jobs`, validation + SSRF/link guards, `/api/company-logo`, `/api/ai/models`, admin 401, JSON 404, static HTML, no job-store mutation |
+
+Also newly included in `npm test` / CI: `test/company-domain.test.js`, `landing-page/src/components/JobAnalyzerModal.helpers.test.js`, `landing-page/src/components/jobTitle.test.js`, and `test/filler-browser.test.js` (E2E tier).
+
+### Related-test selector checks
+
+| Command | Selected tests | Result |
+| --- | --- | --- |
+| `node scripts/test-related.mjs data/jobs.json` | `test/data-integrity.test.js` | 4 pass |
+| `node scripts/test-related.mjs landing-page/src/components/CompanyLogo.jsx` | `test/company-logo.test.js`, `test/company-domain.test.js` | 14 pass |
+| `node scripts/test-related.mjs lib/avature.js` | `test/avature.test.js` | 4 pass |
+
+## 3. Failures found during implementation and how they were resolved
+
+1. **API smoke isolation**
+   - Issue: initial smoke test used `PORT=0` (server printed `localhost:0`) and `lib/env.js` loads `.env` with `override: true`, so the spawned server connected to the real MongoDB and started the 15 s background sync timer.
+   - Fix: test now picks a free port via `net`; added `HAMZOOH_TEST_MODE` (skips `.env`, startup data backfill/reconcile, MongoDB) and `AUTO_SYNC_ENABLED=false` guards with production default behaviour preserved; test uses a temp `JOBS_FILE` and asserts it stays byte-for-byte unchanged. No live DB/timer use occurred on later runs.
+2. **New test expectations**
+   - `data/application_blueprints.json` is an object (not array), `normalizeJobLinkKey` keeps the protocol and returns `null` for empty input. Test expectations were corrected to the real existing contracts; app code was not changed for this.
+3. **Stale API inventory**
+   - Adding the test-mode guard shifted line numbers after route registrations; regenerated `docs/API_INVENTORY.md`. `npm run docs:api:check` passes.
+4. **3 latent browser E2E failures (real bug)**
+   - Root cause: in `extension/filler.js`, a standalone consent/terms checkbox sits beside unrelated radio/checkbox controls; the group-prompt walk picked a neighboring field's prompt as its question. The terms/consent box stayed unchecked, so the required consent blocked layout B step 1 and the review/submit overlay.
+   - Fix (minimal, in `extension/filler.js` `fillChoices`): for a checkbox, if its own label matches consent/terms wording (`privacy|acknowledge|agree|terms|consent|i understand|i certify|personal data`), use that label as the question. Existing browser tests act as regression tests; no assertion was weakened or removed.
+   - After fix, layout A and layout B submit tests passed; layout B work-auth test then failed because `waitForSelector('#hamzooh-do-submit')` had a 20 s timeout while the filler's post-fill verification pass needed ~21–25 s on this machine. Timeout was raised to 60 s with a comment (the work-auth `Yes` assertion and all field assertions are unchanged). Layout B then passed.
+   - Full browser suite rerun: 11 pass, 0 fail (~266.8 s).
+
+## 4. What was NOT verified / limitations
+
+- **GitHub Actions workflow was not executed on GitHub** from this environment. The YAML was added and reviewed, but first-run validation and branch protection must be done after pushing (see risks doc).
+- **React dashboard UI was not visually reviewed** in a browser; verified only through frontend pure tests and Vite production build. Critical dashboard workflows still need a manual smoke per `docs/FEATURE_WORKFLOW.md`.
+- **No real MongoDB/migration test** was run; persistence tests use isolated JSON/temp stores. The test-mode guard intentionally prevents connecting to real MongoDB.
+- **No live external-service tests** (job boards, LinkedIn, Gmail, AI providers, Razorpay); these are covered by mocks/fixtures only.
+- **No TypeScript/typecheck or ESLint config** exists; the lint gate is syntax/imports/cycles/duplicate-route checking plus Vite build for JSX.
+- **Linux E2E browser path** (`/usr/bin/google-chrome` candidate + CI `CHROME_PATH`) was added but only exercised on local Windows Chrome; if a CI runner has no Chrome/Chromium, `test:e2e` skips by design and the report should be read accordingly.
+- Vite build reports a pre-existing chunk-size warning (>600 kB); build succeeds.
+
+## Follow-up changes (23 Dec 2026): live mirror and unnecessary waits
+
+- **Live mirror (`lib/live-view.js`, `server.js`, `landing-page/src/components/LiveAutomationView.jsx`)**: uses CDP `Page.startScreencast` and serves the latest JPEG from memory; one bounded seed screenshot only when a static page sends no frame; frames are acknowledged; old streams are stopped on tab switch; a stale frame is never paired with a new URL; no usable page clears the old frame and URL. Dashboard polls frames every 500 ms and metadata every 900 ms (slower when the tab is hidden) and shows "Updating" while a new page is loading. The server forgets a campaign's stream on start, resume and stop, and `/live` now includes `syncing` and `streaming` (existing fields unchanged).
+- **Search and company resolution (`lib/tracker-engine.js`, `lib/bot-engine.js`)**: zero-result LinkedIn searches return as soon as the empty state renders and skip scrolling; real result pages keep the same human-like scroll and pause sequence. Stage 2 company-page probes use render-condition waits with a 1.2–1.5 s minimum dwell instead of fixed 4–4.5 s sleeps. LinkedIn action delays (`MESSAGE_DELAY`, `STAGE_DELAY`, invite gaps, typing pauses, `delayBetweenConnections`, `delayBetweenRoles`) are unchanged.
+- **Employer website fallback (`lib/company-domain.js`, `server.js`)**: when a saved job record is missing, the employer's own careers host from the posting link identifies the website, so wrong same-named LinkedIn pages (for example Harman Food Catering instead of the real employer) are rejected. Job-board/ATS hosts remain ignored.
+- **Checks after follow-up**: `npm run lint` passed; `node --test test/live-view.test.js test/company-domain.test.js` 16 pass / 0 fail; `npm test` 297 pass / 0 fail (~17.30 s); `npm run build:frontend` passed; `npm run docs:api:check` passed. A real headless-Chrome probe of `LiveView` returned JPEG frames with 0 `page.screenshot` calls and showed a changed frame after a DOM update. The browser E2E suite was not re-run for this follow-up.
+
+## Follow-up changes (23 Dec 2026): Stage 1.5 same-college alumni step
+
+- **When it runs**: after Stage 1 finishes and before Stage 2 starts, for every campaign — even when Stage 1 found first-degree connections (`lib/referral-campaign-engine.js` `runAlumniStage`). If verified alumni are found, they get personalised connection-request notes before Stage 2. If no alumni are found (or all are already contacted/rejected), the step finishes and Stage 2 starts directly. If connection requests are disabled (`sendInvites: false`) or the profile has no college/university name, the step is skipped with a clear log and Stage 2 still runs.
+- **How it finds alumni** (`lib/tracker-engine.js` `searchLiveAlumni`, `lib/alumni.js`): resolves the candidate's college page to its numeric LinkedIn school id, then searches People with the confirmed `currentCompany` facet and `schoolFilter` facet. If the school page cannot be resolved it falls back to `currentCompany` + college-name keywords, and finally to company + college keywords. Every candidate is verified on their own profile before any request: Education must list the candidate's college (name, distinctive words or acronym), and when the company facet was not used, Experience must show a current role at the company. Unverified profiles are skipped without sending.
+- **Personalised note**: `buildAlumniNote` writes a note of at most 300 characters in the recipient's first name, the candidate's real name/year/branch/college, the job role and company, and explicitly mentions being from the same college and connecting as a fellow alumnus. `LinkedInBotEngine.connectViaProfilePage` accepts `noteOverride` + `requireNote`, so the alumni note is typed in the modal and the flow never falls back to "Send without a note". Gender inference is skipped for these notes and typing delays are unchanged.
+- **Stage isolation**: alumni people have `phase: 'alumni'`, `action: 'alumni_invite'`, and their own `stats.stageAlumni` block (`target`, `matched`, `sent`, `failed`, `skipped`, `status`) plus `alumniSent` / `stageAlumniComplete`. They never count in `stage1` or `stage2` stats, never consume Stage 2 per-role quotas, are excluded from Stage 2 search/dedupe, and are skipped on resume. Same human-like `MESSAGE_DELAY` (10–18 s) applies between alumni requests; Stage 1/2 delays are untouched.
+- **Checks**: `npm test` 317 pass / 0 fail (~17.91 s); `node --test test/alumni.test.js test/alumni-bot.test.js test/two-stage-campaign.test.js` 28 pass / 0 fail; `npm run lint` passed (162 JS files, 184 routes); `npm run build:frontend` passed. A real headless-Chrome mock run of `searchLiveAlumni` confirmed school-id resolution, `currentCompany` + `schoolFilter` URL construction and candidate scraping. Real LinkedIn campaign sending was not run in this environment; the browser E2E suite was not re-run.

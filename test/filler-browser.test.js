@@ -7,6 +7,10 @@ import puppeteer from 'puppeteer-core';
 
 const browserCandidates = [
   process.env.CHROME_PATH,
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -250,7 +254,9 @@ test('real filler fills layout B custom dropdown, required radios, and reports p
       pending: { url: page.url(), jobTitle: 'Senior Frontend Engineer', company: 'Anthropic' },
     });
 
-    await page.waitForSelector('#hamzooh-do-submit', { timeout: 20000 }).catch(() => {});
+    // Step 2 includes the filler's slow post-fill verification pass, so allow
+    // the same 60s budget as the explicit confirmation flow below.
+    await page.waitForSelector('#hamzooh-do-submit', { timeout: 60000 }).catch(() => {});
     const state = await page.evaluate(() => ({
       name: document.getElementById('applicant_name').value,
       email: document.getElementById('applicant_email').value,

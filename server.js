@@ -6338,17 +6338,22 @@ app.post('/api/sync-status', async (req, res) => {
   }
 });
 
-// Auto 24/7 Background Status Tracker (Runs every 15 Minutes automatically)
+// Auto 24/7 Background Status Tracker (Runs every 15 Minutes automatically).
+// AUTO_SYNC_ENABLED=false keeps automated tests and scripts from starting a
+// browser check in the background.
+const autoSyncEnabled = String(process.env.AUTO_SYNC_ENABLED || 'true').toLowerCase() !== 'false';
 const AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
-setInterval(() => {
-  console.log('⏰ Triggering 24/7 periodic background status check...');
-  triggerStatusSync(true).catch(() => { });
-}, AUTO_SYNC_INTERVAL_MS);
-// Trigger initial background sync 15s after boot
-setTimeout(() => {
-  console.log('🚀 Triggering initial startup background status check...');
-  triggerStatusSync(true).catch(() => { });
-}, 15000);
+if (autoSyncEnabled) {
+  setInterval(() => {
+    console.log('⏰ Triggering 24/7 periodic background status check...');
+    triggerStatusSync(true).catch(() => { });
+  }, AUTO_SYNC_INTERVAL_MS);
+  // Trigger initial background sync 15s after boot
+  setTimeout(() => {
+    console.log('🚀 Triggering initial startup background status check...');
+    triggerStatusSync(true).catch(() => { });
+  }, 15000);
+}
 
 // Surface silent browser tabs: a run whose extension stopped heartbeating is
 // moved to "waiting for user" instead of looking frozen on "filling".
@@ -6617,6 +6622,8 @@ app.get('/api/campaigns/:id/live', async (req, res) => {
       url: (snapshot && snapshot.url) || '',
       title: (snapshot && snapshot.title) || '',
       at: (snapshot && snapshot.at) || 0,
+      syncing: Boolean(snapshot && snapshot.syncing),
+      streaming: Boolean(snapshot && snapshot.streaming),
       // What the agent is doing right now, in readable words.
       caption,
       captionLevel: (step && step.level) || 'info',
@@ -6768,7 +6775,12 @@ app.post('/api/campaigns', async (req, res) => {
       || (jobLinkKey ? savedJobs.find((item) => normalizeJobLinkKey(item.applyLink) === jobLinkKey || normalizeJobLinkKey(item.sourceUrl) === jobLinkKey) : null)
       || (jobId ? savedJobs.find((item) => item.id === jobId) : null)
       || null;
-    const companyDomain = companyDomainFromJob(jobRecord) || registrableDomain(bodyCompanyDomain);
+    // Even when the saved job record is missing (a job applied from a local
+    // snapshot), the posting link can still identify the employer's own site
+    // (e.g. jobsearch.harman.com). Job-board/ATS hosts are ignored by the helper.
+    const companyDomain = companyDomainFromJob(jobRecord)
+      || companyDomainFromJob({ applyLink: jobUrl, sourceUrl: jobUrl })
+      || registrableDomain(bodyCompanyDomain);
 
     const requesterUser = linkedInUserId(req, userId);
     const resumable = campaignStore.list(requesterUser).find((item) => (
@@ -6805,6 +6817,10 @@ app.post('/api/campaigns', async (req, res) => {
           watch: watchLive || resumable.config?.watch === true,
         },
       });
+      liveView.forget(resumed.id).catch(() => {});
+      if (activeCampaignEngine && activeCampaignEngine.campaignId !== resumed.id) {
+        liveView.forget(activeCampaignEngine.campaignId).catch(() => {});
+      }
       activeCampaignEngine = attachCampaignEngine(new ReferralCampaignEngine(resumed));
       broadcastCampaign(resumed);
       activeCampaignEngine.start().catch((err) => {
@@ -6870,6 +6886,10 @@ app.post('/api/campaigns', async (req, res) => {
       },
     });
 
+    liveView.forget(campaign.id).catch(() => {});
+    if (activeCampaignEngine && activeCampaignEngine.campaignId !== campaign.id) {
+      liveView.forget(activeCampaignEngine.campaignId).catch(() => {});
+    }
     activeCampaignEngine = attachCampaignEngine(new ReferralCampaignEngine(campaign));
     broadcastCampaign(campaign);
     activeCampaignEngine.start().catch((err) => {
@@ -6941,6 +6961,10 @@ app.post('/api/campaigns/:id/resume', async (req, res) => {
         ...(hasWatch ? { watch: watchLive } : {}),
       },
     });
+    liveView.forget(resumed.id).catch(() => {});
+    if (activeCampaignEngine && activeCampaignEngine.campaignId !== resumed.id) {
+      liveView.forget(activeCampaignEngine.campaignId).catch(() => {});
+    }
     activeCampaignEngine = attachCampaignEngine(new ReferralCampaignEngine(resumed));
     broadcastCampaign(resumed);
     activeCampaignEngine.start().catch((err) => {
@@ -6959,6 +6983,7 @@ app.post('/api/campaigns/:id/stop', async (req, res) => {
   } else {
     campaignStore.update(campaign.id, { status: 'stopped', lastActivity: 'Stopped by user.' });
   }
+  liveView.forget(campaign.id).catch(() => {});
   const updated = campaignStore.get(campaign.id);
   broadcastCampaign(updated);
   res.json({ campaign: updated });
@@ -6968,7 +6993,9 @@ app.post('/api/campaigns/:id/stop', async (req, res) => {
 // Connections and campaigns were stored install-wide before per-account
 // storage. Those records are handed to the one account that was connected at
 // that time, so its history is kept and every other account starts empty.
-{
+// HAMZOOH_TEST_MODE=true skips all startup writes so automated tests never
+// modify real project data.
+if (String(process.env.HAMZOOH_TEST_MODE || '').toLowerCase() !== 'true') {
   // The account that ran the old campaigns is the one whose history this is.
   const campaignCounts = new Map();
   for (const campaign of campaignStore.list()) {
@@ -7008,7 +7035,9 @@ app.post('/api/campaigns/:id/stop', async (req, res) => {
 
 // A server restart kills any in-flight campaign; mark it paused so the UI can
 // offer an honest "resume from saved progress" instead of showing "Running".
-campaignStore.reconcileAfterRestart();
+if (String(process.env.HAMZOOH_TEST_MODE || '').toLowerCase() !== 'true') {
+  campaignStore.reconcileAfterRestart();
+}
 
 // ─── Vault / Answer Sync API (used by Hamzooh Apply extension) ───
 

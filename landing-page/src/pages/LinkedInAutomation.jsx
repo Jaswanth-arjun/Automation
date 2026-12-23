@@ -595,7 +595,9 @@ export default function LinkedInAutomation() {
       ? 'Sending connection requests'
       : progressStage === 'stage1_referral'
         ? 'Messaging network connections'
-        : 'Preparing campaign')
+        : progressStage === 'stage_alumni'
+          ? 'Sending same-college alumni requests'
+          : 'Preparing campaign')
     : (progress?.currentRole ? `Filtering: ${progress.currentRole}` : 'Sending requests');
 
   const companies = useMemo(() => {
@@ -1871,6 +1873,7 @@ export default function LinkedInAutomation() {
 
                   <div className="liq-estimate">
                     <span><b>Network Messages</b> · up to {referralTarget} referral DMs to existing 1st-degree connections</span>
+                    <span><b>Alumni Requests</b> · up to {Math.max(1, referralTarget)} same-college notes before Stage 2 (skipped when no alumni match)</span>
                     <span><b>New Connection Requests</b> · up to {perRole} invites per role filter ({batchTotal} total)</span>
                     <span><Hourglass size={12} /> {formatEstimate(estimateSeconds)}, referral messages take longer</span>
                   </div>
