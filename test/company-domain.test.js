@@ -60,6 +60,24 @@ test('the same site in different forms matches, a different one does not', () =>
   assert.equal(sameSiteDomain('edmo.ai', 'goedmo.com'), false);
 });
 
+test('different subdomains of the same brand belong to the same employer', () => {
+  // jobsearch.harman.com (Avature posting) vs the website on HARMAN's LinkedIn page.
+  assert.equal(sameSiteDomain('jobsearch.harman.com', 'harman.com'), true);
+  assert.equal(sameSiteDomain('jobsearch.harman.com', 'careers.harman.com'), true);
+  assert.equal(sameSiteDomain('jobsearch.harman.com', 'jobs.harman.com'), true);
+  assert.equal(sameSiteDomain('jobsearch.harman.com', 'harmanindia.com'), false);
+  assert.equal(sameSiteDomain('careers.acme.co.in', 'acme.co.in'), true);
+  assert.equal(sameSiteDomain('careers.acme.co.in', 'acme.co.uk'), false);
+});
+
+test('tracker slug candidates include the brand page name, not the careers subdomain', async () => {
+  const { companySlugCandidates } = await import('../lib/tracker-engine.js');
+  const slugs = companySlugCandidates('Harman', 'jobsearch.harman.com');
+  assert.equal(slugs[0], 'harman');
+  assert.ok(slugs.includes('harman-international'), `expected harman-international in ${slugs.join(', ')}`);
+  assert.equal(slugs.includes('jobsearch'), false);
+});
+
 test('domains normalise and job boards are ignored', () => {
   assert.equal(registrableDomain('https://www.GoEdmo.com/about?x=1'), 'goedmo.com');
   assert.equal(registrableDomain('goedmo.com'), 'goedmo.com');

@@ -6612,13 +6612,16 @@ app.get('/api/campaigns/:id/live', async (req, res) => {
       return res.status(404).json({ available: false, reason: 'Campaign not found.' });
     }
     const engine = liveEngineFor(req.params.id);
-    const snapshot = engine ? await liveView.snapshot(engine) : null;
+    // A campaign waiting for attention (or finished) has no live browser. Do
+    // not report "starting up or between stages" for it.
+    const engineRunning = Boolean(engine && engine.isRunning);
+    const snapshot = engineRunning ? await liveView.snapshot(engine) : null;
     const step = engine && engine.currentStep ? engine.currentStep : null;
     const caption = readableCaption(step?.message || campaign?.lastActivity || '');
     res.set('Cache-Control', 'no-store');
     res.json({
       available: Boolean(snapshot && snapshot.available),
-      reason: (snapshot && snapshot.reason) || (engine ? '' : 'No automation is running for this campaign.'),
+      reason: (snapshot && snapshot.reason) || (engineRunning ? '' : 'No automation is running for this campaign.'),
       url: (snapshot && snapshot.url) || '',
       title: (snapshot && snapshot.title) || '',
       at: (snapshot && snapshot.at) || 0,
@@ -6644,9 +6647,14 @@ app.get('/api/campaigns/:id/live/frame', async (req, res) => {
       return res.status(404).json({ available: false, reason: 'Campaign not found.' });
     }
     const engine = liveEngineFor(req.params.id);
-    const snapshot = engine ? await liveView.snapshot(engine) : null;
-    res.set('Cache-Control', 'no-store');
+    const engineRunning = Boolean(engine && engine.isRunning);
+    const snapshot = engineRunning ? await liveView.snapshot(engine) : null;
+    // Every frame URL has its own cache-buster (`t=`). Allow the browser to
+    // reuse that exact URL for the visible image right after the hidden
+    // preloader fetched it, so the swap never waits on a second request.
+    res.set('Cache-Control', 'private, max-age=30');
     if (!snapshot || !snapshot.jpeg) {
+      res.set('Cache-Control', 'no-store');
       res.status(404).json({ available: false, reason: (snapshot && snapshot.reason) || 'No automation is running for this campaign.' });
       return;
     }

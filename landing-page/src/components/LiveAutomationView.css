@@ -151,16 +151,34 @@
   background: #eef2f7;
 }
 
-/* Show the whole captured browser frame at its own aspect ratio, so nothing is
-   cropped or letterboxed into a fixed box. */
-.lv-screen img {
+/* Stack the last painted frame under the incoming one. Both keep their own
+   aspect ratio; the container stays as tall as the frames, so there is no
+   layout jump while a refresh loads. */
+.lv-frames {
+  display: grid;
+  width: 100%;
+}
+
+.lv-frame {
+  grid-area: 1 / 1;
   width: 100%;
   height: auto;
   max-height: 72vh;
   object-fit: contain;
   object-position: top center;
   display: block;
-  background: #ffffff;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.lv-frame.is-under {
+  z-index: 0;
+}
+
+.lv-frame.is-top {
+  z-index: 1;
+  transition: opacity 0.08s linear;
 }
 
 .lv-wait {
@@ -244,5 +262,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lv-state.is-live i,
-  .lv-spin { animation: none; }
+  .lv-frame.is-top,
+  .lv-spin { animation: none; transition: none; }
 }

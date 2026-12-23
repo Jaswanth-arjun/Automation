@@ -25,17 +25,17 @@ The 3 browser failures were latent bugs in the unrun suite, not caused by the QA
 | --- | --- | --- | --- |
 | Static lint + architecture checks | `npm run lint` | 0 | Passed: 159 JS files syntax-checked, 8 JSON files parsed, 352 relative imports resolved, 184 Express routes checked with 0 duplicates, 0 circular imports in `lib/`; 53 JSX files not syntax-checked (covered by Vite build) |
 | API inventory freshness | `npm run docs:api:check` | 0 | Passed: 184 endpoints up to date (`docs/API_INVENTORY.md`) |
-| Unit tier | `npm run test:unit` | 0 | 148 pass, 0 fail, 0 skipped (~1.86 s) |
-| Integration tier | `npm run test:integration` | 0 | 168 pass, 0 fail, 0 skipped (~15.69 s) |
+| Unit tier | `npm run test:unit` | 0 | 150 pass, 0 fail, 0 skipped (~2.35 s) |
+| Integration tier | `npm run test:integration` | 0 | 168 pass, 0 fail, 0 skipped (~16.04 s) |
 | API smoke tier | `npm run test:api` | 0 | 1 pass, 0 fail, 0 skipped (~1.64 s); real server, isolated temp job data, no data mutation |
 | Frontend pure tests | `npm run test:frontend` | 0 | 9 pass, 0 fail, 0 skipped (~0.10 s) |
-| Full regression suite (final run) | `npm test` | 0 | **317 pass, 0 fail, 0 skipped**, 0 cancelled, ~17.91 s |
+| Full regression suite (final run) | `npm test` | 0 | **319 pass, 0 fail, 0 skipped**, 0 cancelled, ~18.17 s |
 | Browser end-to-end tests | `npm run test:e2e` | 0 | **11 pass, 0 fail, 0 skipped**, ~266.8 s (4 m 27 s) — full suite run after the filler fix and timeout correction |
 | Frontend production build | `npm run build:frontend` | 0 | Passed in ~1.67 s; only Vite chunk-size warning (>600 kB) for existing large chunks |
 | Tracked data unchanged by tests | `git status --porcelain -- data/` | — | Empty (no data files modified) |
 | Leftover test server/browser processes | process check | — | None |
 
-Regression count breakdown: 148 unit + 168 integration + 1 API = 317 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
+Regression count breakdown: 150 unit + 168 integration + 1 API = 319 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
 
 ### New test files added (15 tests)
 
@@ -94,4 +94,10 @@ Also newly included in `npm test` / CI: `test/company-domain.test.js`, `landing-
 - **How it finds alumni** (`lib/tracker-engine.js` `searchLiveAlumni`, `lib/alumni.js`): resolves the candidate's college page to its numeric LinkedIn school id, then searches People with the confirmed `currentCompany` facet and `schoolFilter` facet. If the school page cannot be resolved it falls back to `currentCompany` + college-name keywords, and finally to company + college keywords. Every candidate is verified on their own profile before any request: Education must list the candidate's college (name, distinctive words or acronym), and when the company facet was not used, Experience must show a current role at the company. Unverified profiles are skipped without sending.
 - **Personalised note**: `buildAlumniNote` writes a note of at most 300 characters in the recipient's first name, the candidate's real name/year/branch/college, the job role and company, and explicitly mentions being from the same college and connecting as a fellow alumnus. `LinkedInBotEngine.connectViaProfilePage` accepts `noteOverride` + `requireNote`, so the alumni note is typed in the modal and the flow never falls back to "Send without a note". Gender inference is skipped for these notes and typing delays are unchanged.
 - **Stage isolation**: alumni people have `phase: 'alumni'`, `action: 'alumni_invite'`, and their own `stats.stageAlumni` block (`target`, `matched`, `sent`, `failed`, `skipped`, `status`) plus `alumniSent` / `stageAlumniComplete`. They never count in `stage1` or `stage2` stats, never consume Stage 2 per-role quotas, are excluded from Stage 2 search/dedupe, and are skipped on resume. Same human-like `MESSAGE_DELAY` (10–18 s) applies between alumni requests; Stage 1/2 delays are untouched.
-- **Checks**: `npm test` 317 pass / 0 fail (~17.91 s); `node --test test/alumni.test.js test/alumni-bot.test.js test/two-stage-campaign.test.js` 28 pass / 0 fail; `npm run lint` passed (162 JS files, 184 routes); `npm run build:frontend` passed. A real headless-Chrome mock run of `searchLiveAlumni` confirmed school-id resolution, `currentCompany` + `schoolFilter` URL construction and candidate scraping. Real LinkedIn campaign sending was not run in this environment; the browser E2E suite was not re-run.
+- **Checks**: `npm test` 317 pass / 0 fail (~17.91 s) at the time of this change; later follow-ups brought the suite to 319 pass. `npm run lint` passed; `npm run build:frontend` passed. A real headless-Chrome mock run of `searchLiveAlumni` confirmed school-id resolution, `currentCompany` + `schoolFilter` URL construction and candidate scraping. Real LinkedIn campaign sending was not run in this environment; the browser E2E suite was not re-run.
+
+## Follow-up changes (23 Dec 2026): live mirror flicker and same-brand company pages
+
+- **Live mirror flicker (`landing-page/src/components/LiveAutomationView.jsx`, `LiveAutomationView.css`, `server.js`)**: each new frame is decoded off-screen first and then swapped above the last painted frame, so a slow or failed poll never blanks the screen. Frame responses allow browser reuse of the same cache-busted URL. Polling stops when the campaign is not active, and `/live` reports "No automation is running for this campaign." instead of a stale "starting up" state after a campaign stops or needs attention.
+- **Company page resolution (`lib/company-domain.js`, `lib/tracker-engine.js`, `lib/bot-engine.js`)**: domains under the same brand root now match (`jobsearch.harman.com` ↔ `harman.com` / `careers.harman.com`), while different brands still do not. Company slugs use the brand root instead of careers subdomain labels and try common forms such as `harman-international`. A headless-Chrome mock run confirmed `Harman` skips the unrelated `/company/harman/` page and confirms the real `/company/harman-international/` page (ID 162287) through its `harman.com` website.
+- **Checks after follow-up**: `npm test` 319 pass / 0 fail (~18.17 s); `npm run test:unit` 150 pass; `npm run test:integration` 168 pass; `npm run lint` passed; `npm run build:frontend` passed; `npm run docs:api:check` passed.

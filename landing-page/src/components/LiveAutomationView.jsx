@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Radio, RefreshCw, X } from 'lucide-react';
 import { api } from '../lib/api';
 import './LiveAutomationView.css';
@@ -29,10 +29,15 @@ function shortUrl(url) {
  */
 export default function LiveAutomationView({ campaignId = '', active = false, company = '', onDisable = null }) {
   const [meta, setMeta] = useState(null);
-  const [frameSrc, setFrameSrc] = useState('');
+  // Up to two stacked frames: the last painted frame stays underneath while
+  // the next one loads, so the screen never goes blank between refreshes.
+  const [frames, setFrames] = useState([]);
+  const [loadedSrc, setLoadedSrc] = useState('');
   const [seenFrame, setSeenFrame] = useState(false);
   const [error, setError] = useState('');
   const [missingRoute, setMissingRoute] = useState(false);
+  const shownCampaignRef = useRef('');
+  const frameSeqRef = useRef(0);
 
   useEffect(() => {
     if (!campaignId) return undefined;
@@ -59,13 +64,53 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
 
   useEffect(() => {
     if (!campaignId) return undefined;
+
+    // A different campaign must not show the previous campaign's last frame.
+    if (shownCampaignRef.current !== campaignId) {
+      shownCampaignRef.current = campaignId;
+      frameSeqRef.current = 0;
+      setFrames([]);
+      setLoadedSrc('');
+      setSeenFrame(false);
+    }
+    // Nothing is running: keep the last frame if we already had one, and make
+    // no failing frame requests in the background.
+    if (!active) return undefined;
+
     let alive = true;
     let timer = null;
+
+    const schedule = () => {
+      if (alive) timer = setTimeout(tick, nextInterval(FRAME_INTERVAL_MS, active, 4));
+    };
+
     const tick = () => {
       if (!alive) return;
-      setFrameSrc(api.campaignLiveFrameUrl(campaignId, Date.now()));
-      timer = setTimeout(tick, nextInterval(FRAME_INTERVAL_MS, active, 4));
+      const url = api.campaignLiveFrameUrl(campaignId, Date.now());
+      // Decode the next frame off-screen first. Only after that succeeds does
+      // it replace the visible frame, so a slow or failed request keeps the
+      // previous screen instead of flashing blank.
+      const loader = new Image();
+      loader.decoding = 'async';
+      loader.onload = () => {
+        if (!alive) return;
+        frameSeqRef.current += 1;
+        const id = frameSeqRef.current;
+        setFrames((previous) => {
+          const top = previous[previous.length - 1];
+          if (top && top.src === url) return previous;
+          // Keep only the last painted frame as the underlay.
+          return [...previous.slice(-1), { id, src: url }];
+        });
+        schedule();
+      };
+      loader.onerror = () => {
+        // Keep the current frame on screen and try again next tick.
+        schedule();
+      };
+      loader.src = url;
     };
+
     tick();
     return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [campaignId, active]);
@@ -75,9 +120,11 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
   const live = Boolean(meta && meta.available);
   const syncing = Boolean(meta && meta.syncing);
   const stateLabel = active ? (live ? (syncing ? 'Updating' : 'Live') : 'Connecting') : 'Not running';
-  const waitingText = missingRoute
-    ? 'Live view needs the backend restarted before it can stream.'
-    : (meta && meta.reason) || error || (active ? 'Waiting for the automation browser…' : 'No automation is running right now.');
+  const waitingText = !active
+    ? 'No automation is running right now.'
+    : missingRoute
+      ? 'Live view needs the backend restarted before it can stream.'
+      : (meta && meta.reason) || error || 'Waiting for the automation browser…';
   // Plain sentence for the footer: the step the engine reports, or a fallback.
   const caption = String((meta && meta.caption) || '').trim();
   const doingText = caption
@@ -115,15 +162,35 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
           {meta?.title ? <span className="lv-page" title={meta.title}>{meta.title}</span> : null}
         </div>
         <div className="lv-screen">
-          {frameSrc ? (
-            <img
-              src={frameSrc}
-              alt="Live view of the automation browser"
-              decoding="async"
-              onLoad={() => setSeenFrame(true)}
-              onError={() => setSeenFrame(false)}
-            />
-          ) : null}
+          <div className="lv-frames">
+            {frames.map((frame, index) => {
+              const isTop = index === frames.length - 1;
+              return (
+                <img
+                  key={frame.id}
+                  className={`lv-frame ${isTop ? 'is-top' : 'is-under'}`}
+                  src={frame.src}
+                  alt={isTop ? 'Live view of the automation browser' : ''}
+                  aria-hidden={isTop ? undefined : 'true'}
+                  decoding="async"
+                  draggable={false}
+                  style={isTop ? { opacity: loadedSrc === frame.src ? 1 : 0 } : undefined}
+                  onLoad={() => {
+                    if (!isTop) return;
+                    setLoadedSrc(frame.src);
+                    setSeenFrame(true);
+                    // The new frame is painted on top; drop the old underlay.
+                    setFrames((previous) => (previous.length > 1 ? [previous[previous.length - 1]] : previous));
+                  }}
+                  onError={() => {
+                    if (!isTop) return;
+                    // A failed refresh must not blank the mirror; keep the last frame.
+                    setFrames((previous) => (previous.length > 1 ? previous.slice(0, -1) : []));
+                  }}
+                />
+              );
+            })}
+          </div>
           {!seenFrame && (
             <div className="lv-wait">
               <RefreshCw size={15} className={active ? 'lv-spin' : ''} />
