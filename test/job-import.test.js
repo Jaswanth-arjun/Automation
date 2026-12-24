@@ -103,6 +103,8 @@ test('company name drops board taglines and site labels', () => {
   assert.equal(cleanCompanyName('Acme | Hyderabad'), 'Acme');
   assert.equal(cleanCompanyName('Honeywell Technologies'), 'Honeywell Technologies');
   assert.equal(cleanCompanyName('Deloitte India'), 'Deloitte India');
+  assert.equal(cleanCompanyName('3110 K-T India'), 'K-T India');
+  assert.equal(cleanCompanyName('1000 KLA Corporation'), 'KLA Corporation');
   assert.equal(cleanCompanyName('&amp;', 'Company'), 'Company');
 });
 

@@ -25,17 +25,17 @@ The 3 browser failures were latent bugs in the unrun suite, not caused by the QA
 | --- | --- | --- | --- |
 | Static lint + architecture checks | `npm run lint` | 0 | Passed: 159 JS files syntax-checked, 8 JSON files parsed, 352 relative imports resolved, 184 Express routes checked with 0 duplicates, 0 circular imports in `lib/`; 53 JSX files not syntax-checked (covered by Vite build) |
 | API inventory freshness | `npm run docs:api:check` | 0 | Passed: 184 endpoints up to date (`docs/API_INVENTORY.md`) |
-| Unit tier | `npm run test:unit` | 0 | 167 pass, 0 fail, 0 skipped (~5.11 s) |
+| Unit tier | `npm run test:unit` | 0 | 168 pass, 0 fail, 0 skipped (~5.11 s) |
 | Integration tier | `npm run test:integration` | 0 | 168 pass, 0 fail, 0 skipped (~16.04 s) |
 | API smoke tier | `npm run test:api` | 0 | 1 pass, 0 fail, 0 skipped (~1.64 s); real server, isolated temp job data, no data mutation |
 | Frontend pure tests | `npm run test:frontend` | 0 | 9 pass, 0 fail, 0 skipped (~0.10 s) |
-| Full regression suite (final run) | `npm test` | 0 | **336 pass, 0 fail, 0 skipped**, 0 cancelled, ~20.32 s |
+| Full regression suite (final run) | `npm test` | 0 | **337 pass, 0 fail, 0 skipped**, 0 cancelled, ~18.52 s |
 | Browser end-to-end tests | `npm run test:e2e` | 0 | **11 pass, 0 fail, 0 skipped**, ~266.8 s (4 m 27 s) — full suite run after the filler fix and timeout correction |
 | Frontend production build | `npm run build:frontend` | 0 | Passed in ~1.67 s; only Vite chunk-size warning (>600 kB) for existing large chunks |
 | Tracked data unchanged by tests | `git status --porcelain -- data/` | — | Empty (no data files modified) |
 | Leftover test server/browser processes | process check | — | None |
 
-Regression count breakdown: 167 unit + 168 integration + 1 API = 336 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
+Regression count breakdown: 168 unit + 168 integration + 1 API = 337 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
 
 ### New test files added (15 tests)
 
@@ -109,3 +109,9 @@ Also newly included in `npm test` / CI: `test/company-domain.test.js`, `landing-
 - **One-line posting text (`lib/job-import.js`, `lib/job-analysis.js`)**: some JSON-LD descriptions arrive as one long line. A single site-chrome phrase inside it (for example `equal employment opportunity`) used to discard the whole posting; a wall of text is now split into sentences and read again only when the normal pass returns nothing. Non-200 career pages that block Node fetch with 403/429 retry through the plain https reader.
 - **Clear error**: when no browser can start, the real reader error is reported first (for example a closed Workday link) instead of a generic browser message.
 - **Checks after follow-up**: `npm test` 336 pass / 0 fail (~20.32 s); `npm run test:unit` 167 pass; `npm run test:integration` 168 pass; `npm run lint` passed; `npm run docs:api:check` passed. Local `/api/jobs/import` against the KLA Workday link (normal and `/apply` forms) returned title `Mechanical Design Engineer`, company `KLA Corporation` and the full description. Real Linux/Docker server, live dashboard UI and browser E2E were not run here.
+
+## Follow-up changes (24 Dec 2026): accurate company name on job links
+
+- **Workday subsidiary names (`lib/workday-job.js`)**: Workday's API names the hiring legal entity, which can be a regional subsidiary of the career-site brand. For example, `kla.wd1.myworkdayjobs.com/UR/...` returns `3110 K-T India`, which used to be shown as `K T India`. `workdayCompanyName` now strips the internal org number and compares the legal name with the tenant brand from the career-site host. When the brand is part of the legal name (`1000 KLA Corporation`), the full name is kept. When it is not (`3110 K-T India` on `kla`), the tenant brand is used (`KLA`). Generic tenant/site labels (`search`, `careers`, `ur`, `hr`, `campus`, and similar) never replace the legal name.
+- **All links (`landing-page/src/lib/jobIdentity.js`)**: `cleanCompanyName` now drops a leading internal legal-entity number (`3110 K-T India` -> `K-T India`, `1000 KLA Corporation` -> `KLA Corporation`) for every job source, including static page metadata and JSON-LD.
+- **Checks after follow-up**: `npm test` 337 pass / 0 fail (~18.52 s); `npm run test:unit` 168 pass; `npm run lint` passed. Workday blocks requests from this test IP with HTTP 429, so the live KLA import was checked against the real API payload (`hiringOrganization.name = "3110 K-T India"`) and the new unit tests, not by a fresh end-to-end import. Real Linux/Docker server and dashboard UI were not run here.

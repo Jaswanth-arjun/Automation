@@ -28,9 +28,20 @@ test('Workday endpoint parser accepts plain and myworkdaysite links', () => {
 
 test('Workday company name drops the internal org number and never uses a generic site name', () => {
   assert.equal(workdayCompanyName({ organizationName: '1000 KLA Corporation', site: 'Search', tenant: 'kla' }), 'KLA Corporation');
-  assert.equal(workdayCompanyName({ organizationName: '', site: 'Search', tenant: 'kla' }), 'Kla');
+  assert.equal(workdayCompanyName({ organizationName: '', site: 'Search', tenant: 'kla' }), 'KLA');
   assert.equal(workdayCompanyName({ organizationName: '', site: 'External_Career_Site', tenant: 'nvidia' }), 'Nvidia');
   assert.equal(workdayCompanyName({ organizationName: '', site: 'Cisco_Careers', tenant: 'cisco' }), 'Cisco Careers');
+  assert.equal(workdayCompanyName({ organizationName: '', site: 'UR', tenant: 'kla' }), 'KLA');
+});
+
+test('Workday company name uses the career-site brand over a subsidiary legal name', () => {
+  // Real payload: kla.wd1.myworkdayjobs.com/UR/... sends "3110 K-T India".
+  assert.equal(workdayCompanyName({ organizationName: '3110 K-T India', site: 'UR', tenant: 'kla' }), 'KLA');
+  assert.equal(workdayCompanyName({ organizationName: 'Acme Technologies India Pvt Ltd', site: 'External', tenant: 'acme' }), 'Acme Technologies India Pvt Ltd');
+  assert.equal(workdayCompanyName({ organizationName: 'Jones Lang LaSalle', site: 'Careers', tenant: 'jll' }), 'JLL');
+  assert.equal(workdayCompanyName({ organizationName: 'NVIDIA', site: 'External', tenant: 'nvidia' }), 'NVIDIA');
+  // A generic tenant id never replaces the legal name from Workday.
+  assert.equal(workdayCompanyName({ organizationName: 'Beta Labs India', site: 'Careers', tenant: 'careers' }), 'Beta Labs India');
 });
 
 test('Workday JSON-LD company drops the internal org number', () => {

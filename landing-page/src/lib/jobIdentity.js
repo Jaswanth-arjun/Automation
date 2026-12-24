@@ -72,6 +72,9 @@ const COMPANY_DESCRIPTOR_RE = /\b(?:careers?|jobs?|job\s*board|hiring|recruitmen
 export function cleanCompanyName(value, fallback = '') {
   let name = tidy(value)
     .replace(/^["'`“”]+|["'`“”]+$/g, '')
+    // Job boards and ATS systems print an internal legal-entity number first
+    // ("3110 K-T India", "1000 KLA Corporation"); it is not part of the name.
+    .replace(/^\d{2,}\s+(?=\S)/, '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!name) return fallback;
