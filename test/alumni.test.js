@@ -88,9 +88,36 @@ test('school slug candidates cover the full name, acronym and college-word varia
 
 test('parseSchoolIdFromHtml reads the school id from school and organization URNs', () => {
   assert.equal(parseSchoolIdFromHtml('<code>urn:li:fsd_school:1503</code>'), '1503');
+  assert.equal(parseSchoolIdFromHtml('<code>urn:li:school:1504</code>'), '1504');
+  assert.equal(parseSchoolIdFromHtml('{"trackingUrn":"urn:li:school:1505"}'), '1505');
   assert.equal(parseSchoolIdFromHtml('{"entityUrn":"urn:li:fsd_company:2151499"}'), '2151499');
   assert.equal(parseSchoolIdFromHtml('"schoolId":"998877"'), '998877');
   assert.equal(parseSchoolIdFromHtml('no identifiers here'), '');
+});
+
+test('matchesCollege handles NBKR/NBKRIST formatting variants and rejects similar wrong colleges', () => {
+  const nbkr = 'N.B.K.R. Institute of Science and Technology, Tirupati';
+  assert.equal(matchesCollege('N.B.K.R. Institute of Science and Technology, Tirupati', nbkr), true);
+  assert.equal(matchesCollege('NBKR Institute of Science and Technology', nbkr), true);
+  assert.equal(matchesCollege('NBKR', nbkr), true);
+  assert.equal(matchesCollege('NBKRIST', nbkr), true);
+  assert.equal(matchesCollege('B.Tech, NBKR Institute of Science & Technology', nbkr), true);
+  assert.equal(matchesCollege('NBKR Institute of Science and Technology - Autonomous', nbkr), true);
+  assert.equal(matchesCollege('Sri Venkateswara Institute of Science and Technology', nbkr), false);
+  assert.equal(matchesCollege('Anna University', nbkr), false);
+  assert.equal(matchesCollege('NBKR Engineering College', nbkr), false, 'institute must not match college');
+  assert.equal(matchesCollege('', nbkr), false);
+
+  // University vs engineering college sharing the same place name must not match.
+  assert.equal(matchesCollege('Sri Venkateswara University', SVCE), false);
+  assert.equal(matchesCollege('Sri Venkateswara College of Engineering and Technology', SVCE), true);
+  assert.equal(matchesCollege('SVCE, Sriperumbudur', SVCE), true);
+  assert.equal(matchesCollege('Engineering College', SVCE), false);
+
+  const svec = 'Sree Vidyanikethan Engineering College';
+  assert.equal(matchesCollege('Sree Vidyanikethan Engineering College, Tirupati', svec), true);
+  assert.equal(matchesCollege('SVEC', svec), true);
+  assert.equal(matchesCollege('Sree Vidyanikethan Institute of Technology', svec), false);
 });
 
 test('alumni search URLs use company + school facets first, then a safe fallback', () => {
@@ -158,5 +185,22 @@ test('buildAlumniNote writes a personalised same-college note under 300 chars', 
   assert.ok(longNote.length <= 300, `long note length ${longNote.length}`);
   assert.match(longNote, /[.!]$/);
   assert.match(longNote, /also from/);
+  assert.doesNotMatch(longNote, /[\u2014\u2013]/i, 'no em/en dash mojibake');
   assert.equal(alumniNoteMentionsCollege(longNote, 'Sri Venkateswara College of Engineering and Technology, Chennai Campus'), true);
+  assert.equal(alumniNoteMentionsCollege(
+    "Hi Ravi, I'm Asha Rao, also from N.B.K.R. Institute of Science and Technology. Applying for the Software Engineer role at Harman. Thank you!",
+    'N.B.K.R. Institute of Science and Technology, Tirupati',
+  ), true);
+  assert.equal(alumniNoteMentionsCollege('Hi Ravi, applying for the Software Engineer role at Harman. Thank you!', SVCE), false);
+
+  const bare = buildAlumniNote({
+    name: 'Ravi Kumar',
+    collegeName: 'N.B.K.R. Institute of Science and Technology, Tirupati',
+    senderName: 'Asha Rao',
+    role: 'Software Engineer',
+    company: 'Harman',
+  });
+  assert.ok(bare.length <= 300);
+  assert.match(bare, /also from N\.B\.K\.R\. Institute of Science and Technology\./);
+  assert.equal(alumniNoteMentionsCollege(bare, 'N.B.K.R. Institute of Science and Technology'), true);
 });

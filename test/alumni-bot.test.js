@@ -159,3 +159,222 @@ test('connectViaProfilePage without alumni options keeps the Stage 2 flow option
   assert.equal(result.success, true);
   assert.deepEqual(capturedOptions, {});
 });
+
+function noteModalPage({
+  noteAreaVisible = true,
+  addNoteClickable = true,
+  sendClickable = true,
+  directSendClickable = true,
+  swallowTypes = 0,
+  forceWorks = true,
+  closeOnSend = true,
+} = {}) {
+  const state = {
+    modalOpen: true,
+    noteAreaVisible,
+    addNoteClickable,
+    sendClickable,
+    directSendClickable,
+    directSendVisible: directSendClickable,
+    swallowTypes,
+    forceWorks,
+    closeOnSend,
+    noteValue: '',
+    typeCalls: 0,
+    sendClicks: 0,
+    directSendClicks: 0,
+    ctrlDown: false,
+    selectedAll: false,
+    clicks: [],
+  };
+  const page = {
+    state,
+    async evaluate(fn, arg) {
+      const src = String(fn);
+      if (src.includes('hasSendWithout')) {
+        // Modal shows "Add a note" and/or "Send without a note".
+        return state.modalOpen && (state.addNoteClickable || state.directSendVisible);
+      }
+      if (src.includes('modalText: (modal.innerText')) return { modalText: '' };
+      if (src.includes("text === 'add a note'")) {
+        return state.addNoteClickable ? { x: 10, y: 10 } : null;
+      }
+      if (src.includes('Object.getOwnPropertyDescriptor(proto')) {
+        if (!state.forceWorks) return false;
+        state.noteValue = String(arg || '');
+        return true;
+      }
+      if (src.includes('return !!ta')) return state.noteAreaVisible;
+      if (src.includes('ta.tagName')) return state.noteValue;
+      if (src.includes("new Event('input'")) return undefined;
+      if (src.includes('targetBtn')) {
+        return state.sendClickable && state.modalOpen ? { x: 30, y: 30 } : null;
+      }
+      if (src.includes('return !Array.from(')) return !state.modalOpen;
+      if (src.includes('textarea, #custom-message') || src.includes('ta.getBoundingClientRect')) {
+        return state.noteAreaVisible ? { x: 20, y: 20 } : null;
+      }
+      if (src.includes("send without a note")) {
+        return state.directSendVisible && state.modalOpen ? { x: 40, y: 40 } : null;
+      }
+      return null;
+    },
+    mouse: {
+      async move() {},
+      async click(x, y) {
+        state.clicks.push([x, y]);
+        if (x === 10) state.noteAreaVisible = true;
+        if (x === 30) {
+          state.sendClicks += 1;
+          if (state.closeOnSend) state.modalOpen = false;
+        }
+        if (x === 40) {
+          state.directSendClicks += 1;
+          state.modalOpen = false;
+        }
+      },
+    },
+    keyboard: {
+      async down() { state.ctrlDown = true; },
+      async up() { state.ctrlDown = false; },
+      async press(key) {
+        if (key === 'A' && state.ctrlDown) state.selectedAll = true;
+        if (key === 'Backspace' && state.selectedAll) {
+          state.noteValue = '';
+          state.selectedAll = false;
+        }
+      },
+      async type(text) {
+        state.typeCalls += 1;
+        if (state.typeCalls <= state.swallowTypes) return;
+        if (state.selectedAll) {
+          state.noteValue = String(text || '');
+          state.selectedAll = false;
+        } else {
+          state.noteValue += String(text || '');
+        }
+      },
+    },
+  };
+  return page;
+}
+
+const MODAL_NOTE = "Hi Ravi, I'm Asha Rao, also from Sri Venkateswara College of Engineering. I'd love to connect for the Software Engineer role at ABC Technologies. Thank you!";
+
+test('connectionNoteMatches normalizes whitespace and rejects a missing/different note', () => {
+  const engine = bareBot();
+  assert.equal(engine.connectionNoteMatches(MODAL_NOTE, MODAL_NOTE), true);
+  assert.equal(engine.connectionNoteMatches(`  ${MODAL_NOTE}\n`, MODAL_NOTE), true);
+  assert.equal(engine.connectionNoteMatches(MODAL_NOTE.replace(/ /g, '  '), MODAL_NOTE), true);
+  assert.equal(engine.connectionNoteMatches('', MODAL_NOTE), false);
+  assert.equal(engine.connectionNoteMatches('Hi Ravi, plain note', MODAL_NOTE), false);
+  assert.equal(engine.connectionNoteMatches(null, MODAL_NOTE), false);
+});
+
+test('handleConnectionModal verifies the personalised note is in the field before clicking Send', async () => {
+  const engine = bareBot();
+  const page = noteModalPage();
+  const result = await engine.handleConnectionModal(
+    page,
+    'Ravi Kumar',
+    'Software Engineer at ABC Technologies',
+    'Software Engineer',
+    '',
+    { noteOverride: MODAL_NOTE, requireNote: true },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.note, MODAL_NOTE);
+  assert.equal(page.state.noteValue, MODAL_NOTE);
+  assert.equal(page.state.sendClicks, 1);
+  assert.equal(page.state.directSendClicks, 0);
+});
+
+test('handleConnectionModal retries typing and repairs the note field when text is swallowed', async () => {
+  const engine = bareBot();
+  // First keyboard type is swallowed; the retry typing succeeds.
+  const retryPage = noteModalPage({ swallowTypes: 1 });
+  const retried = await engine.handleConnectionModal(
+    retryPage,
+    'Ravi Kumar',
+    '',
+    'Software Engineer',
+    '',
+    { noteOverride: MODAL_NOTE, requireNote: true },
+  );
+  assert.equal(retried.success, true);
+  assert.equal(retried.note, MODAL_NOTE);
+  assert.ok(retryPage.state.typeCalls >= 2, 'typing is retried when the first value is missing');
+  assert.equal(retryPage.state.sendClicks, 1);
+
+  // Keyboard typing is always swallowed; the native value setter repairs it.
+  const repairPage = noteModalPage({ swallowTypes: 99 });
+  const repaired = await engine.handleConnectionModal(
+    repairPage,
+    'Ravi Kumar',
+    '',
+    'Software Engineer',
+    '',
+    { noteOverride: MODAL_NOTE, requireNote: true },
+  );
+  assert.equal(repaired.success, true);
+  assert.equal(repairPage.state.noteValue, MODAL_NOTE);
+  assert.equal(repairPage.state.sendClicks, 1);
+});
+
+test('handleConnectionModal refuses to send when the intended note cannot be verified', async () => {
+  const engine = bareBot();
+  const page = noteModalPage({ swallowTypes: 99, forceWorks: false });
+  const result = await engine.handleConnectionModal(
+    page,
+    'Ravi Kumar',
+    '',
+    'Software Engineer',
+    '',
+    { noteOverride: MODAL_NOTE, requireNote: true },
+  );
+
+  assert.equal(result, false);
+  assert.equal(page.state.sendClicks, 0, 'Send must not be clicked for an unverified note');
+  assert.ok(engine.logs.some((entry) => /Refusing to send without the intended note/.test(entry.message)));
+});
+
+test('handleConnectionModal never falls back to Send without a note for required alumni notes', async () => {
+  const engine = bareBot();
+  const page = noteModalPage({
+    noteAreaVisible: false,
+    addNoteClickable: false,
+    directSendClickable: true,
+  });
+  const result = await engine.handleConnectionModal(
+    page,
+    'Ravi Kumar',
+    '',
+    'Software Engineer',
+    '',
+    { noteOverride: MODAL_NOTE, requireNote: true },
+  );
+
+  assert.equal(result, false);
+  assert.equal(page.state.sendClicks, 0);
+  assert.equal(page.state.directSendClicks, 0, 'alumni notes must never send without the note');
+});
+
+test('handleConnectionModal keeps the plain direct-send path for Stage 2 when no note is required', async () => {
+  const engine = bareBot();
+  const page = noteModalPage({
+    noteAreaVisible: false,
+    addNoteClickable: false,
+    directSendClickable: true,
+  });
+  const result = await engine.handleConnectionModal(
+    page,
+    'Stage Two',
+    '',
+    'Recruiter',
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.note, '(Sent without note)');
+  assert.equal(page.state.directSendClicks, 1);
+});

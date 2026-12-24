@@ -113,6 +113,69 @@ const latestOf = (values) => values
   .filter(Boolean)
   .sort((a, b) => time(b) - time(a))[0] || null;
 
+const JOB_URL_TRACKING_PARAMS = [
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term',
+  'utm_id', 'gclid', 'fbclid', 'ref', 'refId', 'source', 'trackingId',
+  'trk', 'originalSubdomain', 'position', 'pageNum',
+];
+
+const jobUrlKey = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    url.hash = '';
+    JOB_URL_TRACKING_PARAMS.forEach((param) => url.searchParams.delete(param));
+    if (url.protocol === 'http:') url.protocol = 'https:';
+    url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+    let key = url.toString().toLowerCase();
+    while (key.endsWith('/')) key = key.slice(0, -1);
+    return key;
+  } catch {
+    return raw.toLowerCase().replace(/[?#].*$/, '').replace(/\/+$/, '');
+  }
+};
+
+// Exact normalized posting link only: prefix/contains matching could attach
+// ".../jobs/1" to ".../jobs/10".
+const sameJobUrl = (a, b) => {
+  const left = jobUrlKey(a);
+  const right = jobUrlKey(b);
+  return Boolean(left && right && left === right);
+};
+
+/**
+ * Attach a LinkedIn connection record to one tracker entry. Records written
+ * by a campaign carry job context (record id / posting url / target title), so
+ * they must only land on that job — never on another job at the same company
+ * just because the company name matches. Legacy records without job context
+ * keep the old company-level matching.
+ */
+function linkedInMatchesEntry(item, entry) {
+  const itemJobId = String(item?.jobId || item?.jobRecordId || '').trim();
+  const itemUrl = String(item?.jobUrl || '').trim();
+  const itemTitle = String(item?.jobTitle || '').trim();
+  const entryJobId = String(entry?.jobId || '').trim();
+  const entryJobUrl = String(entry?.jobUrl || '').trim();
+  const companyOk = (entryCompany) => [item?.company, item?.jobCompany]
+    .some((name) => companyMatches(name, entryCompany));
+
+  if (itemJobId && entryJobId && itemJobId === entryJobId) return true;
+  if (itemUrl && entryJobUrl && sameJobUrl(itemUrl, entryJobUrl)) return true;
+  if (itemJobId || itemUrl) {
+    // The job identity did not match. Only bridge to an entry that has no job
+    // identity of its own (legacy resume rows) via company + target title.
+    if (!entryJobId && !entryJobUrl && itemTitle) {
+      return companyOk(entry.company) && roleMatches(itemTitle, entry.title);
+    }
+    return false;
+  }
+  if (itemTitle) {
+    return companyOk(entry.company) && roleMatches(itemTitle, entry.title);
+  }
+  return companyMatches(item?.company, entry.company);
+}
+
 function isReferralOnly(app) {
   // Legacy records created when a referral email was sent used status "Applied".
   return Boolean(app?.referralSentTo) && !app?.appliedViaExtension && !app?.directAppliedAt;
@@ -269,11 +332,19 @@ function ensureEntry(map, seed) {
   if (!company && !title) return null;
   const jobId = seed.jobId ? String(seed.jobId) : '';
 
-  // Check if an existing entry already matches by jobId OR company + role
+  // Check if an existing entry already matches by jobId, posting URL, or
+  // company + role. Company + role must never merge two postings that both
+  // carry a different job identity (two openings with the same title).
   for (const existing of map.values()) {
     const idHit = jobId && existing.jobId && existing.jobId === jobId;
-    const roleHit = company && title && companyMatches(existing.company, company) && roleMatches(existing.title, title);
-    if (idHit || roleHit) {
+    const urlHit = seed.jobUrl && existing.jobUrl && sameJobUrl(seed.jobUrl, existing.jobUrl);
+    const identityConflict = Boolean(
+      (jobId && existing.jobId && existing.jobId !== jobId)
+      || (seed.jobUrl && existing.jobUrl && !sameJobUrl(seed.jobUrl, existing.jobUrl)),
+    );
+    const roleHit = !identityConflict && company && title
+      && companyMatches(existing.company, company) && roleMatches(existing.title, title);
+    if (idHit || urlHit || roleHit) {
       if (!existing.jobId && jobId) existing.jobId = jobId;
       if (!existing.jobUrl && seed.jobUrl) existing.jobUrl = seed.jobUrl;
       if (typeof seed.matchScore === 'number') {
@@ -317,9 +388,14 @@ function deduplicateTrackerEntries(map) {
       if (deletedKeys.has(b.key)) continue;
 
       const sameJobId = a.jobId && b.jobId && a.jobId === b.jobId;
+      const sameUrl = a.jobUrl && b.jobUrl && sameJobUrl(a.jobUrl, b.jobUrl);
       const sameRole = companyMatches(a.company, b.company) && roleMatches(a.title, b.title);
+      const identityConflict = Boolean(
+        (a.jobId && b.jobId && a.jobId !== b.jobId)
+        || (a.jobUrl && b.jobUrl && !sameJobUrl(a.jobUrl, b.jobUrl)),
+      );
 
-      if (sameJobId || sameRole) {
+      if (sameJobId || sameUrl || (sameRole && !identityConflict)) {
         if (!a.jobId && b.jobId) a.jobId = b.jobId;
         if (!a.jobUrl && b.jobUrl) a.jobUrl = b.jobUrl;
         if ((!a.companyMark || a.companyMark === '?') && b.companyMark) {
@@ -391,6 +467,26 @@ export function buildTrackerEntries(sources = {}) {
     })?.applications.push(app);
   });
 
+  // LinkedIn campaigns record the job they were started for. Seed a tracker
+  // entry from those real sent requests too, so outreach (including Stage 1.5
+  // alumni notes) is visible even when no resume/application was saved for the
+  // job yet. Bare legacy connections (no job context) are not seeded.
+  linkedin.forEach((item) => {
+    const jobId = String(item?.jobId || item?.jobRecordId || '').trim();
+    const jobUrl = String(item?.jobUrl || '').trim();
+    const title = String(item?.jobTitle || '').trim();
+    const company = String(item?.jobCompany || item?.company || '').trim();
+    const hasTitle = Boolean(title && !GENERIC_ROLES.has(norm(title)));
+    if (!jobId && !jobUrl && !hasTitle) return;
+    if (!company && !title) return;
+    ensureEntry(map, {
+      jobId,
+      jobUrl,
+      title: title || company || 'Outreach',
+      company: company || title,
+    });
+  });
+
   deduplicateTrackerEntries(map);
 
   const entries = [...map.values()].map((entry) => {
@@ -458,10 +554,9 @@ export function buildTrackerEntries(sources = {}) {
       }
       : null;
 
-    // LinkedIn outreach is tracked per company, and the connection's `role` is
-    // the person's job (Recruiter, HR, ...) — not the job title. So company is
-    // the only reliable key here; filtering by role hid real requests.
-    const liRecords = linkedin.filter((item) => companyMatches(item.company, entry.company));
+    // Campaign records carry job identity, so they attach to the exact job;
+    // legacy records fall back to company matching.
+    const liRecords = linkedin.filter((item) => linkedInMatchesEntry(item, entry));
     const liCount = (status) => liRecords.filter((item) => norm(item.status) === status).length;
     const linkedinStats = liRecords.length
       ? {

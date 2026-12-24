@@ -6743,7 +6743,7 @@ app.get('/api/campaigns/:id', (req, res) => {
 
 app.post('/api/campaigns', async (req, res) => {
   try {
-    const { userId, company: rawCompany, role: rawRole, roles: rawRoles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, watch, jobId, jobRecordId, jobUrl, companyDomain: bodyCompanyDomain } = req.body || {};
+    const { userId, company: rawCompany, role: rawRole, roles: rawRoles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, watch, jobId, jobRecordId, jobUrl, jobTitle, jobCompany, companyDomain: bodyCompanyDomain } = req.body || {};
     // A saved form or job posting can carry a brand tagline ("Deloitte | India
     // Offices of the US") or a requisition code ("USI - EH27 - GTO- ...").
     // Store and search with the real employer and clean role keyword.
@@ -6835,6 +6835,13 @@ app.post('/api/campaigns', async (req, res) => {
       || companyDomainFromJob({ applyLink: jobUrl, sourceUrl: jobUrl })
       || registrableDomain(bodyCompanyDomain);
 
+    // Job Tracker context: the saved job record id + posting URL/title/company
+    // saved on every LinkedIn connection request this campaign sends.
+    const trackerJobId = String(jobRecord?.id || jobRecordId || '').trim();
+    const trackerJobUrl = String(jobUrl || jobRecord?.applyLink || jobRecord?.url || jobRecord?.sourceUrl || '').trim();
+    const trackerJobTitle = String(jobTitle || jobRecord?.title || role || '').trim();
+    const trackerJobCompany = cleanCompanyName(jobCompany || jobRecord?.company || company) || company;
+
     const requesterUser = linkedInUserId(req, userId);
     const resumable = campaignStore.list(requesterUser).find((item) => (
       ['paused', 'stopped', 'needs_attention'].includes(item.status)
@@ -6861,6 +6868,10 @@ app.post('/api/campaigns', async (req, res) => {
         config: {
           ...(resumable.config || {}),
           companyDomain: companyDomain || resumable.config?.companyDomain || '',
+          ...(trackerJobId ? { jobRecordId: trackerJobId } : {}),
+          ...(trackerJobUrl ? { jobUrl: trackerJobUrl } : {}),
+          ...(trackerJobTitle ? { jobTitle: trackerJobTitle } : {}),
+          ...(trackerJobCompany ? { jobCompany: trackerJobCompany } : {}),
           // People already found for this campaign were picked from a company
           // page nobody checked against the employer website. Hold them back so
           // they are not messaged; the confirmed page is re-searched instead.
@@ -6931,6 +6942,11 @@ app.post('/api/campaigns', async (req, res) => {
         connectionNote: connectionNote || '',
         // Job board id shown in the connection note (e.g. "Job ID: 4512").
         jobId: jobId ? String(jobId) : '',
+        // Job application context for Job Tracker.
+        jobRecordId: trackerJobId,
+        jobUrl: trackerJobUrl,
+        jobTitle: trackerJobTitle,
+        jobCompany: trackerJobCompany,
         userProfile: userProfile || {},
         sessionDir,
         // Always headless: the dashboard mirror is the only view of the run.
@@ -7002,13 +7018,36 @@ app.post('/api/campaigns/:id/resume', async (req, res) => {
       setLiveSearchSessionDir(sessionManager.getSessionDir(campaignOwner));
     }
     const currentSessionDir = campaignOwner ? sessionManager.getSessionDir(campaignOwner) : '';
+    // Backfill Job Tracker context for campaigns saved before it was stored.
+    const savedConfig = campaign.config || {};
+    const savedJobs = readJobs();
+    let linkedJob = null;
+    if (savedConfig.jobRecordId) {
+      linkedJob = savedJobs.find((item) => String(item?.id) === String(savedConfig.jobRecordId)) || null;
+    }
+    if (!linkedJob && savedConfig.jobUrl) {
+      const key = normalizeJobLinkKey(savedConfig.jobUrl);
+      linkedJob = savedJobs.find((item) => normalizeJobLinkKey(item?.applyLink) === key || normalizeJobLinkKey(item?.url) === key) || null;
+    }
+    if (!linkedJob && savedConfig.jobId) {
+      linkedJob = savedJobs.find((item) => String(item?.id) === String(savedConfig.jobId)
+        || (item?.applyLink && String(item.applyLink).includes(String(savedConfig.jobId)))) || null;
+    }
+    const resumeJobId = String(savedConfig.jobRecordId || linkedJob?.id || '').trim();
+    const resumeJobUrl = String(savedConfig.jobUrl || linkedJob?.applyLink || linkedJob?.url || linkedJob?.sourceUrl || '').trim();
+    const resumeJobTitle = String(savedConfig.jobTitle || linkedJob?.title || campaign.role || '').trim();
+    const resumeJobCompany = cleanCompanyName(savedConfig.jobCompany || linkedJob?.company || campaign.company) || campaign.company;
     const resumed = campaignStore.update(campaign.id, {
       status: 'queued',
       error: '',
       errorStage: '',
       lastActivity: 'Resuming from saved progress…',
       config: {
-        ...(campaign.config || {}),
+        ...savedConfig,
+        jobRecordId: resumeJobId,
+        jobUrl: resumeJobUrl,
+        jobTitle: resumeJobTitle,
+        jobCompany: resumeJobCompany,
         ...(currentSessionDir ? { sessionDir: currentSessionDir } : {}),
         headless: true,
         ...(hasWatch ? { watch: watchLive } : {}),

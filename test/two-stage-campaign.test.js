@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ReferralCampaignEngine } from '../lib/referral-campaign-engine.js';
+import { db } from '../lib/db.js';
 
 /**
  * These tests exercise the two-stage target accounting without LinkedIn:
@@ -45,13 +46,13 @@ function invitePerson(index, role, result = 'success') {
   };
 }
 
-function makeEngine({ people, referralTarget = 5, perRole = 5, roles = ['Java Developer', 'React Developer', 'Software Engineer'], alumniTarget, userProfile = { fullName: 'Test User' }, stats = {} }) {
+function makeEngine({ people, referralTarget = 5, perRole = 5, roles = ['Java Developer', 'React Developer', 'Software Engineer'], alumniTarget, userProfile = { fullName: 'Test User' }, stats = {}, config = {} }) {
   const engine = new ReferralCampaignEngine({
     id: 'camp_test_two_stage',
     company: 'ABC Technologies',
     role: 'Software Engineer',
     people,
-    config: { roles, perRole, referralTarget, alumniTarget, useAINotes: false, userProfile },
+    config: { roles, perRole, referralTarget, alumniTarget, useAINotes: false, userProfile, ...config },
     stats,
   });
 
@@ -449,4 +450,196 @@ test('stage 1.5 rejects unverified candidates before sending and continues to ne
   assert.equal(engine.stageAlumniStats().sent, 1);
   assert.equal(alumniRow(engine, candidates[0]), undefined, 'rejected profiles are not recorded as alumni rows');
   assert.ok(alumniRow(engine, candidates[1]));
+});
+
+test('stale alumni completion retries Stage 1.5 once without resending to contacted alumni', async () => {
+  const prior = {
+    id: 'prior_alumni',
+    phase: 'alumni',
+    action: 'alumni_invite',
+    result: 'success',
+    name: ALUMNI_NAMES[0],
+    profileUrl: 'https://www.linkedin.com/in/alumni-1',
+    connection: 'pending',
+  };
+  const stale = makeEngine({
+    people: [prior],
+    alumniTarget: 2,
+    userProfile: ALUMNI_PROFILE,
+    stats: { stageAlumniComplete: true, stageAlumniVersion: 1, stage2Complete: true },
+  });
+  assert.equal(stale.alumniDone, false, 'old-version completion must rerun Stage 1.5');
+  assert.equal(stale.alumniStaleComplete, true);
+
+  const candidates = [alumniCandidate(1), alumniCandidate(2)];
+  wireAlumni(stale, { candidates });
+  await stale.runAlumniStage();
+
+  assert.equal(stale.alumniFindCalls, 1, 'stale Stage 1.5 reruns even when Stage 2 was marked complete');
+  assert.equal(stale.alumniCalls.length, 1, 'only the unseen alumnus gets a new request');
+  assert.equal(stale.alumniCalls[0].candidate.name, ALUMNI_NAMES[1]);
+  assert.equal(stale.alumniDone, true);
+  const patch = stale.statsPatch();
+  assert.equal(patch.stageAlumniComplete, true);
+  assert.equal(patch.stageAlumniVersion, 2);
+  assert.equal(patch.alumniSent, 2);
+
+  // Saved with the current version: a fresh run does not search again.
+  const current = makeEngine({
+    people: [prior],
+    alumniTarget: 2,
+    userProfile: ALUMNI_PROFILE,
+    stats: { stageAlumniComplete: true, stageAlumniVersion: 2, stage2Complete: true },
+  });
+  assert.equal(current.alumniDone, true);
+  assert.equal(current.alumniStaleComplete, false);
+  let searched = 0;
+  current.findAlumni = async () => { searched += 1; return { results: [alumniCandidate(2)] }; };
+  await current.runAlumniStage();
+  assert.equal(searched, 0);
+});
+
+test('companyId resolved by alumni search is persisted on config and reused on resume', async () => {
+  const engine = makeEngine({ people: [], userProfile: ALUMNI_PROFILE });
+  assert.equal(engine.companyId, '');
+  const persisted = [];
+  engine.persistConfig = (patch) => {
+    persisted.push(patch);
+    engine.campaignConfig = { ...(engine.campaignConfig || {}), ...patch };
+    return null;
+  };
+  wireAlumni(engine, { candidates: [] });
+  engine.findAlumni = async () => ({
+    companyId: 'abc-technologies-123',
+    results: [],
+    companyFacetApplied: true,
+  });
+
+  await engine.runAlumniStage();
+
+  assert.equal(engine.companyId, 'abc-technologies-123');
+  assert.equal(engine.config.companyId, 'abc-technologies-123');
+  assert.deepEqual(persisted, [{ companyId: 'abc-technologies-123' }]);
+
+  const resumed = new ReferralCampaignEngine({
+    id: 'camp_resume_company',
+    company: 'ABC Technologies',
+    role: 'Software Engineer',
+    people: [],
+    config: {
+      roles: ['Software Engineer'],
+      userProfile: ALUMNI_PROFILE,
+      companyId: 'abc-technologies-123',
+    },
+    stats: {},
+  });
+  assert.equal(resumed.companyId, 'abc-technologies-123');
+  assert.equal(resumed.config.companyId, 'abc-technologies-123');
+});
+
+test('alumni verification falls back to profile text only when Education is missing and rejects past employers', async () => {
+  const engine = makeEngine({ people: [], userProfile: ALUMNI_PROFILE });
+  const candidate = alumniCandidate(1);
+  const college = { name: COLLEGE };
+
+  // Education lazy/missing: the profile text can still prove the college.
+  engine.readAlumniProfileSections = async () => ({
+    education: '',
+    experience: 'ABC Technologies · Software Engineer · 2024 - Present',
+    profileText: `Ravi Kumar\n${COLLEGE}\nABC Technologies`,
+  });
+  const fallbackOk = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: true });
+  assert.equal(fallbackOk.ok, true);
+
+  // A real Education section naming another college is never overridden by
+  // stray profile text elsewhere.
+  engine.readAlumniProfileSections = async () => ({
+    education: 'Anna University, B.E. CSE, 2020 - 2024',
+    experience: 'ABC Technologies · Software Engineer · 2024 - Present',
+    profileText: `Anna University\nFollows ${COLLEGE}`,
+  });
+  const wrongCollege = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: true });
+  assert.equal(wrongCollege.ok, false);
+  assert.match(wrongCollege.reason, /Education does not list/);
+
+  // Missing Education and no mention anywhere: rejected.
+  engine.readAlumniProfileSections = async () => ({
+    education: '',
+    experience: 'ABC Technologies · Software Engineer · 2024 - Present',
+    profileText: 'Ravi Kumar\nABC Technologies',
+  });
+  const missing = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: true });
+  assert.equal(missing.ok, false);
+
+  // A past ABC role is not a current employer just because Present appears
+  // on a later entry for a different company.
+  engine.readAlumniProfileSections = async () => ({
+    education: `${COLLEGE}, B.E. CSE, 2018 - 2022`,
+    experience: 'ABC Technologies · Software Engineer · 2022 - 2024\nOther Labs · Senior Engineer · 2024 - Present',
+    profileText: '',
+  });
+  const past = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: false });
+  assert.equal(past.ok, false);
+  assert.match(past.reason, /Current employer is not confirmed/);
+  assert.equal(engine.experienceConfirmsCurrentEmployer('ABC Technologies · Engineer · 2021 - Present'), true);
+  assert.equal(engine.experienceConfirmsCurrentEmployer('ABC Technologies · Engineer · 2021 - 2024'), false);
+});
+
+test('alumni connections and invite engines keep Job Tracker context separate from the note board id', async () => {
+  const engine = makeEngine({
+    people: [],
+    alumniTarget: 1,
+    userProfile: ALUMNI_PROFILE,
+    config: {
+      jobId: '4512',
+      jobRecordId: 'job_rec_42',
+      jobUrl: 'https://example.com/jobs/42',
+      jobTitle: 'Software Engineer',
+      jobCompany: 'ABC Technologies',
+    },
+  });
+  assert.equal(engine.config.jobId, '4512');
+  assert.deepEqual(engine.jobContextRecord(), {
+    jobId: 'job_rec_42',
+    jobRecordId: 'job_rec_42',
+    jobUrl: 'https://example.com/jobs/42',
+    jobTitle: 'Software Engineer',
+    jobCompany: 'ABC Technologies',
+    campaignId: 'camp_test_two_stage',
+  });
+
+  const candidates = [alumniCandidate(1)];
+  wireAlumni(engine, { candidates });
+  // Use the real persistence helper with db.saveConnection stubbed so the
+  // repo's data/connections.json is not touched.
+  const saved = [];
+  const originalSave = db.saveConnection;
+  db.saveConnection = (record) => { saved.push(record); return record; };
+  engine.saveAlumniConnection = ReferralCampaignEngine.prototype.saveAlumniConnection;
+  try {
+    await engine.runAlumniStage();
+  } finally {
+    db.saveConnection = originalSave;
+  }
+
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].name, ALUMNI_NAMES[0]);
+  assert.equal(saved[0].company, 'ABC Technologies');
+  assert.equal(saved[0].role, 'Software Engineer');
+  assert.match(saved[0].note, /Sri Venkateswara College of Engineering/);
+  assert.equal(saved[0].jobId, 'job_rec_42');
+  assert.equal(saved[0].jobRecordId, 'job_rec_42');
+  assert.equal(saved[0].jobUrl, 'https://example.com/jobs/42');
+  assert.equal(saved[0].jobTitle, 'Software Engineer');
+  assert.equal(saved[0].jobCompany, 'ABC Technologies');
+  assert.equal(saved[0].campaignId, 'camp_test_two_stage');
+
+  engine.createAlumniInviteEngine = ReferralCampaignEngine.prototype.createAlumniInviteEngine;
+  const inviteEngine = engine.createAlumniInviteEngine();
+  assert.equal(inviteEngine.config.jobId, '4512', 'the connection note still names the job board id');
+  assert.equal(inviteEngine.config.jobRecordId, 'job_rec_42');
+  assert.equal(inviteEngine.config.jobUrl, 'https://example.com/jobs/42');
+  assert.equal(inviteEngine.config.jobTitle, 'Software Engineer');
+  assert.equal(inviteEngine.config.jobCompany, 'ABC Technologies');
+  assert.equal(inviteEngine.config.campaignId, 'camp_test_two_stage');
 });

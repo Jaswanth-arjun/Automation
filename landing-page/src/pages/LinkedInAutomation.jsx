@@ -1088,6 +1088,10 @@ export default function LinkedInAutomation() {
         useAINotes: useAI,
         connectionNote: note.trim(),
         jobId: searchParams.get('jobId') || searchParams.get('job') || '',
+        jobRecordId: searchParams.get('jobRecordId') || '',
+        jobUrl: searchParams.get('jobUrl') || '',
+        jobTitle: searchParams.get('jobTitle') || cleanRole,
+        jobCompany: cleanCompany,
         userProfile: {
           ...profile,
           resume: {

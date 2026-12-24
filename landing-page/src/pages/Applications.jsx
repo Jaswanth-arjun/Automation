@@ -183,7 +183,11 @@ export default function Applications() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries]);
 
-  const trackable = useMemo(() => entries.filter((entry) => entry.resumeCount > 0 || entry.appliedFlag || entry.applications.length > 0), [entries]);
+  const trackable = useMemo(() => entries.filter((entry) => entry.resumeCount > 0
+    || entry.appliedFlag
+    || entry.applications.length > 0
+    || (entry.linkedin?.sent || 0) > 0
+    || (entry.email?.sent || 0) > 0), [entries]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();

@@ -599,6 +599,8 @@ export default function Apply() {
         // several companies share one name.
         jobRecordId: job?.id || jobId || '',
         jobUrl: job?.applyLink || job?.url || job?.sourceUrl || '',
+        jobTitle: job?.title || '',
+        jobCompany: job?.company || '',
         userProfile: {
           ...profile,
           resume: {

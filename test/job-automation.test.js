@@ -1676,3 +1676,270 @@ test('expired applied job is removed per user, tombstoned, hidden from tracker, 
     globalThis.window = previousWindow;
   }
 });
+
+test('job tracker shows sent LinkedIn outreach on the matching job, including LinkedIn-only jobs', () => {
+  const memory = new Map();
+  const previousStorage = globalThis.localStorage;
+  const previousWindow = globalThis.window;
+  globalThis.localStorage = {
+    getItem: (key) => (memory.has(key) ? memory.get(key) : null),
+    setItem: (key, value) => memory.set(key, String(value)),
+    removeItem: (key) => memory.delete(key),
+    clear: () => memory.clear(),
+    get length() { return memory.size; },
+    key: (index) => [...memory.keys()][index] ?? null,
+  };
+  globalThis.window = { dispatchEvent: () => true };
+  const signIn = (id) => globalThis.localStorage.setItem('wayin_user', JSON.stringify({ id }));
+
+  try {
+    signIn('user_a');
+    api.resumeStore.add({
+      name: 'sw-resume.pdf',
+      title: 'Software Engineer',
+      company: 'Acme',
+      jobId: 'job_sw',
+      jobUrl: 'https://acme.example/jobs/sw',
+      isActive: true,
+    });
+    api.resumeStore.add({
+      name: 'da-resume.pdf',
+      title: 'Data Analyst',
+      company: 'Acme',
+      jobId: 'job_da',
+      jobUrl: 'https://acme.example/jobs/da',
+      isActive: false,
+    });
+
+    const linkedin = [
+      {
+        id: 'li_sw',
+        name: 'Ravi Kumar',
+        company: 'Acme',
+        role: 'Software Engineer',
+        status: 'pending',
+        sentDate: '2026-12-22T10:00:00.000Z',
+        jobId: 'job_sw',
+        jobRecordId: 'job_sw',
+        jobUrl: 'https://acme.example/jobs/sw',
+        jobTitle: 'Software Engineer',
+        jobCompany: 'Acme',
+        campaignId: 'camp_sw',
+      },
+      {
+        // Stage 1.5 alumni request for the other Acme job.
+        id: 'li_da_alumni',
+        name: 'Priya Sharma',
+        company: 'Acme',
+        role: 'Data Analyst',
+        status: 'accepted',
+        sentDate: '2026-12-22T11:00:00.000Z',
+        jobId: 'job_da',
+        jobRecordId: 'job_da',
+        jobUrl: 'https://acme.example/jobs/da',
+        jobTitle: 'Data Analyst',
+        jobCompany: 'Acme',
+        campaignId: 'camp_da',
+      },
+      {
+        // Outreach for a job that has no resume/application saved yet.
+        id: 'li_globex',
+        name: 'Arjun Rao',
+        company: 'Globex',
+        role: 'Backend Intern',
+        status: 'pending',
+        sentDate: '2026-12-22T12:00:00.000Z',
+        jobId: 'job_globex',
+        jobRecordId: 'job_globex',
+        jobUrl: 'https://globex.example/jobs/backend-intern',
+        jobTitle: 'Backend Intern',
+        jobCompany: 'Globex',
+        campaignId: 'camp_globex',
+      },
+      {
+        // Same job as job_da, identified by posting URL only.
+        id: 'li_da_url',
+        name: 'Neha Verma',
+        company: 'Acme',
+        role: 'Data Analyst',
+        status: 'pending',
+        sentDate: '2026-12-22T13:00:00.000Z',
+        jobUrl: 'https://acme.example/jobs/da?utm_source=linkedin',
+        jobTitle: 'Data Analyst',
+        jobCompany: 'Acme',
+      },
+    ];
+
+    const entries = jobTracker.buildTrackerEntries({ linkedin });
+    const sw = entries.find((entry) => entry.jobId === 'job_sw');
+    const da = entries.find((entry) => entry.jobId === 'job_da');
+    const globex = entries.find((entry) => entry.jobId === 'job_globex');
+
+    assert.ok(sw, 'resume-tracked Software Engineer job still exists');
+    assert.equal(sw.title, 'Software Engineer');
+    assert.equal(sw.resumeCount, 1);
+    assert.equal(sw.linkedin.sent, 1, 'only the Software Engineer request counts for this job');
+    assert.deepEqual(sw.linkedin.contacts.map((contact) => contact.name), ['Ravi Kumar']);
+    assert.equal(sw.status, 'Outreach');
+    assert.equal(sw.stages.linkedin, true);
+
+    assert.ok(da, 'resume-tracked Data Analyst job still exists');
+    assert.equal(da.linkedin.sent, 2, 'alumni note + URL-only record attach to Data Analyst');
+    assert.equal(da.linkedin.accepted, 1);
+    assert.deepEqual(
+      da.linkedin.contacts.map((contact) => contact.name).sort(),
+      ['Neha Verma', 'Priya Sharma'],
+    );
+    assert.equal(da.status, 'Outreach');
+
+    assert.ok(globex, 'LinkedIn outreach seeds a tracker entry even without a saved resume');
+    assert.equal(globex.title, 'Backend Intern');
+    assert.equal(globex.company, 'Globex');
+    assert.equal(globex.jobUrl, 'https://globex.example/jobs/backend-intern');
+    assert.equal(globex.resumeCount, 0);
+    assert.equal(globex.linkedin.sent, 1);
+    assert.equal(globex.linkedin.pending, 1);
+    assert.deepEqual(globex.linkedin.contacts.map((contact) => contact.name), ['Arjun Rao']);
+    assert.equal(globex.status, 'Outreach');
+    assert.equal(globex.stages.linkedin, true);
+
+    // Local tracker storage stays per-account.
+    signIn('user_b');
+    assert.equal(jobTracker.buildTrackerEntries({}).length, 0);
+  } finally {
+    globalThis.localStorage = previousStorage;
+    globalThis.window = previousWindow;
+  }
+});
+
+test('tracker in-progress LinkedIn records without job context keep legacy company matching', () => {
+  const memory = new Map();
+  const previousStorage = globalThis.localStorage;
+  const previousWindow = globalThis.window;
+  globalThis.localStorage = {
+    getItem: (key) => (memory.has(key) ? memory.get(key) : null),
+    setItem: (key, value) => memory.set(key, String(value)),
+    removeItem: (key) => memory.delete(key),
+    clear: () => memory.clear(),
+    get length() { return memory.size; },
+    key: (index) => [...memory.keys()][index] ?? null,
+  };
+  globalThis.window = { dispatchEvent: () => true };
+  try {
+    globalThis.localStorage.setItem('wayin_user', JSON.stringify({ id: 'user_a' }));
+    api.resumeStore.add({
+      name: 'resume.pdf',
+      title: 'Software Engineer',
+      company: 'Acme',
+      jobId: 'job_legacy',
+      jobUrl: 'https://acme.example/jobs/legacy',
+      isActive: true,
+    });
+    const entries = jobTracker.buildTrackerEntries({
+      linkedin: [
+        { id: 'old_1', name: 'Legacy Contact', company: 'Acme', role: 'Outreach', status: 'pending' },
+        {
+          id: 'other_job',
+          name: 'Other Job Contact',
+          company: 'Acme',
+          role: 'Data Analyst',
+          status: 'pending',
+          jobId: 'job_other',
+          jobUrl: 'https://acme.example/jobs/other',
+          jobTitle: 'Data Analyst',
+          jobCompany: 'Acme',
+        },
+      ],
+    });
+    assert.equal(entries.length, 2, 'job-aware record stays separate from the legacy entry');
+    const legacy = entries.find((entry) => entry.jobId === 'job_legacy');
+    // Legacy record has no job identity, so it stays company-level as before;
+    // the job-aware record must not leak onto the other job.
+    assert.deepEqual(legacy.linkedin.contacts.map((contact) => contact.name), ['Legacy Contact']);
+    const other = entries.find((entry) => entry.jobId === 'job_other');
+    assert.deepEqual(
+      other.linkedin.contacts.map((contact) => contact.name).sort(),
+      ['Legacy Contact', 'Other Job Contact'],
+    );
+  } finally {
+    globalThis.localStorage = previousStorage;
+    globalThis.window = previousWindow;
+  }
+});
+
+test('tracker keeps distinct jobs with similar URLs or the same title separate', () => {
+  const memory = new Map();
+  const previousStorage = globalThis.localStorage;
+  const previousWindow = globalThis.window;
+  globalThis.localStorage = {
+    getItem: (key) => (memory.has(key) ? memory.get(key) : null),
+    setItem: (key, value) => memory.set(key, String(value)),
+    removeItem: (key) => memory.delete(key),
+    clear: () => memory.clear(),
+    get length() { return memory.size; },
+    key: (index) => [...memory.keys()][index] ?? null,
+  };
+  globalThis.window = { dispatchEvent: () => true };
+  try {
+    globalThis.localStorage.setItem('wayin_user', JSON.stringify({ id: 'user_a' }));
+    api.resumeStore.add({
+      name: 'resume.pdf',
+      title: 'Software Engineer',
+      company: 'Acme',
+      jobId: 'job_10',
+      jobUrl: 'https://acme.example/jobs/10?utm_source=linkedin',
+      isActive: true,
+    });
+    const entries = jobTracker.buildTrackerEntries({
+      linkedin: [
+        {
+          id: 'a',
+          name: 'Contact Ten',
+          company: 'Acme',
+          role: 'Software Engineer',
+          status: 'pending',
+          jobId: 'job_10',
+          jobUrl: 'https://acme.example/jobs/10?utm_source=linkedin',
+          jobTitle: 'Software Engineer',
+          jobCompany: 'Acme',
+        },
+        {
+          id: 'b',
+          name: 'Contact One',
+          company: 'Acme',
+          role: 'Software Engineer',
+          status: 'pending',
+          jobId: 'job_1',
+          jobUrl: 'https://acme.example/jobs/1',
+          jobTitle: 'Software Engineer',
+          jobCompany: 'Acme',
+        },
+        {
+          id: 'c',
+          name: 'Contact Eleven',
+          company: 'Acme',
+          role: 'Software Engineer',
+          status: 'pending',
+          jobId: 'job_11',
+          jobUrl: 'https://acme.example/jobs/11',
+          jobTitle: 'Software Engineer',
+          jobCompany: 'Acme',
+        },
+      ],
+    });
+
+    assert.equal(entries.length, 3, 'same company + title must not merge distinct postings');
+    const ten = entries.find((entry) => entry.jobId === 'job_10');
+    const one = entries.find((entry) => entry.jobId === 'job_1');
+    const eleven = entries.find((entry) => entry.jobId === 'job_11');
+    assert.deepEqual(ten.linkedin.contacts.map((contact) => contact.name), ['Contact Ten']);
+    assert.deepEqual(one.linkedin.contacts.map((contact) => contact.name), ['Contact One']);
+    assert.deepEqual(eleven.linkedin.contacts.map((contact) => contact.name), ['Contact Eleven']);
+    assert.equal(ten.resumeCount, 1);
+    assert.equal(one.resumeCount, 0);
+    assert.equal(eleven.resumeCount, 0);
+  } finally {
+    globalThis.localStorage = previousStorage;
+    globalThis.window = previousWindow;
+  }
+});
