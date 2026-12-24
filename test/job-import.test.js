@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { structureJobDescription, buildJobDraft, isSingleJobPosting, isGenericListingTitle, extractJobDescriptionContainerHtml } from '../lib/job-import.js';
+import { structureJobDescription, cleanJobDescriptionText, buildJobDraft, isSingleJobPosting, isGenericListingTitle, extractJobDescriptionContainerHtml } from '../lib/job-import.js';
 import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from '../landing-page/src/lib/jobIdentity.js';
 
 const ORACLE_PAGE = [
@@ -490,5 +490,19 @@ test('job description container extraction reads nested posting markup without p
   assert.ok(inner.includes('Nested posting content'), 'nested elements must stay inside the container');
   assert.ok(!inner.includes('View all job openings'), 'footer must not be included');
   assert.ok(!inner.includes('Home'), 'header must not be included');
+});
+
+// Workday and some ATS JSON-LD blobs send the whole posting as one long line
+// without bullet or paragraph breaks. A chrome phrase inside that line ("equal
+// employment opportunity") used to discard every word of the posting.
+test('single-line posting text survives a chrome phrase inside it', () => {
+  const wall = 'Mechanical Design Engineer role at KLA. '
+    + 'Build and test semiconductor inspection tools with the team. '.repeat(8)
+    + 'KLA is an equal employment opportunity employer. '
+    + 'Work with cross functional partners on product quality. '.repeat(6);
+  const structured = structureJobDescription(wall);
+  assert.ok(structured.length > 200, `expected structured posting text, got: ${structured}`);
+  assert.ok(structured.includes('Mechanical Design Engineer'), 'posting text must survive');
+  assert.ok(cleanJobDescriptionText(wall).length > 200, 'plain posting text must survive');
 });
 

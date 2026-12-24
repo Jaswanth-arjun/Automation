@@ -13,6 +13,8 @@ import multer from 'multer';
 import { LinkedInBotEngine } from './lib/bot-engine.js';
 import { LinkedInTrackerEngine, setLiveSearchSessionDir, readLinkedInThread, sendLinkedInMessage } from './lib/tracker-engine.js';
 import { isBrowserAlive } from './lib/chrome-profile.js';
+import { getSystemChromePath } from './lib/chrome-path.js';
+import { workdayJobEndpoints, workdayCompanyName } from './lib/workday-job.js';
 import { LinkedInSessionManager } from './lib/session-manager.js';
 import { db, setConnectionsOwner, setLegacyConnectionsOwner } from './lib/db.js';
 import { handleRagChat } from './lib/rag-assistant.js';
@@ -116,23 +118,6 @@ app.use((req, res, next) => {
 });
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
-
-const chromePathCache = new Map();
-function getSystemChromePath() {
-  const envKey = process.env.CHROME_PATH || '';
-  if (chromePathCache.has(envKey)) return chromePathCache.get(envKey);
-  const candidates = [
-    process.env.CHROME_PATH,
-    'D:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe') : '',
-    process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'Google\\Chrome\\Application\\chrome.exe') : '',
-  ].filter(Boolean);
-  const resolved = candidates.find((candidate) => fs.existsSync(candidate)) || '';
-  chromePathCache.set(envKey, resolved);
-  return resolved;
-}
 
 // ─── Sent Emails Data Helper ───
 const sentEmailsFilePath = path.join(__dirname, 'data', 'sent_emails.json');
@@ -2913,6 +2898,40 @@ function fetchPublicPageWithRelaxedTls(targetUrl, { headers = JOB_PAGE_HEADERS, 
   });
 }
 
+// Some ATS APIs (notably Workday) answer Node's fetch client with an HTTP 429
+// challenge page while the same request over a plain https.get returns JSON.
+// This small reader keeps the request simple so those APIs stay readable.
+function httpsGetText(targetUrl, { headers = {}, timeoutMs = 20000, maxRedirects = 3 } = {}) {
+  return new Promise((resolve, reject) => {
+    let current;
+    try { current = new URL(targetUrl); } catch { reject(new Error('Invalid URL')); return; }
+    if (current.protocol !== 'https:') { reject(new Error('Only https links are supported.')); return; }
+    const req = https.get(current, {
+      headers: { 'Accept-Encoding': 'identity', ...headers },
+      timeout: timeoutMs,
+    }, (response) => {
+      const status = response.statusCode || 0;
+      if (status >= 300 && status < 400 && response.headers.location && maxRedirects > 0) {
+        response.resume();
+        let nextUrl;
+        try { nextUrl = new URL(response.headers.location, current).toString(); } catch { reject(new Error('Bad redirect')); return; }
+        httpsGetText(nextUrl, { headers, timeoutMs, maxRedirects: maxRedirects - 1 }).then(resolve, reject);
+        return;
+      }
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        text: Buffer.concat(chunks).toString('utf8'),
+      }));
+      response.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+  });
+}
+
 async function fetchJobPageHtml(url) {
   try {
     const response = await fetch(url, {
@@ -2920,7 +2939,15 @@ async function fetchJobPageHtml(url) {
       redirect: 'follow',
       signal: AbortSignal.timeout(15000),
     });
-    return { ok: response.ok, status: response.status, url: response.url || url, text: await response.text() };
+    const text = await response.text();
+    if (response.ok) return { ok: true, status: response.status, url: response.url || url, text };
+    // Some career sites block Node's fetch client with 429/403 while a plain
+    // https.get request succeeds (same reader as the Workday API below).
+    if (response.status === 429 || response.status === 403) {
+      const plain = await httpsGetText(url, { headers: JOB_PAGE_HEADERS, timeoutMs: 15000 }).catch(() => null);
+      if (plain?.ok) return { ok: true, status: plain.status, url, text: plain.text };
+    }
+    return { ok: false, status: response.status, url: response.url || url, text };
   } catch (error) {
     const code = String(error?.cause?.code || error?.code || '');
     if (!INCOMPLETE_TLS_CHAIN.test(code)) throw error;
@@ -3170,26 +3197,20 @@ async function fetchJobTextUncached(url) {
   // Workday link look unreadable. Each Workday site publishes the same posting
   // as JSON at /wday/cxs/<tenant>/<site>/job/<path>, so read that instead.
   const workdayJob = async () => {
-    let source;
-    try { source = new URL(url); } catch { return null; }
-    const hostMatch = source.hostname.match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/i);
-    if (!hostMatch) return null;
+    const workday = workdayJobEndpoints(url);
+    if (!workday) return null;
 
-    const parts = source.pathname.split('/').filter(Boolean);
-    const jobIndex = parts.findIndex((part) => /^job$/i.test(part));
-    // Accept both /<site>/job/<path> and locale-prefixed /en-US/<site>/job/<path>.
-    if (jobIndex < 1) return null;
-    const site = parts[jobIndex - 1];
-    const apiUrl = `https://${hostMatch[1].toLowerCase()}.${hostMatch[2]}.myworkdayjobs.com`
-      + `/wday/cxs/${hostMatch[1].toLowerCase()}/${site}/${parts.slice(jobIndex).join('/')}`;
-
-    const response = await fetch(apiUrl, {
-      headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(20000),
-    });
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`Workday returned ${response.status} for that job link.`);
-    const data = await response.json().catch(() => null);
+    let data = null;
+    for (const apiUrl of workday.apiUrls) {
+      const response = await httpsGetText(apiUrl, {
+        headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' },
+      });
+      if (response.status === 404) continue;
+      if (!response.ok) throw new Error(`Workday returned ${response.status} for that job link.`);
+      try { data = JSON.parse(response.text); } catch { data = null; }
+      const foundBody = typeof data?.jobPostingInfo?.jobDescription === 'string' ? data.jobPostingInfo.jobDescription.trim() : '';
+      if (foundBody) break;
+    }
     const info = data?.jobPostingInfo;
     const body = typeof info?.jobDescription === 'string' ? info.jobDescription.trim() : '';
     if (!body) return null;
@@ -3199,8 +3220,11 @@ async function fetchJobTextUncached(url) {
       .map((value) => String(value || '').trim())
       .filter(Boolean);
     const location = [...new Set(locations)].join(', ');
-    const company = prettifyCompanySlug(site.replace(/[_\-](?:careers?|jobs?)$/i, ''))
-      || prettifyCompanySlug(hostMatch[1]);
+    const company = prettifyCompanySlug(workdayCompanyName({
+      organizationName: data?.hiringOrganization?.name,
+      site: workday.site,
+      tenant: workday.tenant,
+    })) || prettifyCompanySlug(workday.tenant);
 
     // A JSON-LD JobPosting carries the real description markup, so the shared
     // parser keeps the headings and bullets Workday sends.
@@ -3211,7 +3235,7 @@ async function fetchJobTextUncached(url) {
       description: body,
       hiringOrganization: { '@type': 'Organization', name: company },
       ...(location ? { jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: location } } } : {}),
-      ...(info.jobRequisitionId ? { identifier: { '@type': 'PropertyValue', name: company, value: String(info.jobRequisitionId) } } : {}),
+      ...(info.jobReqId || info.jobRequisitionId ? { identifier: { '@type': 'PropertyValue', name: company, value: String(info.jobReqId || info.jobRequisitionId) } } : {}),
       ...(info.timeType ? { employmentType: String(info.timeType) } : {}),
       ...(info.postedOn ? { datePosted: String(info.postedOn) } : {}),
     };
@@ -3224,9 +3248,10 @@ async function fetchJobTextUncached(url) {
         + `</head><body><h1>${titleHtml}</h1>`
         + `<p>${escapeHtml(company)} · ${escapeHtml(location)}</p>${body}</body></html>`,
       text: `${title}\n${company} · ${location}\n${htmlToLines(body)}`,
+      metaOverride: location ? { location } : null,
       // Drop tracking params (fbclid/utm…) so the stored apply link is the
       // canonical posting address.
-      finalUrl: `${source.origin}${source.pathname}`,
+      finalUrl: workday.finalUrl,
     };
   };
 
@@ -3479,7 +3504,14 @@ async function fetchJobTextUncached(url) {
   // Retry those pages with a real headless Chrome before asking the user to paste text.
   try { return parse(await browserJob()); } catch (browserError) {
     if (staticParsed) return staticParsed;
-    if (browserError?.message?.includes('browser is required')) throw browserError;
+    const browserUnavailable = browserError?.message?.includes('browser is required')
+      || /failed to launch|browser process|ENOENT|spawn/i.test(browserError?.message || '');
+    if (browserUnavailable) {
+      // Report the specific reader failure (for example a closed Workday link)
+      // before falling back to the browser hint.
+      if (fetchError?.message && !/blocked or did not contain a usable posting/i.test(fetchError.message)) throw fetchError;
+      throw new Error('The job page needs a browser to render, but the server browser is not available. Paste the complete job description instead.');
+    }
     throw fetchError?.message?.includes('timeout')
       ? new Error('The job page timed out before its description could be read. Paste the complete job description or try again.')
       : new Error('That page is not a usable job posting. Paste the job description and role title.');

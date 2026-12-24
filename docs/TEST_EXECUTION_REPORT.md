@@ -25,17 +25,17 @@ The 3 browser failures were latent bugs in the unrun suite, not caused by the QA
 | --- | --- | --- | --- |
 | Static lint + architecture checks | `npm run lint` | 0 | Passed: 159 JS files syntax-checked, 8 JSON files parsed, 352 relative imports resolved, 184 Express routes checked with 0 duplicates, 0 circular imports in `lib/`; 53 JSX files not syntax-checked (covered by Vite build) |
 | API inventory freshness | `npm run docs:api:check` | 0 | Passed: 184 endpoints up to date (`docs/API_INVENTORY.md`) |
-| Unit tier | `npm run test:unit` | 0 | 150 pass, 0 fail, 0 skipped (~2.35 s) |
+| Unit tier | `npm run test:unit` | 0 | 167 pass, 0 fail, 0 skipped (~5.11 s) |
 | Integration tier | `npm run test:integration` | 0 | 168 pass, 0 fail, 0 skipped (~16.04 s) |
 | API smoke tier | `npm run test:api` | 0 | 1 pass, 0 fail, 0 skipped (~1.64 s); real server, isolated temp job data, no data mutation |
 | Frontend pure tests | `npm run test:frontend` | 0 | 9 pass, 0 fail, 0 skipped (~0.10 s) |
-| Full regression suite (final run) | `npm test` | 0 | **319 pass, 0 fail, 0 skipped**, 0 cancelled, ~18.17 s |
+| Full regression suite (final run) | `npm test` | 0 | **336 pass, 0 fail, 0 skipped**, 0 cancelled, ~20.32 s |
 | Browser end-to-end tests | `npm run test:e2e` | 0 | **11 pass, 0 fail, 0 skipped**, ~266.8 s (4 m 27 s) — full suite run after the filler fix and timeout correction |
 | Frontend production build | `npm run build:frontend` | 0 | Passed in ~1.67 s; only Vite chunk-size warning (>600 kB) for existing large chunks |
 | Tracked data unchanged by tests | `git status --porcelain -- data/` | — | Empty (no data files modified) |
 | Leftover test server/browser processes | process check | — | None |
 
-Regression count breakdown: 150 unit + 168 integration + 1 API = 319 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
+Regression count breakdown: 167 unit + 168 integration + 1 API = 336 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
 
 ### New test files added (15 tests)
 
@@ -101,3 +101,11 @@ Also newly included in `npm test` / CI: `test/company-domain.test.js`, `landing-
 - **Live mirror flicker (`landing-page/src/components/LiveAutomationView.jsx`, `LiveAutomationView.css`, `server.js`)**: each new frame is decoded off-screen first and then swapped above the last painted frame, so a slow or failed poll never blanks the screen. Frame responses allow browser reuse of the same cache-busted URL. Polling stops when the campaign is not active, and `/live` reports "No automation is running for this campaign." instead of a stale "starting up" state after a campaign stops or needs attention.
 - **Company page resolution (`lib/company-domain.js`, `lib/tracker-engine.js`, `lib/bot-engine.js`)**: domains under the same brand root now match (`jobsearch.harman.com` ↔ `harman.com` / `careers.harman.com`), while different brands still do not. Company slugs use the brand root instead of careers subdomain labels and try common forms such as `harman-international`. A headless-Chrome mock run confirmed `Harman` skips the unrelated `/company/harman/` page and confirms the real `/company/harman-international/` page (ID 162287) through its `harman.com` website.
 - **Checks after follow-up**: `npm test` 319 pass / 0 fail (~18.17 s); `npm run test:unit` 150 pass; `npm run test:integration` 168 pass; `npm run lint` passed; `npm run build:frontend` passed; `npm run docs:api:check` passed.
+
+## Follow-up changes (24 Dec 2026): job link reader on every server (Workday and browser path)
+
+- **Browser path on every platform (`lib/chrome-path.js`)**: the server and every engine now share one Chrome/Chromium lookup that checks `CHROME_PATH`, `PUPPETEER_EXECUTABLE_PATH` and `CHROME_BIN`, plus Linux (`/usr/bin/chromium`, `/usr/bin/google-chrome`), macOS and Windows install paths. Earlier `server.js` checked only Windows paths, so the Linux/Docker server could not render a JavaScript job page and reported `A browser is required to read this job page`.
+- **Workday links without a browser (`lib/workday-job.js`, `server.js`)**: Workday API calls use a plain `https.get` reader because Node's `fetch` client receives HTTP 429 HTML from Workday while the same request returns JSON over https. Locale prefixes and the `/apply` step suffix are removed before building the API path, `myworkdaysite.com` is accepted, case variations of the site segment are retried, the internal org number is removed from the company name (`1000 KLA Corporation` -> `KLA Corporation`), and the real location is kept. When the API is rate-limited, the static page JSON-LD is used.
+- **One-line posting text (`lib/job-import.js`, `lib/job-analysis.js`)**: some JSON-LD descriptions arrive as one long line. A single site-chrome phrase inside it (for example `equal employment opportunity`) used to discard the whole posting; a wall of text is now split into sentences and read again only when the normal pass returns nothing. Non-200 career pages that block Node fetch with 403/429 retry through the plain https reader.
+- **Clear error**: when no browser can start, the real reader error is reported first (for example a closed Workday link) instead of a generic browser message.
+- **Checks after follow-up**: `npm test` 336 pass / 0 fail (~20.32 s); `npm run test:unit` 167 pass; `npm run test:integration` 168 pass; `npm run lint` passed; `npm run docs:api:check` passed. Local `/api/jobs/import` against the KLA Workday link (normal and `/apply` forms) returned title `Mechanical Design Engineer`, company `KLA Corporation` and the full description. Real Linux/Docker server, live dashboard UI and browser E2E were not run here.
