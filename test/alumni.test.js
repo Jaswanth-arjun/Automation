@@ -32,6 +32,37 @@ test('primaryCollege reads the saved profile education list and legacy fields', 
   assert.equal(primaryCollege({ fullName: 'No College' }).name, '');
 });
 
+test('college name cleaning drops a saved address and CGPA from search and notes', () => {
+  const raw = 'N.B.K.R. Institute of Science and Technology, Tirupati CGPA: 7.5/10';
+  const college = primaryCollege({
+    education: [{ institution: raw, degree: 'B.Tech', branch: 'CSE', graduationYear: '2027' }],
+  });
+  assert.equal(college.name, 'N.B.K.R. Institute of Science and Technology');
+
+  const urls = buildAlumniSearchUrls({ companyName: 'KLA', collegeName: raw, companyId: '12345' });
+  assert.ok(urls.length);
+  for (const item of urls) {
+    const keywords = new URL(item.url).searchParams.get('keywords') || '';
+    assert.doesNotMatch(keywords, /cgpa|tirupati|7\.5/i, `clean keywords in ${item.source}`);
+  }
+  const keywordUrl = urls.find((item) => item.source === 'company+college-keyword');
+  assert.match(new URL(keywordUrl.url).searchParams.get('keywords'), /N\.B\.K\.R\. Institute of Science and Technology/);
+
+  const note = buildAlumniNote({
+    name: 'Ravi Kumar',
+    collegeName: raw,
+    senderName: 'Asha Rao',
+    senderField: 'CSE',
+    senderYear: '2027',
+    role: 'Software Engineer Intern',
+    company: 'KLA',
+  });
+  assert.doesNotMatch(note, /cgpa|tirupati|7\.5/i);
+  assert.match(note, /N\.B\.K\.R\. Institute of Science and Technology/);
+  assert.equal(matchesCollege('N.B.K.R. Institute of Science and Technology, Tirupati', raw), true);
+  assert.equal(primaryCollege({ college: 'Sri Venkateswara College of Engineering - 85%' }).name, 'Sri Venkateswara College of Engineering');
+});
+
 test('matchesCollege confirms the real college, acronym and rejects a different college', () => {
   assert.equal(matchesCollege('Sri Venkateswara College of Engineering, Chennai', SVCE), true);
   assert.equal(matchesCollege('B.E. at SVCE · 2023 - 2027', SVCE), true);
@@ -85,7 +116,12 @@ test('alumni search URLs use company + school facets first, then a safe fallback
 
   const noSchool = buildAlumniSearchUrls({ companyName: 'Harman', collegeName: SVCE, companyId: '12345' });
   assert.equal(noSchool[0].schoolFacetApplied, false);
-  assert.ok(noSchool.some((item) => item.source === 'keyword'));
+  assert.equal(noSchool[0].companyFacetApplied, true);
+  assert.equal(noSchool.some((item) => item.source === 'keyword'), false, 'no global keyword search when the company is confirmed');
+  assert.ok(noSchool.every((item) => item.companyFacetApplied));
+
+  const noCompany = buildAlumniSearchUrls({ companyName: 'Harman', collegeName: SVCE });
+  assert.ok(noCompany.some((item) => item.source === 'keyword'));
 });
 
 test('buildAlumniNote writes a personalised same-college note under 300 chars', () => {

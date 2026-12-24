@@ -25,17 +25,17 @@ The 3 browser failures were latent bugs in the unrun suite, not caused by the QA
 | --- | --- | --- | --- |
 | Static lint + architecture checks | `npm run lint` | 0 | Passed: 159 JS files syntax-checked, 8 JSON files parsed, 352 relative imports resolved, 184 Express routes checked with 0 duplicates, 0 circular imports in `lib/`; 53 JSX files not syntax-checked (covered by Vite build) |
 | API inventory freshness | `npm run docs:api:check` | 0 | Passed: 184 endpoints up to date (`docs/API_INVENTORY.md`) |
-| Unit tier | `npm run test:unit` | 0 | 168 pass, 0 fail, 0 skipped (~5.11 s) |
+| Unit tier | `npm run test:unit` | 0 | 170 pass, 0 fail, 0 skipped (~5.11 s) |
 | Integration tier | `npm run test:integration` | 0 | 168 pass, 0 fail, 0 skipped (~16.04 s) |
 | API smoke tier | `npm run test:api` | 0 | 1 pass, 0 fail, 0 skipped (~1.64 s); real server, isolated temp job data, no data mutation |
 | Frontend pure tests | `npm run test:frontend` | 0 | 9 pass, 0 fail, 0 skipped (~0.10 s) |
-| Full regression suite (final run) | `npm test` | 0 | **337 pass, 0 fail, 0 skipped**, 0 cancelled, ~18.52 s |
+| Full regression suite (final run) | `npm test` | 0 | **339 pass, 0 fail, 0 skipped**, 0 cancelled, ~19.03 s |
 | Browser end-to-end tests | `npm run test:e2e` | 0 | **11 pass, 0 fail, 0 skipped**, ~266.8 s (4 m 27 s) — full suite run after the filler fix and timeout correction |
 | Frontend production build | `npm run build:frontend` | 0 | Passed in ~1.67 s; only Vite chunk-size warning (>600 kB) for existing large chunks |
 | Tracked data unchanged by tests | `git status --porcelain -- data/` | — | Empty (no data files modified) |
 | Leftover test server/browser processes | process check | — | None |
 
-Regression count breakdown: 168 unit + 168 integration + 1 API = 337 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
+Regression count breakdown: 170 unit + 168 integration + 1 API = 339 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
 
 ### New test files added (15 tests)
 
@@ -115,3 +115,10 @@ Also newly included in `npm test` / CI: `test/company-domain.test.js`, `landing-
 - **Workday subsidiary names (`lib/workday-job.js`)**: Workday's API names the hiring legal entity, which can be a regional subsidiary of the career-site brand. For example, `kla.wd1.myworkdayjobs.com/UR/...` returns `3110 K-T India`, which used to be shown as `K T India`. `workdayCompanyName` now strips the internal org number and compares the legal name with the tenant brand from the career-site host. When the brand is part of the legal name (`1000 KLA Corporation`), the full name is kept. When it is not (`3110 K-T India` on `kla`), the tenant brand is used (`KLA`). Generic tenant/site labels (`search`, `careers`, `ur`, `hr`, `campus`, and similar) never replace the legal name.
 - **All links (`landing-page/src/lib/jobIdentity.js`)**: `cleanCompanyName` now drops a leading internal legal-entity number (`3110 K-T India` -> `K-T India`, `1000 KLA Corporation` -> `KLA Corporation`) for every job source, including static page metadata and JSON-LD.
 - **Checks after follow-up**: `npm test` 337 pass / 0 fail (~18.52 s); `npm run test:unit` 168 pass; `npm run lint` passed. Workday blocks requests from this test IP with HTTP 429, so the live KLA import was checked against the real API payload (`hiringOrganization.name = "3110 K-T India"`) and the new unit tests, not by a fresh end-to-end import. Real Linux/Docker server and dashboard UI were not run here.
+
+## Follow-up changes (24 Dec 2026): college name only for alumni and steady live mirror
+
+- **College name only (`lib/alumni.js`, `lib/tracker-engine.js`, `lib/bot-engine.js`)**: the candidate's college name is cleaned before matching, LinkedIn school lookup, search keywords and notes. Saved scores (`CGPA: 7.5/10`, `85%`) and a city/address after the first comma (`N.B.K.R. Institute of Science and Technology, Tirupati`) are dropped, so the alumni search uses and shows only `N.B.K.R. Institute of Science and Technology`. `cleanCollegeName` is applied in `primaryCollege`, `buildAlumniSearchUrls`, `buildAlumniNote` and the live alumni search, and `senderCollege` is cleaned for general notes.
+- **No mirror off/on during tab switches (`lib/live-view.js`)**: profile checks and alumni search open and close temporary tabs, and the mirror treated each tab change or closed tab as "no automation" and cleared the screen. The latest painted frame is now kept for a short grace period (8 s while polls continue) and shown with its own URL and the "Updating" label until the next tab paints. The frame is never paired with the new URL, stopped/finished campaigns still clear immediately, and the cache is cleared on start, resume and stop.
+- **No alumni fallback waste (`lib/alumni.js`, `lib/tracker-engine.js`)**: when the company is confirmed (`companyId`), the search no longer adds a global `keyword` attempt: that attempt returned unrelated people and opened each profile only to reject it. When the confirmed company + school facet search shows "No results", Stage 1.5 stops at once and Stage 2 starts. The 15-profile verification run seen in the KLA log came from that global keyword attempt.
+- **Checks after follow-up**: `npm test` 339 pass / 0 fail (~19.33 s); `npm run test:unit` 170 pass; `npm run lint` passed. Real LinkedIn alumni search and the deployed dashboard were not run here.

@@ -6,7 +6,7 @@
 ![Chrome Extension](https://img.shields.io/badge/Chrome%20Extension-v1.9.27-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)
 ![Node Version](https://img.shields.io/badge/Node.js-v22+-green?style=for-the-badge&logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/React-v18-blue?style=for-the-badge&logo=react&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-337%20Passed-success?style=for-the-badge&logo=node.js&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-339%20Passed-success?style=for-the-badge&logo=node.js&logoColor=white)
 ![AI Models](https://img.shields.io/badge/AI%20Router-OpenAI%20%7C%20DeepSeek%20%7C%20Nara-purple?style=for-the-badge&logo=openai&logoColor=white)
 
 **An enterprise-grade, privacy-first career automation platform combining browser-level autonomous form filling, intelligent multi-model AI routing, dynamic resume tailoring, and targeted employee referral outreach.**

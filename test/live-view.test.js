@@ -221,7 +221,7 @@ test('a brief page lookup stall keeps the last frame instead of blinking the mir
   await live.forget('s5');
 });
 
-test('live stream stops the old page and clears the old frame when the active tab changes', async () => {
+test('a tab switch keeps the last frame on screen until the new tab paints', async () => {
   const first = fakeCdpPage({ url: 'https://www.linkedin.com/search/results/people/' });
   const second = fakeCdpPage({ url: 'https://www.linkedin.com/in/someone/' });
   let current = first.page;
@@ -235,9 +235,10 @@ test('live stream stops the old page and clears the old frame when the active ta
 
   current = second.page;
   const switching = await live.snapshot(engine);
-  assert.equal(switching.available, false);
-  assert.equal(switching.jpeg, null, 'the previous tab frame must not be reused for the new tab');
-  assert.match(switching.reason, /Starting live view/);
+  assert.equal(switching.available, true, 'the mirror must not blink off during a tab switch');
+  assert.equal(switching.syncing, true);
+  assert.equal(switching.url, 'https://www.linkedin.com/search/results/people/', 'the old frame keeps its own URL');
+  assert.deepEqual(Buffer.from(switching.jpeg), Buffer.from('page-one'));
   assert.ok(first.calls.some((call) => call.command === 'Page.stopScreencast'));
   first.client.emit('Page.screencastFrame', { data: Buffer.from('late').toString('base64'), sessionId: 99 });
   await wait(1);
@@ -247,7 +248,32 @@ test('live stream stops the old page and clears the old frame when the active ta
   await wait(1);
   const next = await live.snapshot(engine);
   assert.equal(next.available, true);
+  assert.equal(next.syncing, false);
   assert.deepEqual(Buffer.from(next.jpeg), Buffer.from('page-two'));
   assert.equal(next.url, 'https://www.linkedin.com/in/someone/');
   await live.forget('s4');
+});
+
+test('a closed tab keeps the last frame briefly, then drops it after the grace period', async () => {
+  const first = fakeCdpPage({ url: 'https://www.linkedin.com/school/nbkr/posts/' });
+  let current = first.page;
+  const engine = { campaignId: 's6', livePage: async () => current };
+  const live = new LiveView({ seedDelayMs: 10000, frameGraceMs: 40 });
+  await live.snapshot(engine);
+  await wait();
+  first.client.emit('Page.screencastFrame', { data: Buffer.from('school').toString('base64'), sessionId: 1 });
+  await wait(1);
+  assert.equal((await live.snapshot(engine)).available, true);
+
+  current = null;
+  const closed = await live.snapshot(engine);
+  assert.equal(closed.available, true);
+  assert.equal(closed.syncing, true);
+  assert.deepEqual(Buffer.from(closed.jpeg), Buffer.from('school'));
+
+  await wait(70);
+  const expired = await live.snapshot(engine);
+  assert.equal(expired.available, false);
+  assert.equal(expired.jpeg, null);
+  await live.forget('s6');
 });
