@@ -254,6 +254,43 @@ test('a tab switch keeps the last frame on screen until the new tab paints', asy
   await live.forget('s4');
 });
 
+test('a closed tab followed by a new tab keeps the last frame instead of blinking off', async () => {
+  const first = fakeCdpPage({ url: 'https://www.linkedin.com/school/nbkr/posts/' });
+  const second = fakeCdpPage({ url: 'https://www.linkedin.com/in/someone/' });
+  let current = first.page;
+  const engine = { campaignId: 's7', livePage: async () => current };
+  const live = new LiveView({ seedDelayMs: 10000 });
+  await live.snapshot(engine);
+  await wait();
+  first.client.emit('Page.screencastFrame', { data: Buffer.from('school').toString('base64'), sessionId: 1 });
+  await wait(1);
+  assert.equal((await live.snapshot(engine)).available, true);
+
+  // Profile check closes the tab; the next poll has no usable page yet.
+  current = null;
+  const closed = await live.snapshot(engine);
+  assert.equal(closed.available, true);
+  assert.deepEqual(Buffer.from(closed.jpeg), Buffer.from('school'));
+
+  // A fresh tab opens. The old frame must stay until the new tab paints.
+  current = second.page;
+  const reopening = await live.snapshot(engine);
+  assert.equal(reopening.available, true, 'the mirror must not blink off when a closed tab is replaced');
+  assert.equal(reopening.syncing, true);
+  assert.equal(reopening.url, 'https://www.linkedin.com/school/nbkr/posts/');
+  assert.deepEqual(Buffer.from(reopening.jpeg), Buffer.from('school'));
+
+  await wait();
+  second.client.emit('Page.screencastFrame', { data: Buffer.from('profile').toString('base64'), sessionId: 2 });
+  await wait(1);
+  const next = await live.snapshot(engine);
+  assert.equal(next.available, true);
+  assert.equal(next.syncing, false);
+  assert.equal(next.url, 'https://www.linkedin.com/in/someone/');
+  assert.deepEqual(Buffer.from(next.jpeg), Buffer.from('profile'));
+  await live.forget('s7');
+});
+
 test('a closed tab keeps the last frame briefly, then drops it after the grace period', async () => {
   const first = fakeCdpPage({ url: 'https://www.linkedin.com/school/nbkr/posts/' });
   let current = first.page;
