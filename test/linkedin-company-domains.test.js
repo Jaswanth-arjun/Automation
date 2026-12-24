@@ -159,3 +159,46 @@ test('resolveLinkedInCompanyId tries the likely slug first, reports progress and
   });
   assert.equal(stoppedBeforeStart, '');
 });
+
+test('resolveLinkedInCompanyId handles Pvt Ltd suffix and careers subdomain via directory search', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const visited = [];
+  const page = {
+    url: () => visited[visited.length - 1] || '',
+    async goto(url) {
+      visited.push(url);
+    },
+    async waitForFunction() {
+      return true;
+    },
+    async evaluate(fn) {
+      const source = typeof fn === 'function' ? fn.toString() : String(fn);
+      const currentUrl = visited[visited.length - 1] || '';
+      if (source.includes('skipSlugs')) {
+        return [{ slug: 'greendzine-technologies-private-limited', id: '99887766', matches: true }];
+      }
+      if (source.includes('createTreeWalker')) {
+        if (currentUrl.includes('/company/greendzine-technologies-private-limited/about')) {
+          return { hrefs: ['https://greendzine.in/'], texts: [], jsonUrls: [] };
+        }
+        return { hrefs: [], texts: [], jsonUrls: [] };
+      }
+      if (source.includes('data-entity-urn')) {
+        if (currentUrl.includes('/company/greendzine-technologies-private-limited/about')) {
+          return '99887766';
+        }
+        return '';
+      }
+      if (source.includes("this linkedin page isn't available")) {
+        if (currentUrl.includes('/company/greendzine-technologies-private-limited/about')) return 'ready';
+        return 'missing';
+      }
+      return true;
+    },
+  };
+  const id = await resolveLinkedInCompanyId(page, 'Greendzine Technologies Pvt Ltd', {
+    companyDomain: 'careers.greendzine.in',
+  });
+  assert.equal(id, '99887766');
+  assert.ok(visited.some((url) => url.includes('search/results/companies/?keywords=Greendzine%20Technologies')));
+});
