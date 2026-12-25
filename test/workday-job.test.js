@@ -28,6 +28,7 @@ test('Workday endpoint parser accepts plain and myworkdaysite links', () => {
 
 test('Workday company name drops the internal org number and never uses a generic site name', () => {
   assert.equal(workdayCompanyName({ organizationName: '1000 KLA Corporation', site: 'Search', tenant: 'kla' }), 'KLA Corporation');
+  assert.equal(workdayCompanyName({ organizationName: '303A Micron Semiconductor Technology India', site: 'External', tenant: 'micron' }), 'Micron Semiconductor Technology India');
   assert.equal(workdayCompanyName({ organizationName: '', site: 'Search', tenant: 'kla' }), 'KLA');
   assert.equal(workdayCompanyName({ organizationName: '', site: 'External_Career_Site', tenant: 'nvidia' }), 'Nvidia');
   assert.equal(workdayCompanyName({ organizationName: '', site: 'Cisco_Careers', tenant: 'cisco' }), 'Cisco Careers');
