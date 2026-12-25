@@ -24,6 +24,14 @@ test('Workday endpoint parser accepts plain and myworkdaysite links', () => {
 
   assert.equal(workdayJobEndpoints('https://example.com/careers/job/123'), null);
   assert.equal(workdayJobEndpoints('https://kla.wd1.myworkdayjobs.com/job/Role_R1'), null);
+
+  const details = workdayJobEndpoints('https://jll.wd1.myworkdayjobs.com/en-US/jllcareers/details/Software-Engineer_REQ12345?locations=abc');
+  assert.ok(details);
+  assert.equal(details.apiUrls[0], 'https://jll.wd1.myworkdayjobs.com/wday/cxs/jll/jllcareers/job/Software-Engineer_REQ12345');
+
+  const locJob = workdayJobEndpoints('https://jll.wd1.myworkdayjobs.com/en-US/jllcareers/job/Bangalore-India/Software-Engineer_REQ12345');
+  assert.ok(locJob);
+  assert.ok(locJob.apiUrls.includes('https://jll.wd1.myworkdayjobs.com/wday/cxs/jll/jllcareers/job/Software-Engineer_REQ12345'));
 });
 
 test('Workday company name drops the internal org number and never uses a generic site name', () => {

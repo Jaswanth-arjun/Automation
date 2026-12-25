@@ -3273,9 +3273,14 @@ async function fetchJobTextUncached(url) {
     let data = null;
     for (const apiUrl of workday.apiUrls) {
       const response = await httpsGetText(apiUrl, {
-        headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' },
+        headers: {
+          Accept: 'application/json',
+          'Accept-Language': 'en-US,en;q=0.9',
+          Referer: workday.finalUrl,
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        },
       });
-      if (response.status === 404) continue;
+      if (response.status === 404 || response.status === 400 || response.status === 406) continue;
       if (!response.ok) throw new Error(`Workday returned ${response.status} for that job link.`);
       try { data = JSON.parse(response.text); } catch { data = null; }
       const foundBody = typeof data?.jobPostingInfo?.jobDescription === 'string' ? data.jobPostingInfo.jobDescription.trim() : '';
