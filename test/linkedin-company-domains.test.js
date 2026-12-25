@@ -253,3 +253,21 @@ test('resolveLinkedInCompanyId handles Pvt Ltd suffix and careers subdomain via 
   assert.equal(id, '99887766');
   assert.ok(visited.some((url) => url.includes('search/results/companies/?keywords=Greendzine%20Technologies')));
 });
+
+test('resolveLinkedInCompanyId accepts same-brand alternate TLD as fallback when exact domain is absent', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const page = fakeCompanyPage({
+    candidates: [{ slug: 'ritual', id: '55443322', matches: true }],
+    about: {
+      ritual: { hrefs: ['https://ritual.net/'], texts: [], jsonUrls: [] },
+      'ritual:id': '55443322',
+    },
+  });
+  let outcome = null;
+  const id = await resolveLinkedInCompanyId(page, 'Ritual', {
+    companyDomain: 'ritual.global',
+    onOutcome: (value) => { outcome = value; },
+  });
+  assert.equal(id, '55443322');
+  assert.equal(outcome?.mismatch, false);
+});
