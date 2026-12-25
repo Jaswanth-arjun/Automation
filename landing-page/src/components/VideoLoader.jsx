@@ -70,7 +70,7 @@ export default function VideoLoader({ isLoading, fadeDurationMs = 260 }) {
             disablePictureInPicture
             controlsList="nodownload nofullscreen noremoteplayback"
           >
-            <source src="/hamzooh-loader.mp4" type="video/mp4" />
+            <source src="/hamzo-loader.mp4" type="video/mp4" />
             <source src="/hamster-loader.mp4" type="video/mp4" />
           </video>
         </div>
