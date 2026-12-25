@@ -73,9 +73,10 @@ export function cleanCompanyName(value, fallback = '') {
   let name = tidy(value)
     .replace(/^["'`“”]+|["'`“”]+$/g, '')
     // Job boards and ATS systems print an internal legal-entity / site code first
-    // ("3110 K-T India", "1000 KLA Corporation", "303A Micron Semiconductor Technology India");
-    // it is not part of the employer's name.
+    // ("3110 K-T India", "1000 KLA Corporation", "303A Micron Semiconductor Technology India",
+    // "ESB-Jones Lang LaSalle..."); it is not part of the employer's name.
     .replace(/^\d{2,}[A-Za-z]{0,2}\s+(?=[A-Za-z])/, '')
+    .replace(/^[A-Z]{2,5}-(?=[A-Z][a-z])/, '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!name) return fallback;

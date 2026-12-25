@@ -12,6 +12,8 @@
  * so two different applications never read like the same template.
  */
 
+import { cleanCompanyName } from './jobIdentity.js';
+
 const PROFILE_LINK_RE = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+([/?#]\S*)?$/i;
 
 export function ensureProfileUrl(value) {
@@ -731,7 +733,30 @@ export function buildReferralEmail({
 }
 
 // Attachment name shared by the draft, the send payload and the UI banner:
-// "Nelluru_Jaswanth_Certa_resume.pdf" — no "tailored", no stale file names.
+// "Nelluru_Jaswanth_Certa_resume.pdf" — short, clean, no legal suffixes.
+const RESUME_COMPANY_NOISE = new Set([
+  'pvt', 'private', 'ltd', 'limited', 'inc', 'incorporated', 'corp', 'corporation',
+  'llc', 'llp', 'plc', 'co', 'company', 'india', 'global', 'worldwide',
+  'international', 'group', 'holdings', 'consultants', 'consulting', 'property',
+  'technologies', 'technology', 'solutions', 'services', 'systems', 'software',
+  'semiconductor', 'semiconductors', 'enterprises', 'ventures',
+]);
+
+function shortResumeCompanyToken(rawCompany) {
+  const cleaned = cleanCompanyName(rawCompany || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^A-Za-z0-9]+/g, ' ')
+    .trim();
+  if (!cleaned) return 'Company';
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  const core = words.filter((w) => !RESUME_COMPANY_NOISE.has(w.toLowerCase()));
+  const chosen = (core.length ? core : words).slice(0, 2);
+  let token = chosen.join('_');
+  if (token.length > 20 && chosen.length > 1) token = chosen[0];
+  if (token.length > 20) token = token.slice(0, 20).replace(/_+$/g, '');
+  return token || 'Company';
+}
+
 export function referralResumeFileName(profile, job) {
   const person = String(profile?.fullName || '')
     .trim()
@@ -739,9 +764,7 @@ export function referralResumeFileName(profile, job) {
     .replace(/\b[a-z]/g, (char) => char.toUpperCase())
     .replace(/[^A-Za-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '') || 'Candidate';
-  const company = String(job?.company || '')
-    .replace(/[^A-Za-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '') || 'Company';
+  const company = shortResumeCompanyToken(job?.company);
   return `${person}_${company}_resume.pdf`;
 }
 
