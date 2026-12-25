@@ -6934,9 +6934,11 @@ app.post('/api/campaigns', async (req, res) => {
     const trackerJobTitle = String(jobTitle || jobRecord?.title || role || '').trim();
     const trackerJobCompany = cleanCompanyName(jobCompany || jobRecord?.company || company) || company;
 
-    // Best-effort cached discovery of the official LinkedIn company page so
+    // Best-effort cached discovery of the official LinkedIn company page and
+    // redirected canonical website (e.g. ritual.global -> ritual.net) so
     // duplicate-named companies are disambiguated before LinkedIn automation runs.
     let linkedinDiscovery = null;
+    let discoveredWebsite = '';
     if ((trackerJobUrl || companyWebsite) && !String(company).includes('linkedin.com/company/')) {
       try {
         const discovered = await discoverOfficialLinkedInCompany({
@@ -6947,15 +6949,17 @@ app.post('/api/campaigns', async (req, res) => {
           useCache: true,
           timeoutMs: 8000,
         });
+        if (discovered?.company_website) {
+          discoveredWebsite = discovered.company_website;
+        }
         if (discovered?.linkedin_company_url && discovered.verification_status === 'verified') {
           linkedinDiscovery = discovered;
         }
       } catch { /* non-fatal: fall back to live LinkedIn resolution */ }
     }
-    const effectiveCompanyDomain = companyDomain
-      || registrableDomain(linkedinDiscovery?.company_website || '');
-    const effectiveCompanyWebsite = companyWebsite
-      || linkedinDiscovery?.company_website
+    const effectiveCompanyDomain = registrableDomain(discoveredWebsite) || companyDomain;
+    const effectiveCompanyWebsite = discoveredWebsite
+      || companyWebsite
       || (effectiveCompanyDomain ? `https://${effectiveCompanyDomain}` : '');
 
     const requesterUser = linkedInUserId(req, userId);
@@ -7061,10 +7065,20 @@ app.post('/api/campaigns', async (req, res) => {
         // from perRole — neither stage reads or adjusts the other's target.
         // 0 disables Stage 1.
         referralTarget: clampCampaignCount(referralTarget, 5),
-        // Employer website from the job posting; the invite bot uses it to pick
-        // the right LinkedIn company page among same-named companies.
-        companyDomain,
-        companyWebsite,
+        // Employer website from the job posting (canonicalized after redirects);
+        // the invite bot uses it to pick the right LinkedIn company page among
+        // same-named companies.
+        companyDomain: effectiveCompanyDomain,
+        companyWebsite: effectiveCompanyWebsite,
+        ...(linkedinDiscovery?.linkedin_company_url ? {
+          linkedinCompanyUrl: linkedinDiscovery.linkedin_company_url,
+          linkedinVerification: {
+            confidence_score: linkedinDiscovery.confidence_score,
+            verification_status: linkedinDiscovery.verification_status,
+            evidence: linkedinDiscovery.evidence,
+            verified_at: linkedinDiscovery.verified_at,
+          },
+        } : {}),
         // Stage 1.5 college filter chosen by this user. Empty means use the
         // college from the user's own Profile education.
         collegeName,
