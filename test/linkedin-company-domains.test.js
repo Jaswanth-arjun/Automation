@@ -121,6 +121,25 @@ test('resolveLinkedInCompanyId uses the id from the search card when the about p
   assert.equal(id, '27039067');
 });
 
+test('resolveLinkedInCompanyId uses a name-matched page when its website is not readable', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const page = fakeCompanyPage({
+    candidates: [{ slug: 'ritual', id: '', matches: true }],
+    about: {
+      ritual: { hrefs: [], texts: [], jsonUrls: [] },
+      'ritual:id': '15185142',
+    },
+  });
+  const outcome = {};
+  const id = await resolveLinkedInCompanyId(page, 'Ritual', {
+    companyDomain: 'ritual.global',
+    onOutcome: (value) => Object.assign(outcome, value),
+  });
+  assert.equal(id, '15185142');
+  assert.equal(outcome.websiteConfirmed, false);
+  assert.equal(outcome.mismatch, false);
+});
+
 test('resolveLinkedInCompanyId still returns a company id when no domain is required', async () => {
   const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
   const page = fakeCompanyPage({
