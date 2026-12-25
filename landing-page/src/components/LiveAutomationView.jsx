@@ -42,6 +42,7 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
   const epochRef = useRef(0);
   const shownFrameIdRef = useRef('');
   const pendingFrameIdRef = useRef('');
+  const pendingSinceRef = useRef(0);
   // The frame loop registers a wake-up here so a WebSocket `live_frame` push
   // can fetch a freshly painted frame immediately instead of waiting for the
   // next poll tick.
@@ -102,6 +103,7 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
     epochRef.current += 1;
     shownFrameIdRef.current = '';
     pendingFrameIdRef.current = '';
+    pendingSinceRef.current = 0;
     setFrames((previous) => (previous.length ? [] : previous));
     setLoadedSrc((previous) => (previous ? '' : previous));
   }, [meta, active]);
@@ -154,12 +156,18 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
         return;
       }
       // One frame request at a time; coalesce rapid paints to the latest.
+      // Guard against a stalled image request leaving the mirror stuck forever.
       if (pendingFrameIdRef.current) {
-        schedule(30);
-        return;
+        if (Date.now() - pendingSinceRef.current < 6000) {
+          schedule(30);
+          return;
+        }
+        pendingFrameIdRef.current = '';
+        pendingSinceRef.current = 0;
       }
 
       pendingFrameIdRef.current = frameId;
+      pendingSinceRef.current = Date.now();
       const epoch = epochRef.current;
       const url = api.campaignLiveFrameUrl(campaignId, frameId);
       // Decode the next frame off-screen first. Only after that succeeds does
@@ -168,15 +176,26 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
       const loader = new Image();
       loader.decoding = 'async';
       loader.onload = () => {
-        if (!alive || epoch !== epochRef.current) return;
-        if (pendingFrameIdRef.current !== frameId) return;
+        if (pendingFrameIdRef.current === frameId) {
+          pendingFrameIdRef.current = '';
+          pendingSinceRef.current = 0;
+        }
+        if (!alive || epoch !== epochRef.current) {
+          schedule();
+          return;
+        }
+        shownFrameIdRef.current = frameId;
         frameSeqRef.current += 1;
         const id = frameSeqRef.current;
         setFrames((previous) => [...previous.slice(-1), { id, src: url, frameId }]);
+        setLoadedSrc(url);
         schedule();
       };
       loader.onerror = () => {
-        if (pendingFrameIdRef.current === frameId) pendingFrameIdRef.current = '';
+        if (pendingFrameIdRef.current === frameId) {
+          pendingFrameIdRef.current = '';
+          pendingSinceRef.current = 0;
+        }
         schedule();
       };
       loader.src = url;
@@ -236,6 +255,7 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
           available: true,
           running: true,
           syncing: false,
+          reason: '',
           url: info.url || currentMeta?.url || '',
           at: info.at || currentMeta?.at || 0,
           frameId: info.frameId,
@@ -315,14 +335,20 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
                   style={isTop ? { opacity: loadedSrc === frame.src ? 1 : 0 } : undefined}
                   onLoad={() => {
                     if (!isTop) return;
-                    if (pendingFrameIdRef.current === frame.frameId) pendingFrameIdRef.current = '';
+                    if (pendingFrameIdRef.current === frame.frameId) {
+                      pendingFrameIdRef.current = '';
+                      pendingSinceRef.current = 0;
+                    }
                     shownFrameIdRef.current = frame.frameId;
                     setLoadedSrc(frame.src);
                   }}
                   onError={() => {
                     if (!isTop) return;
                     // A failed refresh must not blank the mirror; keep the last frame.
-                    if (pendingFrameIdRef.current === frame.frameId) pendingFrameIdRef.current = '';
+                    if (pendingFrameIdRef.current === frame.frameId) {
+                      pendingFrameIdRef.current = '';
+                      pendingSinceRef.current = 0;
+                    }
                     setFrames((previous) => (previous.length > 1 ? previous.slice(0, -1) : []));
                   }}
                 />
