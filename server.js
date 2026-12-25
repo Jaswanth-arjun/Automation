@@ -50,6 +50,7 @@ import { calculateAtsScore, analyzeJobRequirements, SKILL_CATALOG } from './land
 import { buildJobDraft, cleanJobDescriptionText, structureJobDescription, extractJobDescriptionContainerHtml, isSingleJobPosting } from './lib/job-import.js';
 import { isAvatureJobDetailPage, buildAvaturePostingPage } from './lib/avature.js';
 import { resolveCompanyLogo } from './lib/company-logo-resolver.js';
+import { discoverOfficialLinkedInCompany, setManualLinkedInCompanyOverride } from './lib/company-linkedin-discovery.js';
 import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from './landing-page/src/lib/jobIdentity.js';
 import { cleanCollegeName } from './lib/alumni.js';
 import { referralGreetingName, buildReferralMatchReasons } from './landing-page/src/lib/referralEmail.js';
@@ -578,6 +579,47 @@ app.get('/api/company-logo', async (req, res) => {
     res.json(resolved || { domain: '', logo: '', sources: [] });
   } catch {
     res.json({ domain: '', logo: '', sources: [] });
+  }
+});
+
+// Discover and verify a company's official LinkedIn page from a job URL.
+app.post('/api/company/discover-linkedin', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const jobUrl = String(body.jobUrl || body.job_url || '').trim().slice(0, 1000);
+    const companyName = String(body.companyName || body.company_name || body.company || '').trim().slice(0, 120);
+    const companyWebsite = String(body.companyWebsite || body.company_website || body.website || '').trim().slice(0, 400);
+    if (!jobUrl && !companyName && !companyWebsite) {
+      return res.status(400).json({ error: 'Provide jobUrl, companyName, or companyWebsite.' });
+    }
+    const result = await discoverOfficialLinkedInCompany({
+      jobUrl,
+      companyName,
+      companyWebsite,
+      description: String(body.description || '').slice(0, 4000),
+      industry: String(body.industry || '').slice(0, 160),
+      useCache: body.useCache !== false,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err?.message || 'LinkedIn company discovery failed.' });
+  }
+});
+
+// Save a manual correction when automated LinkedIn verification fails.
+app.put('/api/company/discover-linkedin', (req, res) => {
+  try {
+    const body = req.body || {};
+    const saved = setManualLinkedInCompanyOverride({
+      companyName: String(body.companyName || body.company_name || body.company || '').trim().slice(0, 120),
+      companyWebsite: String(body.companyWebsite || body.company_website || body.website || '').trim().slice(0, 400),
+      jobUrl: String(body.jobUrl || body.job_url || '').trim().slice(0, 1000),
+      linkedinCompanyUrl: String(body.linkedinCompanyUrl || body.linkedin_company_url || '').trim().slice(0, 400),
+      notes: String(body.notes || '').trim().slice(0, 200),
+    });
+    res.json(saved);
+  } catch (err) {
+    res.status(400).json({ error: err?.message || 'Could not save manual LinkedIn company override.' });
   }
 });
 
@@ -6892,6 +6934,30 @@ app.post('/api/campaigns', async (req, res) => {
     const trackerJobTitle = String(jobTitle || jobRecord?.title || role || '').trim();
     const trackerJobCompany = cleanCompanyName(jobCompany || jobRecord?.company || company) || company;
 
+    // Best-effort cached discovery of the official LinkedIn company page so
+    // duplicate-named companies are disambiguated before LinkedIn automation runs.
+    let linkedinDiscovery = null;
+    if ((trackerJobUrl || companyWebsite) && !String(company).includes('linkedin.com/company/')) {
+      try {
+        const discovered = await discoverOfficialLinkedInCompany({
+          jobUrl: trackerJobUrl,
+          companyName: trackerJobCompany,
+          companyWebsite,
+          description: String(jobRecord?.description || '').slice(0, 2000),
+          useCache: true,
+          timeoutMs: 8000,
+        });
+        if (discovered?.linkedin_company_url && discovered.verification_status === 'verified') {
+          linkedinDiscovery = discovered;
+        }
+      } catch { /* non-fatal: fall back to live LinkedIn resolution */ }
+    }
+    const effectiveCompanyDomain = companyDomain
+      || registrableDomain(linkedinDiscovery?.company_website || '');
+    const effectiveCompanyWebsite = companyWebsite
+      || linkedinDiscovery?.company_website
+      || (effectiveCompanyDomain ? `https://${effectiveCompanyDomain}` : '');
+
     const requesterUser = linkedInUserId(req, userId);
     const resumable = campaignStore.list(requesterUser).find((item) => (
       ['paused', 'stopped', 'needs_attention'].includes(item.status)
@@ -6917,7 +6983,17 @@ app.post('/api/campaigns', async (req, res) => {
         lastActivity: 'Resuming the existing campaign for this job…',
         config: {
           ...(resumable.config || {}),
-          companyDomain: companyDomain || resumable.config?.companyDomain || '',
+          companyDomain: effectiveCompanyDomain || resumable.config?.companyDomain || '',
+          companyWebsite: effectiveCompanyWebsite || resumable.config?.companyWebsite || '',
+          ...(linkedinDiscovery?.linkedin_company_url ? {
+            linkedinCompanyUrl: linkedinDiscovery.linkedin_company_url,
+            linkedinVerification: {
+              confidence_score: linkedinDiscovery.confidence_score,
+              verification_status: linkedinDiscovery.verification_status,
+              evidence: linkedinDiscovery.evidence,
+              verified_at: linkedinDiscovery.verified_at,
+            },
+          } : {}),
           collegeName: collegeName || resumable.config?.collegeName || '',
           ...(trackerJobId ? { jobRecordId: trackerJobId } : {}),
           ...(trackerJobUrl ? { jobUrl: trackerJobUrl } : {}),
