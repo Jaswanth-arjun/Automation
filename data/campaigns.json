@@ -4677,6 +4677,237 @@
           "at": "2026-12-13T07:24:51.870Z"
         }
       ]
+    },
+    {
+      "id": "camp_1798175365429_aiiq9u",
+      "name": "Inheritx · QA Fresher referral campaign",
+      "company": "Inheritx",
+      "role": "QA Fresher",
+      "userId": "usr_40e403b4b9a53b4d",
+      "status": "completed",
+      "stage": "done",
+      "currentPersonId": null,
+      "createdAt": "2026-12-25T05:09:25.429Z",
+      "updatedAt": "2026-12-25T05:21:21.133Z",
+      "startedAt": "2026-12-25T05:09:25.450Z",
+      "finishedAt": "2026-12-25T05:21:21.108Z",
+      "lastActivity": "🎉 Campaign completed — 0 referral messages, 0 alumni requests, 5 connection requests, 0 skipped.",
+      "error": "",
+      "errorStage": "",
+      "stats": {
+        "totalEligible": 5,
+        "processed": 5,
+        "messagesSent": 0,
+        "invitesSent": 5,
+        "skipped": 0,
+        "failed": 0,
+        "remaining": 0,
+        "alumniSent": 0,
+        "stage1": {
+          "target": 2,
+          "matched": 0,
+          "eligible": 0,
+          "sent": 0,
+          "failed": 0,
+          "skipped": 0,
+          "remaining": 0,
+          "status": "no_connections"
+        },
+        "stageAlumni": {
+          "target": 2,
+          "matched": 0,
+          "sent": 0,
+          "failed": 0,
+          "skipped": 0,
+          "status": "no_alumni",
+          "complete": true
+        },
+        "stage2": {
+          "roles": [
+            {
+              "role": "Hiring",
+              "target": 1,
+              "sent": 1,
+              "failed": 0,
+              "skipped": 0,
+              "status": "completed"
+            },
+            {
+              "role": "Referral",
+              "target": 1,
+              "sent": 1,
+              "failed": 0,
+              "skipped": 0,
+              "status": "completed"
+            },
+            {
+              "role": "Recruiter",
+              "target": 1,
+              "sent": 1,
+              "failed": 0,
+              "skipped": 0,
+              "status": "completed"
+            },
+            {
+              "role": "Talent Acquisition",
+              "target": 1,
+              "sent": 1,
+              "failed": 0,
+              "skipped": 0,
+              "status": "completed"
+            },
+            {
+              "role": "QA",
+              "target": 1,
+              "sent": 1,
+              "failed": 0,
+              "skipped": 0,
+              "status": "completed"
+            }
+          ],
+          "target": 5,
+          "sent": 5,
+          "failed": 0,
+          "skipped": 0,
+          "status": "completed"
+        },
+        "stage1Complete": true,
+        "stageAlumniComplete": true,
+        "stageAlumniVersion": 2,
+        "stage2Complete": true
+      },
+      "config": {
+        "roles": [
+          "Hiring",
+          "Referral",
+          "Recruiter",
+          "Talent Acquisition",
+          "QA"
+        ],
+        "perRole": 1,
+        "referralTarget": 2,
+        "companyDomain": "inheritx.com",
+        "companyWebsite": "https://www.inheritx.com/",
+        "sendInvites": true,
+        "useAINotes": true,
+        "connectionNote": "Hi [Name], I'm interested in the [Job Role] at [Company Name] (Job ID: [Job ID]). I'd love to connect and explore a referral opportunity. If you're comfortable referring me, I can share my resume, GitHub profile, and email ID. Thank you!",
+        "jobId": "",
+        "jobRecordId": "f156e848-c487-4a54-af85-9031b9584f3c",
+        "jobUrl": "https://inheritx.keka.com/careers/jobdetails/175100",
+        "jobTitle": "QA Fresher",
+        "jobCompany": "Inheritx",
+        "userProfile": {
+          "fullName": "NELLURU JASWANTH",
+          "email": "nellurujaswanth2004@gmail.com",
+          "batch": "2026",
+          "skills": [
+            "Python",
+            "SQL",
+            "Manual Testing",
+            "API Testing",
+            "Communication"
+          ],
+          "education": [
+            {
+              "institution": "N.B.K.R. Institute of Science and Technology, Tirupati",
+              "degree": "B.Tech",
+              "branch": "Computer Science and Engineering",
+              "graduationYear": "2026"
+            }
+          ]
+        },
+        "sessionDir": "D:\\Automation\\sessions\\usr_40e403b4b9a53b4d\\.chrome-data",
+        "headless": true,
+        "watch": true,
+        "companyId": "2302575"
+      },
+      "people": [
+        {
+          "id": "p_1_w9osp",
+          "name": "Karm Pandya",
+          "profileUrl": "https://www.linkedin.com/in/karm-pandya-055ba9363",
+          "headline": "",
+          "company": "Inheritx",
+          "connection": "pending",
+          "previous": "none",
+          "phase": "invite",
+          "stage": "not_connected",
+          "inviteRole": "Hiring",
+          "action": "invite",
+          "message": "Hi Karm sir, I'm interested in the QA Fresher at Inheritx. I'd love to connect and explore a referral opportunity. If you're comfortable referring me, I can share my resume, GitHub profile, and email ID. Thank you!",
+          "result": "success",
+          "error": "",
+          "at": "2026-12-25T05:12:21.622Z"
+        },
+        {
+          "id": "p_2_qz475",
+          "name": "Aryan Rana",
+          "profileUrl": "https://www.linkedin.com/in/aryan-rana-b66596323",
+          "headline": "",
+          "company": "Inheritx",
+          "connection": "pending",
+          "previous": "none",
+          "phase": "invite",
+          "stage": "not_connected",
+          "inviteRole": "Referral",
+          "action": "invite",
+          "message": "Hi Aryan sir, I'm interested in the QA Fresher at Inheritx. I'd love to connect and explore a referral opportunity. If you're comfortable referring me, I can share my resume, GitHub profile, and email ID. Thank you!",
+          "result": "success",
+          "error": "",
+          "at": "2026-12-25T05:14:13.589Z"
+        },
+        {
+          "id": "p_3_tkowc",
+          "name": "Sonu Gupta",
+          "profileUrl": "https://www.linkedin.com/in/sonu-gupta-281b64147",
+          "headline": "",
+          "company": "Inheritx",
+          "connection": "pending",
+          "previous": "none",
+          "phase": "invite",
+          "stage": "not_connected",
+          "inviteRole": "Recruiter",
+          "action": "invite",
+          "message": "Hi Sonu sir, I'm interested in the QA Fresher at Inheritx. I'd love to connect and explore a referral opportunity. If you're comfortable referring me, I can share my resume, GitHub profile, and email ID. Thank you!",
+          "result": "success",
+          "error": "",
+          "at": "2026-12-25T05:16:00.956Z"
+        },
+        {
+          "id": "p_4_zk064",
+          "name": "Priyank Trivedi",
+          "profileUrl": "https://www.linkedin.com/in/erpriyanktrivedi",
+          "headline": "",
+          "company": "Inheritx",
+          "connection": "pending",
+          "previous": "none",
+          "phase": "invite",
+          "stage": "not_connected",
+          "inviteRole": "Talent Acquisition",
+          "action": "invite",
+          "message": "Hi Priyank sir, I'm interested in the QA Fresher at Inheritx. I'd love to connect and explore a referral opportunity. If you're comfortable referring me, I can share my resume, GitHub profile, and email ID. Thank you!",
+          "result": "success",
+          "error": "",
+          "at": "2026-12-25T05:17:56.276Z"
+        },
+        {
+          "id": "p_5_qxc8y",
+          "name": "Aesha Patel",
+          "profileUrl": "https://www.linkedin.com/in/aesha-patel-2789a8273",
+          "headline": "",
+          "company": "Inheritx",
+          "connection": "pending",
+          "previous": "none",
+          "phase": "invite",
+          "stage": "not_connected",
+          "inviteRole": "QA",
+          "action": "invite",
+          "message": "Hi Aesha mam, I'm interested in the QA Fresher at Inheritx. I'd love to connect and explore a referral opportunity. If you're comfortable referring me, I can share my resume, GitHub profile, and email ID. Thank you!",
+          "result": "success",
+          "error": "",
+          "at": "2026-12-25T05:21:20.123Z"
+        }
+      ]
     }
   ]
 }

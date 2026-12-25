@@ -151,6 +151,25 @@ test('alumni search URLs use company + school facets first, then a safe fallback
   assert.ok(noCompany.some((item) => item.source === 'keyword'));
 });
 
+test('alumni search can also use LinkedIn Past company facet for former employees', () => {
+  const urls = buildAlumniSearchUrls({
+    companyName: 'KLA',
+    collegeName: SVCE,
+    companyId: '12345',
+    schoolId: '67890',
+    includePastCompany: true,
+  });
+  const past = urls.find((item) => item.source === 'past-company+school');
+  assert.ok(past);
+  assert.equal(past.pastCompanyFacetApplied, true);
+  assert.equal(past.companyFacetApplied, false);
+  const params = new URL(past.url).searchParams;
+  assert.equal(params.get('pastCompany'), '["12345"]');
+  assert.equal(params.get('schoolFilter'), '["67890"]');
+  assert.equal(params.get('currentCompany'), null);
+  assert.ok(urls.some((item) => item.source === 'past-company+college-keyword' && item.pastCompanyFacetApplied));
+});
+
 test('buildAlumniNote writes a personalised same-college note under 300 chars', () => {
   const note = buildAlumniNote({
     name: 'Ravi Kumar',

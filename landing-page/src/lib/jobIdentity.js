@@ -195,6 +195,39 @@ export function cleanRoleTitle(value, fallback = '') {
 }
 
 /**
+ * The clean college/university name from a Profile or campaign field.
+ * Drops saved CGPA/percentage and a city/address after the first comma;
+ * each user's own college is used as entered (nothing is hardcoded).
+ */
+export function cleanCollegeName(value) {
+  let text = tidy(value)
+    .replace(/(?:[,;|/\-–—]\s*)?\b(?:cgpa|gpa|sgpa|percentage|percent|grade|marks)\b\s*[:\-–—]?\s*\d+(?:\.\d+)?(?:\s*(?:\/|out\s+of)\s*\d+(?:\.\d+)?)?\s*%?/gi, ' ')
+    .replace(/\s+\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?\s*$/, ' ')
+    .replace(/\s+\d{1,3}(?:\.\d+)?\s*%\s*$/, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,;|\-–—]+|[\s,;|\-–—]+$/g, '')
+    .trim();
+  if (!text) return '';
+  const parts = text.split(/\s*[,|;]\s*/).map((part) => part.trim()).filter(Boolean);
+  return parts[0] || text;
+}
+
+/** Default college filter for a campaign: the first Profile education entry. */
+export function profileCollegeName(profile = {}) {
+  const education = Array.isArray(profile?.education) ? profile.education : [];
+  for (const item of education) {
+    if (!item || typeof item !== 'object') continue;
+    const name = cleanCollegeName(item.institution || item.school || item.college || item.university || item.name || '');
+    if (name) return name;
+  }
+  for (const key of ['college', 'university', 'school', 'institution']) {
+    const name = cleanCollegeName(profile?.[key] || '');
+    if (name) return name;
+  }
+  return '';
+}
+
+/**
  * The short keyword a company People search uses for the role filter.
  * "Software Engineer Intern" -> "Software Engineer"
  * "Learning Operations Support Analyst" -> "Learning Operations Support Analyst"

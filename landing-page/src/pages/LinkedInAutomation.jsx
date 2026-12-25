@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from '../lib/jobIdentity';
+import { cleanCompanyName, cleanCollegeName, profileCollegeName, cleanRoleTitle, roleFilterKeyword } from '../lib/jobIdentity';
 import {
   Activity,
   AlertTriangle,
@@ -236,6 +236,9 @@ export default function LinkedInAutomation() {
   const [perRole, setPerRole] = useState(10);
   // Stage 1 target: one company-wide referral-message count, independent of perRole.
   const [referralTarget, setReferralTarget] = useState(5);
+  // Stage 1.5 college filter: defaults to this user's Profile education and
+  // can be changed per campaign (any college, no hardcoded value).
+  const [collegeName, setCollegeName] = useState('');
   const [useAI, setUseAI] = useState(true);
   const [note, setNote] = useState(DEFAULT_CONNECTION_NOTE);
   const [starting, setStarting] = useState(false);
@@ -333,8 +336,13 @@ export default function LinkedInAutomation() {
   // Prefill the launcher with the values used last time — either here or from
   // the Apply → LinkedIn tab — so both entry points run the same campaign.
   useEffect(() => {
+    const profileDefault = profileCollegeName(profileStore.get() || {});
+    if (profileDefault) setCollegeName((current) => current || profileDefault);
     const prefs = campaignPrefsStore.get();
     if (!prefs) return;
+    if (typeof prefs.collegeName === 'string' && cleanCollegeName(prefs.collegeName)) {
+      setCollegeName(cleanCollegeName(prefs.collegeName));
+    }
     if (prefs.company) setCompany(cleanCompanyName(prefs.company));
     if (prefs.role) setJobRole(cleanRoleTitle(prefs.role));
     const savedRolesKey = Array.isArray(prefs.roles) ? prefs.roles.map((r) => String(r || '').trim().toLowerCase()).join('|') : '';
@@ -358,6 +366,9 @@ export default function LinkedInAutomation() {
     if (Array.isArray(config.roles) && config.roles.length) setRoles([...new Set(config.roles.map(roleFilterKeyword).filter(Boolean))]);
     if (typeof config.perRole === 'number' && config.perRole >= 0) setPerRole(config.perRole);
     if (typeof config.referralTarget === 'number' && config.referralTarget >= 0) setReferralTarget(config.referralTarget);
+    if (typeof config.collegeName === 'string' && cleanCollegeName(config.collegeName)) {
+      setCollegeName(cleanCollegeName(config.collegeName));
+    }
     if (typeof config.useAINotes === 'boolean') setUseAI(config.useAINotes);
     if (typeof config.connectionNote === 'string') setNote(resolveConnectionNote(config.connectionNote));
   }, [campaign?.id]);
@@ -1066,10 +1077,12 @@ export default function LinkedInAutomation() {
       const resumes = resumeStore.getAll();
       const activeResume = resumes.find((resume) => resume.isActive) || resumes[0];
       const cleanCompany = cleanCompanyName(company);
+      const cleanCollege = cleanCollegeName(collegeName) || profileCollegeName(profile);
       const cleanRole = cleanRoleTitle(jobRole);
       const cleanRoles = [...new Set((roles || []).map(roleFilterKeyword).filter(Boolean))];
       campaignPrefsStore.save({
         company: cleanCompany,
+        collegeName: cleanCollege,
         role: cleanRole,
         roles: cleanRoles,
         perRole,
@@ -1080,6 +1093,7 @@ export default function LinkedInAutomation() {
       const res = await api.startCampaign({
         userId,
         company: cleanCompany,
+        collegeName: cleanCollege,
         role: cleanRole,
         roles: cleanRoles,
         perRole,
@@ -1757,9 +1771,22 @@ export default function LinkedInAutomation() {
                     />
                   </div>
 
+                                    <div className="liq-field">
+                    <label className="liq-label" htmlFor="liq-college">
+                      College / University name <em>Stage 1.5 alumni filter — change it to search a different college</em>
+                    </label>
+                    <input
+                      id="liq-college"
+                      className="liq-input"
+                      value={collegeName}
+                      onChange={(event) => setCollegeName(event.target.value)}
+                      placeholder="Your college or university (taken from Profile education)"
+                      disabled={campaignActive}
+                    />
+                  </div>
+
                   <div className="liq-field">
-                    <label className="liq-label" htmlFor="liq-role">
-                      Target job role <em>every message is written for this role</em>
+                    <label className="liq-label" htmlFor="liq-role">Target job role <em>every message is written for this role</em>
                     </label>
                     <input
                       id="liq-role"

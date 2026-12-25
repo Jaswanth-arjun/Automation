@@ -29,13 +29,13 @@ The 3 browser failures were latent bugs in the unrun suite, not caused by the QA
 | Integration tier | `npm run test:integration` | 0 | 168 pass, 0 fail, 0 skipped (~16.04 s) |
 | API smoke tier | `npm run test:api` | 0 | 1 pass, 0 fail, 0 skipped (~1.64 s); real server, isolated temp job data, no data mutation |
 | Frontend pure tests | `npm run test:frontend` | 0 | 9 pass, 0 fail, 0 skipped (~0.10 s) |
-| Full regression suite (final run) | `npm test` | 0 | **340 pass, 0 fail, 0 skipped**, 0 cancelled, ~18.21 s |
+| Full regression suite (final run) | `npm test` | 0 | **366 pass, 0 fail, 0 skipped**, 0 cancelled, ~37.3 s |
 | Browser end-to-end tests | `npm run test:e2e` | 0 | **11 pass, 0 fail, 0 skipped**, ~266.8 s (4 m 27 s) — full suite run after the filler fix and timeout correction |
 | Frontend production build | `npm run build:frontend` | 0 | Passed in ~1.67 s; only Vite chunk-size warning (>600 kB) for existing large chunks |
 | Tracked data unchanged by tests | `git status --porcelain -- data/` | — | Empty (no data files modified) |
 | Leftover test server/browser processes | process check | — | None |
 
-Regression count breakdown: 171 unit + 168 integration + 1 API = 340 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
+Regression count breakdown: 366 in `npm test` (including 9 frontend pure tests in the unit tier). The 11 browser E2E tests are separate (`npm run test:e2e`).
 
 ### New test files added (15 tests)
 
@@ -122,3 +122,10 @@ Also newly included in `npm test` / CI: `test/company-domain.test.js`, `landing-
 - **No mirror off/on during tab switches (`lib/live-view.js`)**: profile checks and alumni search open and close temporary tabs, and the mirror treated each tab change or closed tab as "no automation" and cleared the screen. The latest painted frame is now kept for a short grace period (8 s while polls continue) and shown with its own URL and the "Updating" label until the next tab paints; a tab that closes before the next one opens gets the same cached frame instead of "Waiting for the automation browser…". The frame is never paired with the new URL, stopped/finished campaigns still clear immediately, and the cache is cleared on start, resume and stop.
 - **No alumni fallback waste (`lib/alumni.js`, `lib/tracker-engine.js`)**: when the company is confirmed (`companyId`), the search no longer adds a global `keyword` attempt: that attempt returned unrelated people and opened each profile only to reject it. When the confirmed company + school facet search shows "No results", Stage 1.5 stops at once and Stage 2 starts. The 15-profile verification run seen in the KLA log came from that global keyword attempt.
 - **Checks after follow-up**: `npm test` 340 pass / 0 fail (~18.21 s); `npm run lint` passed. Real LinkedIn alumni search and the deployed dashboard were not run here.
+
+## Follow-up changes (25 Dec 2026): per-user Stage 1.5 college filter
+
+- **College filter input (`landing-page/src/pages/LinkedInAutomation.jsx`, `landing-page/src/lib/jobIdentity.js`)**: the campaign launcher has a `College / University name` field. It starts with the first college in that user's own Profile education and can be edited for any college. The value is cleaned (CGPA/address dropped) and saved in campaign prefs and `config.collegeName`.
+- **Backend and engine (`server.js`, `lib/referral-campaign-engine.js`)**: `POST /api/campaigns` accepts and cleans `collegeName`; resume updates it. Stage 1.5 uses `config.collegeName` when present, else the Profile college. No college is hardcoded.
+- **Currently or previously worked (`lib/alumni.js`, `lib/tracker-engine.js`, `lib/referral-campaign-engine.js`)**: people search uses the confirmed `currentCompany` + `schoolFilter` facets first. If no current employees match, it also tries LinkedIn's `pastCompany` facet with the same school filter. A past-company candidate is accepted only when the profile Experience names the target company; a current-role requirement is not applied to that facet. Profiles are still verified for the college before any note is sent.
+- **Checks**: `npm test` 366 pass / 0 fail (~37.3 s); `npm run lint` passed; `npm run build:frontend` passed. Real LinkedIn search with the new filters was not run here.

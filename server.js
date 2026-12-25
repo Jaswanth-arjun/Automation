@@ -51,6 +51,7 @@ import { buildJobDraft, cleanJobDescriptionText, structureJobDescription, extrac
 import { isAvatureJobDetailPage, buildAvaturePostingPage } from './lib/avature.js';
 import { resolveCompanyLogo } from './lib/company-logo-resolver.js';
 import { cleanCompanyName, cleanRoleTitle, roleFilterKeyword } from './landing-page/src/lib/jobIdentity.js';
+import { cleanCollegeName } from './lib/alumni.js';
 import { referralGreetingName, buildReferralMatchReasons } from './landing-page/src/lib/referralEmail.js';
 import { remember, hashKey } from './lib/job-cache.js';
 import { linkedInLinkProblem, normalizeLinkedInJobUrl } from './lib/linkedin-job-link.js';
@@ -6789,7 +6790,8 @@ app.get('/api/campaigns/:id', (req, res) => {
 
 app.post('/api/campaigns', async (req, res) => {
   try {
-    const { userId, company: rawCompany, role: rawRole, roles: rawRoles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, watch, jobId, jobRecordId, jobUrl, jobTitle, jobCompany, companyWebsite: bodyCompanyWebsite, companyDomain: bodyCompanyDomain } = req.body || {};
+    const { userId, company: rawCompany, role: rawRole, roles: rawRoles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, watch, jobId, jobRecordId, jobUrl, jobTitle, jobCompany, companyWebsite: bodyCompanyWebsite, companyDomain: bodyCompanyDomain, collegeName: rawCollegeName } = req.body || {};
+    const collegeName = cleanCollegeName(rawCollegeName || '');
     // A saved form or job posting can carry a brand tagline ("Deloitte | India
     // Offices of the US") or a requisition code ("USI - EH27 - GTO- ...").
     // Store and search with the real employer and clean role keyword.
@@ -6916,6 +6918,7 @@ app.post('/api/campaigns', async (req, res) => {
         config: {
           ...(resumable.config || {}),
           companyDomain: companyDomain || resumable.config?.companyDomain || '',
+          collegeName: collegeName || resumable.config?.collegeName || '',
           ...(trackerJobId ? { jobRecordId: trackerJobId } : {}),
           ...(trackerJobUrl ? { jobUrl: trackerJobUrl } : {}),
           ...(trackerJobTitle ? { jobTitle: trackerJobTitle } : {}),
@@ -6986,6 +6989,9 @@ app.post('/api/campaigns', async (req, res) => {
         // the right LinkedIn company page among same-named companies.
         companyDomain,
         companyWebsite,
+        // Stage 1.5 college filter chosen by this user. Empty means use the
+        // college from the user's own Profile education.
+        collegeName,
         sendInvites: sendInvites !== false,
         useAINotes: useAINotes !== false,
         connectionNote: connectionNote || '',

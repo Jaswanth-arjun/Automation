@@ -321,6 +321,46 @@ test('stage 1.5 with no alumni found finishes cleanly and Stage 2 still works', 
   assert.equal(engine.stage2Stats().sent, 0);
 });
 
+test('stage 1.5 uses the per-campaign college filter for any user college', async () => {
+  const engine = makeEngine({
+    people: [],
+    alumniTarget: 1,
+    userProfile: { fullName: 'Test User', education: [{ institution: 'Anna University', branch: 'IT', graduationYear: '2026' }] },
+    config: { collegeName: 'N.B.K.R. Institute of Science and Technology, Tirupati CGPA: 7.5/10' },
+  });
+  wireAlumni(engine, { candidates: [alumniCandidate(1)] });
+
+  await engine.runAlumniStage();
+
+  assert.equal(engine.alumniCalls.length, 1);
+  assert.equal(engine.alumniCalls[0].college, 'N.B.K.R. Institute of Science and Technology');
+  assert.match(engine.alumniCalls[0].note, /also from N\.B\.K\.R\. Institute of Science and Technology/);
+  assert.doesNotMatch(engine.alumniCalls[0].note, /Anna University|cgpa|tirupati/i);
+});
+
+test('stage 1.5 accepts a past-company alumnus when the profile lists the company', async () => {
+  const engine = makeEngine({ people: [], userProfile: ALUMNI_PROFILE });
+  const candidate = { ...alumniCandidate(1), companyFacetApplied: false, pastCompanyFacetApplied: true };
+  const college = { name: COLLEGE };
+
+  engine.readAlumniProfileSections = async () => ({
+    education: `B.E. CSE, ${COLLEGE}, 2023 - 2027`,
+    experience: 'ABC Technologies \u00b7 Software Engineer \u00b7 2022 - 2024',
+    profileText: '',
+  });
+  const past = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: false, pastCompanyFacetApplied: true });
+  assert.equal(past.ok, true);
+
+  engine.readAlumniProfileSections = async () => ({
+    education: `B.E. CSE, ${COLLEGE}, 2023 - 2027`,
+    experience: 'Other Company \u00b7 Software Engineer \u00b7 2022 - 2024',
+    profileText: '',
+  });
+  const wrong = await engine.verifyAlumniCandidate({}, candidate, college, { companyFacetApplied: false, pastCompanyFacetApplied: true });
+  assert.equal(wrong.ok, false);
+  assert.match(wrong.reason, /Experience does not list/);
+});
+
 test('stage 1.5 skips safely when the profile has no college and Stage 2 still works', async () => {
   const engine = makeEngine({ people: [], userProfile: { fullName: 'Test User' } });
   wireAlumni(engine, { candidates: [alumniCandidate(1)] });
