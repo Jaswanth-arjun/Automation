@@ -160,6 +160,38 @@ test('resolveLinkedInCompanyId tries the likely slug first, reports progress and
   assert.equal(stoppedBeforeStart, '');
 });
 
+test('resolveLinkedInCompanyId stops immediately on the /company/unavailable placeholder', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  let currentUrl = '';
+  const visited = [];
+  let companyReadyWaits = 0;
+  const page = {
+    url: () => currentUrl,
+    async goto(url) {
+      visited.push(url);
+      currentUrl = /\/company\//.test(url)
+        ? 'https://www.linkedin.com/company/unavailable/'
+        : url;
+    },
+    async waitForFunction() {
+      if (/\/company\//.test(currentUrl)) companyReadyWaits += 1;
+      return true;
+    },
+    async evaluate() {
+      return [];
+    },
+  };
+  const started = Date.now();
+  const id = await resolveLinkedInCompanyId(page, 'Inheritx', {
+    companyDomain: 'inheritx.com',
+    timeoutMs: 5000,
+  });
+  assert.equal(id, '');
+  assert.equal(companyReadyWaits, 0, 'placeholder pages must not enter the ready-page wait loop');
+  assert.ok(Date.now() - started < 3000, 'placeholder slugs should be skipped quickly');
+  assert.ok(visited.some((url) => url.includes('/company/inheritx-solutions/about/')));
+});
+
 test('resolveLinkedInCompanyId handles Pvt Ltd suffix and careers subdomain via directory search', async () => {
   const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
   const visited = [];

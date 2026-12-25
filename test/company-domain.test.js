@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   companyDomainFromJob,
   companyDomainsFromText,
+  employerSiteFromHtml,
   isIgnoredSiteDomain,
   registrableDomain,
   sameSiteDomain,
@@ -90,4 +91,59 @@ test('domains normalise and job boards are ignored', () => {
 test('all usable domains are returned best first', () => {
   const domains = companyDomainsFromText('Website: https://goedmo.com | Blog: blog.goedmo.com | Apply: jobs.lever.co/acme');
   assert.deepEqual(domains, ['goedmo.com', 'blog.goedmo.com']);
+});
+
+test('a Keka posting exposes the employer website from its header link', async () => {
+  const html = `<!doctype html><html><head>
+    <meta name="portalName" content="">
+    <title>QA Fresher - Inheritx</title>
+  </head><body>
+    <div class="header"><a href="https://www.keka.com/" class="logo"><img alt="Keka Hire" src="/logo.png"></a>
+      <a href="https://www.inheritx.com" target="_blank" class="text-link header-3">Home</a>
+    </div>
+    <h1>QA Fresher</h1>
+    <div class="job-description-container"><p>We are looking for a QA Fresher at Inheritx.</p></div>
+  </body></html>`;
+  const url = 'https://inheritx.keka.com/careers/jobdetails/175100';
+  const site = employerSiteFromHtml(html, url);
+  assert.equal(site, 'https://www.inheritx.com/');
+  const domain = registrableDomain(site);
+  assert.equal(domain, 'inheritx.com');
+  assert.equal(companyDomainFromJob({ companyWebsite: site }), 'inheritx.com');
+
+  const { buildJobDraft } = await import('../lib/job-import.js');
+  const draft = buildJobDraft({
+    posting: { title: 'QA Fresher', description: 'We are looking for a QA Fresher at Inheritx.' },
+    meta: { title: 'QA Fresher', company: 'Inheritx', companyWebsite: site, companyDomain: domain },
+    applyUrl: url,
+    openUrl: url,
+  });
+  assert.equal(draft.company, 'Inheritx');
+  assert.equal(draft.companyWebsite, 'https://www.inheritx.com/');
+  assert.equal(draft.companyDomain, 'inheritx.com');
+});
+
+test('employer website extraction skips the posting host, job boards and social links', () => {
+  const html = `<html><body>
+    <a href="https://acme.keka.com/careers">Careers</a>
+    <a href="https://www.linkedin.com/company/acme/">LinkedIn</a>
+    <a href="https://www.keka.com/">Keka</a>
+    <a href="https://www.facebook.com/acme">Follow us</a>
+    <a href="https://www.acme.com/about">Website</a>
+  </body></html>`;
+  assert.equal(employerSiteFromHtml(html, 'https://acme.keka.com/careers/jobdetails/1'), 'https://www.acme.com/about');
+});
+
+test('Inheritx slug candidates include LinkedIn suffix variants', async () => {
+  const { companySlugCandidates } = await import('../lib/tracker-engine.js');
+  const slugs = companySlugCandidates('Inheritx', 'inheritx.com');
+  assert.ok(slugs.includes('inheritx'));
+  assert.ok(slugs.includes('inheritx-solutions'), `expected inheritx-solutions in ${slugs.join(', ')}`);
+  assert.ok(slugs.includes('inheritx-solutions-pvt-ltd'), `expected inheritx-solutions-pvt-ltd in ${slugs.join(', ')}`);
+
+  const { LinkedInBotEngine } = await import('../lib/bot-engine.js');
+  const bot = new LinkedInBotEngine({ company: 'Inheritx', companyDomain: 'inheritx.com' });
+  const botSlugs = bot.companySlugCandidates('Inheritx');
+  assert.ok(botSlugs.includes('inheritx-solutions'));
+  assert.ok(botSlugs.includes('inheritx-solutions-pvt-ltd'));
 });

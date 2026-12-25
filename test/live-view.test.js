@@ -110,7 +110,11 @@ test('live snapshot streams CDP frames from memory without calling screenshot', 
   assert.ok(calls.some((call) => call.command === 'Page.startScreencast'));
   const start = calls.find((call) => call.command === 'Page.startScreencast');
   assert.equal(start.params.format, 'jpeg');
-  assert.equal(start.params.everyNthFrame, 3);
+  assert.equal(start.params.everyNthFrame, 1);
+  const enableIndex = calls.findIndex((call) => call.command === 'Page.enable');
+  const startIndex = calls.findIndex((call) => call.command === 'Page.startScreencast');
+  assert.ok(enableIndex >= 0, 'Page domain is enabled before streaming');
+  assert.ok(enableIndex < startIndex, 'Page.enable must precede Page.startScreencast');
 
   const frameA = Buffer.from([0xff, 0xd8, 0x01, 0x02, 0xff, 0xd9]);
   client.emit('Page.screencastFrame', { data: frameA.toString('base64'), sessionId: 7 });
@@ -313,4 +317,51 @@ test('a closed tab keeps the last frame briefly, then drops it after the grace p
   assert.equal(expired.available, false);
   assert.equal(expired.jpeg, null);
   await live.forget('s6');
+});
+
+test('repeated polls do not keep extending the closed-tab frame grace window', async () => {
+  const first = fakeCdpPage({ url: 'https://www.linkedin.com/school/nbkr/posts/' });
+  let current = first.page;
+  const engine = { campaignId: 's8', livePage: async () => current };
+  const live = new LiveView({ seedDelayMs: 10000, frameGraceMs: 60 });
+  await live.snapshot(engine);
+  await wait();
+  first.client.emit('Page.screencastFrame', { data: Buffer.from('school').toString('base64'), sessionId: 1 });
+  await wait(1);
+  assert.equal((await live.snapshot(engine)).available, true);
+
+  current = null;
+  assert.equal((await live.snapshot(engine)).available, true, 'the frame is kept while grace begins');
+  for (let i = 0; i < 3; i += 1) {
+    await wait(10);
+    // Every poll during the grace period must not reset the deadline.
+    assert.equal((await live.snapshot(engine)).available, true);
+  }
+  await wait(45);
+  const expired = await live.snapshot(engine);
+  assert.equal(expired.available, false, 'polling itself must not extend the grace window');
+  assert.equal(expired.jpeg, null);
+  await live.forget('s8');
+});
+
+test('live frames notify watchers only for newly painted frames', async () => {
+  const { page, client } = fakeCdpPage({ url: 'https://www.linkedin.com/feed/' });
+  const engine = { campaignId: 's9', livePage: async () => page };
+  const live = new LiveView({ seedDelayMs: 10000 });
+  const seen = [];
+  const stop = live.watch((info) => seen.push(info));
+  await live.snapshot(engine);
+  await wait();
+  client.emit('Page.screencastFrame', { data: Buffer.from('one').toString('base64'), sessionId: 1 });
+  await wait(1);
+  await live.snapshot(engine);
+  await live.snapshot(engine);
+  client.emit('Page.screencastFrame', { data: Buffer.from('two').toString('base64'), sessionId: 2 });
+  await wait(1);
+  await live.snapshot(engine);
+  assert.equal(seen.length, 2, 'repeated snapshots of the same frame emit nothing');
+  assert.ok(seen.every((info) => info.campaignId === 's9'));
+  assert.notEqual(seen[0].frameId, seen[1].frameId);
+  stop();
+  await live.forget('s9');
 });

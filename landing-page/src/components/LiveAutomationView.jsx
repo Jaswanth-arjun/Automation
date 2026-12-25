@@ -42,6 +42,10 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
   const epochRef = useRef(0);
   const shownFrameIdRef = useRef('');
   const pendingFrameIdRef = useRef('');
+  // The frame loop registers a wake-up here so a WebSocket `live_frame` push
+  // can fetch a freshly painted frame immediately instead of waiting for the
+  // next poll tick.
+  const wakeFrameRef = useRef(null);
 
   useEffect(() => {
     if (!campaignId) return undefined;
@@ -51,7 +55,21 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
       try {
         const res = await api.getCampaignLive(campaignId);
         if (!alive) return;
-        const next = res || null;
+        let next = res || null;
+        // A screencast push can arrive while an older meta request is in
+        // flight. Never let that delayed response roll the frame id back.
+        const previousMeta = metaRef.current;
+        if (previousMeta && next && previousMeta.frameId && next.frameId
+          && String(previousMeta.frameId) !== String(next.frameId)
+          && next.available && next.running
+          && Number(previousMeta.at || 0) > Number(next.at || 0)) {
+          next = {
+            ...next,
+            frameId: previousMeta.frameId,
+            at: previousMeta.at,
+            url: previousMeta.url || next.url,
+          };
+        }
         metaRef.current = next;
         setMeta(next);
         setError('');
@@ -108,8 +126,13 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
     let alive = true;
     let timer = null;
 
-    const schedule = () => {
-      if (alive) timer = setTimeout(tick, nextInterval(FRAME_INTERVAL_MS, active, 4));
+    const schedule = (delay) => {
+      if (!alive) return;
+      if (timer) clearTimeout(timer);
+      const wait = delay === undefined
+        ? nextInterval(FRAME_INTERVAL_MS, active, 4)
+        : delay;
+      timer = setTimeout(tick, wait);
     };
 
     const tick = () => {
@@ -128,6 +151,11 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
       if (frameId === String(shownFrameIdRef.current || '')
         || frameId === String(pendingFrameIdRef.current || '')) {
         schedule();
+        return;
+      }
+      // One frame request at a time; coalesce rapid paints to the latest.
+      if (pendingFrameIdRef.current) {
+        schedule(30);
         return;
       }
 
@@ -154,8 +182,84 @@ export default function LiveAutomationView({ campaignId = '', active = false, co
       loader.src = url;
     };
 
+    wakeFrameRef.current = () => {
+      if (!alive) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(tick, 12);
+    };
+
     tick();
-    return () => { alive = false; if (timer) clearTimeout(timer); };
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      if (wakeFrameRef.current) wakeFrameRef.current = null;
+    };
+  }, [campaignId, active]);
+
+  // Low-latency mirror updates: the backend pushes `live_frame` notifications
+  // from the CDP screencast so each newly painted frame is fetched immediately.
+  // Polling above remains the fallback if the socket is unavailable.
+  useEffect(() => {
+    if (!campaignId || !active) return undefined;
+    let closed = false;
+    let retry = null;
+    let socket = null;
+
+    const connect = () => {
+      if (closed) return;
+      try {
+        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        const token = localStorage.getItem('hamzooh_token')
+          || localStorage.getItem('hamzo_token')
+          || localStorage.getItem('mailmind_token')
+          || '';
+        socket = new WebSocket(`${protocol}://${window.location.host}/linkedin-api${token ? `?token=${encodeURIComponent(token)}` : ''}`);
+      } catch {
+        return;
+      }
+      socket.onmessage = (event) => {
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message?.type !== 'live_frame') return;
+        const info = message.data || {};
+        if (String(info.campaignId || '') !== String(campaignId)) return;
+        if (!info.frameId) return;
+        const currentMeta = metaRef.current;
+        if (currentMeta) {
+          const state = deriveLiveAutomationState(currentMeta, { active });
+          if (!state.activeEngine) return;
+        }
+        // Remember the pushed frame immediately so the frame loop does not
+        // wait for the next /live metadata poll to notice it.
+        const nextMeta = {
+          ...(currentMeta || {}),
+          available: true,
+          running: true,
+          syncing: false,
+          url: info.url || currentMeta?.url || '',
+          at: info.at || currentMeta?.at || 0,
+          frameId: info.frameId,
+        };
+        metaRef.current = nextMeta;
+        setMeta(nextMeta);
+        setError('');
+        wakeFrameRef.current?.();
+      };
+      socket.onclose = () => {
+        if (!closed) retry = setTimeout(connect, 4000);
+      };
+      socket.onerror = () => {};
+    };
+
+    connect();
+    return () => {
+      closed = true;
+      if (retry) clearTimeout(retry);
+      if (socket) {
+        socket.onclose = null;
+        socket.close();
+      }
+    };
   }, [campaignId, active]);
 
   if (!campaignId) return null;

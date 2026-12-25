@@ -55,7 +55,7 @@ import { referralGreetingName, buildReferralMatchReasons } from './landing-page/
 import { remember, hashKey } from './lib/job-cache.js';
 import { linkedInLinkProblem, normalizeLinkedInJobUrl } from './lib/linkedin-job-link.js';
 import { userApplyLock } from './lib/user-lock.js';
-import { companyDomainFromJob, registrableDomain } from './lib/company-domain.js';
+import { companyDomainFromJob, employerSiteFromHtml, companyDomainsFromText, registrableDomain, isIgnoredSiteDomain } from './lib/company-domain.js';
 import { aiMaintenanceMiddleware } from './lib/ai-failure.js';
 import { experienceFromResumeText, extrasFromResumeText, urlsInResumeText } from './lib/resume-sections.js';
 import { discoverCompanyEmployees, verifyEmailAddress } from './lib/email-discovery.js';
@@ -661,13 +661,15 @@ app.put('/api/jobs/:id', (req, res) => {
   const idx = jobs.findIndex((job) => String(job.id) === id);
   if (idx === -1) return res.status(404).json({ error: 'Job not found.' });
 
-  const { logo, role, company, filters, mustHaveSkills, goodToHaveSkills, applyLink, description, sourceUrl, jobDetails, postedBy } = req.body || {};
+  const { logo, role, company, companyWebsite, companyDomain, filters, mustHaveSkills, goodToHaveSkills, applyLink, description, sourceUrl, jobDetails, postedBy } = req.body || {};
   const job = jobs[idx];
   jobs[idx] = {
     ...job,
     ...(logo !== undefined ? { logo: logo || '' } : {}),
     ...(role ? { role } : {}),
     ...(company ? { company } : {}),
+    ...(companyWebsite !== undefined ? { companyWebsite: String(companyWebsite || '').trim() } : {}),
+    ...(companyDomain !== undefined ? { companyDomain: String(companyDomain || '').trim().toLowerCase() } : {}),
     ...(filters ? { filters } : {}),
     ...(Array.isArray(mustHaveSkills) ? { mustHaveSkills } : {}),
     ...(Array.isArray(goodToHaveSkills) ? { goodToHaveSkills } : {}),
@@ -683,7 +685,7 @@ app.put('/api/jobs/:id', (req, res) => {
 });
 
 app.post('/api/jobs', (req, res) => {
-  const { logo, role, company, filters, mustHaveSkills, goodToHaveSkills, applyLink, description, sourceUrl, jobDetails, postedBy } = req.body || {};
+  const { logo, role, company, companyWebsite, companyDomain, filters, mustHaveSkills, goodToHaveSkills, applyLink, description, sourceUrl, jobDetails, postedBy } = req.body || {};
   if (!role || !company || !applyLink || !description) {
     return res.status(400).json({ error: 'role, company, applyLink, and description are required.' });
   }
@@ -717,6 +719,8 @@ app.post('/api/jobs', (req, res) => {
     description,
     jobDetails: cleanJobDetails(jobDetails),
     ...(sourceUrl ? { sourceUrl: String(sourceUrl) } : {}),
+    ...(companyWebsite ? { companyWebsite: String(companyWebsite).trim() } : {}),
+    ...(companyDomain ? { companyDomain: String(companyDomain).trim().toLowerCase() } : {}),
     ...(cleanOwner(postedBy) ? { postedBy: cleanOwner(postedBy) } : {}),
     postedAt: new Date().toISOString(),
   };
@@ -2708,6 +2712,8 @@ function extractJobMetadata(html, rawUrl, plainText = '', domLogo = '') {
   let company = '';
   let logo = '';
   let location = '';
+  let companyWebsite = '';
+  let companyDomain = '';
 
   try {
     const urlObj = new URL(rawUrl);
@@ -2753,6 +2759,25 @@ function extractJobMetadata(html, rawUrl, plainText = '', domLogo = '') {
       company = aboutMatch[1].trim();
     }
     company = expandBrandName(company, plainText || '');
+
+    // 2b) Employer website. On an ATS tenant host (inheritx.keka.com) the
+    // employer's own site link lives in the page header; without it the
+    // campaign could not tell same-named LinkedIn company pages apart.
+    const siteFromHtml = employerSiteFromHtml(html, rawUrl);
+    if (siteFromHtml) {
+      companyWebsite = siteFromHtml;
+      companyDomain = registrableDomain(siteFromHtml);
+    }
+    if (!companyDomain) {
+      const fromText = companyDomainsFromText(plainText || '');
+      if (fromText[0]) {
+        companyDomain = fromText[0];
+        companyWebsite = `https://${fromText[0]}`;
+      }
+    } else if (isIgnoredSiteDomain(companyDomain)) {
+      companyWebsite = '';
+      companyDomain = '';
+    }
 
     // 3) Title candidates, in priority order (covers SPA shells like mynexthire).
     const candidates = [];
@@ -2849,7 +2874,9 @@ function extractJobMetadata(html, rawUrl, plainText = '', domLogo = '') {
     title: cleanTitleText(title) || 'Software Engineer',
     company: cleanCompanyName(company, 'Company'),
     logo: logo || '',
-    location: location || 'Hybrid'
+    location: location || 'Hybrid',
+    companyWebsite,
+    companyDomain,
   };
 }
 
@@ -6502,6 +6529,17 @@ app.post('/api/stop', async (req, res) => {
 
 let activeCampaignEngine = null;
 
+// Live mirror: CDP screencast frames are kept in memory per campaign. A watcher
+// notification lets the dashboard fetch each newly painted frame immediately
+// instead of waiting for its next poll.
+const liveView = new LiveView();
+liveView.watch((info) => {
+  if (!info?.campaignId) return;
+  const campaign = campaignStore.get(info.campaignId);
+  if (!campaign) return;
+  broadcastToUser(campaignStore.ownerOf(campaign), 'live_frame', info);
+});
+
 function broadcastCampaign(campaign) {
   if (!campaign) return;
   // Only the account that started the campaign sees it.
@@ -6539,7 +6577,15 @@ function attachCampaignEngine(engine) {
   // account that started this campaign.
   setConnectionsOwner(engine.config?.userId || '');
   engine.on('log', (entry) => pushLog(entry));
-  engine.on('update', (campaign) => broadcastCampaign(campaign));
+  engine.on('update', (campaign) => {
+    broadcastCampaign(campaign);
+    const status = String(campaign?.status || '');
+    if (['needs_attention', 'completed', 'partially_completed', 'failed', 'stopped'].includes(status)) {
+      // Parked/finished campaigns have no live browser; drop cached frames so
+      // they can never be served under a "not running" state.
+      liveView.forget(engine.campaignId).catch(() => {});
+    }
+  });
   // A campaign run that reaches the signed-in LinkedIn feed is a real session
   // verification: refresh the account so the UI does not keep old timestamps.
   engine.on('session_ok', ({ at } = {}) => {
@@ -6613,7 +6659,6 @@ async function releaseLinkedInProfileForCampaign() {
 // The dashboard mirrors the page the campaign engine is working in, so the run
 // is visible end to end instead of only as log lines. Frames are produced on
 // request only — when nobody is watching, nothing is captured.
-const liveView = new LiveView();
 
 /**
  * A step line turned into a plain caption: emoji, bullets and arrows are
@@ -6658,6 +6703,7 @@ app.get('/api/campaigns/:id/live', async (req, res) => {
     // not report "starting up or between stages" for it.
     const engineRunning = Boolean(engine && engine.isRunning);
     const snapshot = engineRunning ? await liveView.snapshot(engine) : null;
+    if (!engineRunning && campaign?.id) liveView.forget(campaign.id).catch(() => {});
     const step = engine && engine.currentStep ? engine.currentStep : null;
     const caption = readableCaption(step?.message || campaign?.lastActivity || '');
     const status = (campaign && campaign.status) || '';
@@ -6743,7 +6789,7 @@ app.get('/api/campaigns/:id', (req, res) => {
 
 app.post('/api/campaigns', async (req, res) => {
   try {
-    const { userId, company: rawCompany, role: rawRole, roles: rawRoles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, watch, jobId, jobRecordId, jobUrl, jobTitle, jobCompany, companyDomain: bodyCompanyDomain } = req.body || {};
+    const { userId, company: rawCompany, role: rawRole, roles: rawRoles, perRole, referralTarget, sendInvites, useAINotes, connectionNote, userProfile, watch, jobId, jobRecordId, jobUrl, jobTitle, jobCompany, companyWebsite: bodyCompanyWebsite, companyDomain: bodyCompanyDomain } = req.body || {};
     // A saved form or job posting can carry a brand tagline ("Deloitte | India
     // Offices of the US") or a requisition code ("USI - EH27 - GTO- ...").
     // Store and search with the real employer and clean role keyword.
@@ -6832,8 +6878,10 @@ app.post('/api/campaigns', async (req, res) => {
     // snapshot), the posting link can still identify the employer's own site
     // (e.g. jobsearch.harman.com). Job-board/ATS hosts are ignored by the helper.
     const companyDomain = companyDomainFromJob(jobRecord)
-      || companyDomainFromJob({ applyLink: jobUrl, sourceUrl: jobUrl })
+      || companyDomainFromJob({ applyLink: jobUrl, sourceUrl: jobUrl, companyWebsite: bodyCompanyWebsite, companyDomain: bodyCompanyDomain })
+      || registrableDomain(bodyCompanyWebsite)
       || registrableDomain(bodyCompanyDomain);
+    const companyWebsite = String(jobRecord?.companyWebsite || bodyCompanyWebsite || (companyDomain ? `https://${companyDomain}` : '')).trim();
 
     // Job Tracker context: the saved job record id + posting URL/title/company
     // saved on every LinkedIn connection request this campaign sends.
@@ -6937,6 +6985,7 @@ app.post('/api/campaigns', async (req, res) => {
         // Employer website from the job posting; the invite bot uses it to pick
         // the right LinkedIn company page among same-named companies.
         companyDomain,
+        companyWebsite,
         sendInvites: sendInvites !== false,
         useAINotes: useAINotes !== false,
         connectionNote: connectionNote || '',
@@ -7037,6 +7086,7 @@ app.post('/api/campaigns/:id/resume', async (req, res) => {
     const resumeJobUrl = String(savedConfig.jobUrl || linkedJob?.applyLink || linkedJob?.url || linkedJob?.sourceUrl || '').trim();
     const resumeJobTitle = String(savedConfig.jobTitle || linkedJob?.title || campaign.role || '').trim();
     const resumeJobCompany = cleanCompanyName(savedConfig.jobCompany || linkedJob?.company || campaign.company) || campaign.company;
+    const resumeCompanyDomain = companyDomainFromJob(linkedJob) || savedConfig.companyDomain || '';
     const resumed = campaignStore.update(campaign.id, {
       status: 'queued',
       error: '',
@@ -7048,6 +7098,7 @@ app.post('/api/campaigns/:id/resume', async (req, res) => {
         jobUrl: resumeJobUrl,
         jobTitle: resumeJobTitle,
         jobCompany: resumeJobCompany,
+        ...(resumeCompanyDomain ? { companyDomain: resumeCompanyDomain } : {}),
         ...(currentSessionDir ? { sessionDir: currentSessionDir } : {}),
         headless: true,
         ...(hasWatch ? { watch: watchLive } : {}),

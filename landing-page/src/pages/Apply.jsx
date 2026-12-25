@@ -601,6 +601,8 @@ export default function Apply() {
         jobUrl: job?.applyLink || job?.url || job?.sourceUrl || '',
         jobTitle: job?.title || '',
         jobCompany: job?.company || '',
+        companyWebsite: job?.companyWebsite || '',
+        companyDomain: job?.companyDomain || '',
         userProfile: {
           ...profile,
           resume: {
