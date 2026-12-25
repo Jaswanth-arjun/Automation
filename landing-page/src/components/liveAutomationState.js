@@ -57,9 +57,10 @@ export function deriveLiveAutomationState(meta, { active = false, error = '', mi
 
   // A parked/finished campaign has closed its browser. Drop every old frame so
   // the mirror cannot show a stale screen under a "not running" message.
+  // While the engine is actively running, keep the last painted frame during
+  // brief tab switches / profile loads instead of flashing white.
   const clearFrame = Boolean(meta) && (
     !active
-    || !available
     || running === false
     || attention
     || finished
