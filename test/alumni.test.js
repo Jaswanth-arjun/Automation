@@ -120,28 +120,26 @@ test('matchesCollege handles NBKR/NBKRIST formatting variants and rejects simila
   assert.equal(matchesCollege('Sree Vidyanikethan Institute of Technology', svec), false);
 });
 
-test('alumni search URLs use company + school facets first, then a safe fallback', () => {
+test('alumni search URLs use the direct company keyword + current company + school filter', () => {
   const urls = buildAlumniSearchUrls({
     companyName: 'Harman',
     collegeName: SVCE,
     companyId: '12345',
     schoolId: '67890',
   });
-  assert.ok(urls.length >= 2);
-  assert.equal(urls[0].source, 'company+school');
+  assert.equal(urls.length, 1, 'one direct filter search, no slow keyword variants');
+  assert.equal(urls[0].source, 'company+school-keyword');
   assert.equal(urls[0].companyFacetApplied, true);
   assert.equal(urls[0].schoolFacetApplied, true);
   const first = new URL(urls[0].url);
+  assert.equal(first.searchParams.get('keywords'), 'Harman');
+  assert.equal(first.searchParams.get('origin'), 'FACETED_SEARCH');
   assert.equal(first.searchParams.get('currentCompany'), '["12345"]');
   assert.equal(first.searchParams.get('schoolFilter'), '["67890"]');
-  const fallback = urls.find((item) => item.source === 'company+college-keyword');
-  assert.ok(fallback);
-  assert.equal(fallback.companyFacetApplied, true);
-  assert.equal(fallback.schoolFacetApplied, false);
-  assert.match(fallback.url, /currentCompany=/);
-  assert.equal(fallback.url.includes('schoolFilter'), false);
+  assert.equal(first.searchParams.get('pastCompany'), null);
 
   const noSchool = buildAlumniSearchUrls({ companyName: 'Harman', collegeName: SVCE, companyId: '12345' });
+  assert.equal(noSchool[0].source, 'company+college-keyword');
   assert.equal(noSchool[0].schoolFacetApplied, false);
   assert.equal(noSchool[0].companyFacetApplied, true);
   assert.equal(noSchool.some((item) => item.source === 'keyword'), false, 'no global keyword search when the company is confirmed');
@@ -159,15 +157,17 @@ test('alumni search can also use LinkedIn Past company facet for former employee
     schoolId: '67890',
     includePastCompany: true,
   });
-  const past = urls.find((item) => item.source === 'past-company+school');
-  assert.ok(past);
+  assert.equal(urls[0].source, 'company+school-keyword');
+  assert.equal(urls[1].source, 'past-company+school-keyword');
+  assert.equal(urls.length, 2, 'current company first, then past company, nothing else');
+  const past = urls[1];
   assert.equal(past.pastCompanyFacetApplied, true);
   assert.equal(past.companyFacetApplied, false);
   const params = new URL(past.url).searchParams;
+  assert.equal(params.get('keywords'), 'KLA');
   assert.equal(params.get('pastCompany'), '["12345"]');
   assert.equal(params.get('schoolFilter'), '["67890"]');
   assert.equal(params.get('currentCompany'), null);
-  assert.ok(urls.some((item) => item.source === 'past-company+college-keyword' && item.pastCompanyFacetApplied));
 });
 
 test('buildAlumniNote writes a personalised same-college note under 300 chars', () => {
