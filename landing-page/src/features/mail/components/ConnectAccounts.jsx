@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Mail, ShieldCheck, Check, ArrowUpRight, Loader2, AlertCircle } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../auth/auth';
+import { rememberGmailConnectAfterLogin } from '../../auth/utils/postLoginRedirect';
 import { useConnectStatus } from '../../../lib/connectStatus';
 import './ConnectAccounts.css';
 
@@ -24,7 +25,7 @@ const LinkedinIcon = ({ size = 17 }) => (
 );
 
 export default function ConnectAccounts() {
-  const { user } = useAuth();
+  const { user, loginGoogle } = useAuth();
   const navigate = useNavigate();
   const { loading, error, mail, linkedin } = useConnectStatus(user?.id);
   const [busy, setBusy] = useState('');
@@ -49,6 +50,17 @@ export default function ConnectAccounts() {
       }
       setNotice('Google did not return an authorization URL. Try again from the Mail page.');
     } catch (err) {
+      if (err?.code === 'auth_required') {
+        // The saved session is no longer valid on the server. Sign in again,
+        // then the Mail page continues the Gmail connect by itself.
+        rememberGmailConnectAfterLogin('/dashboard/mail?connect=gmail');
+        try {
+          await loginGoogle();
+          return;
+        } catch {
+          // Fall through to the normal notice.
+        }
+      }
       setNotice(err.message || 'Could not start Gmail sign-in. Is the backend running?');
     }
     setBusy('');

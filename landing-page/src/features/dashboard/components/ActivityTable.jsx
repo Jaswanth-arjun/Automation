@@ -171,8 +171,8 @@ export default function ActivityTable({ jobs = [], matchedCount = 0, onStartOutr
   };
 
   const sourceWarning =
-    sources?.errors?.length > 0 && rows.length === 0
-      ? 'Live outreach data is not reachable right now. Reconnect Gmail or LinkedIn and refresh.'
+    sources?.errors?.length > 0
+      ? `Some live outreach data could not be loaded (${sources.errors.join(', ')}). Reconnect Gmail or LinkedIn and click Refresh.`
       : '';
 
   return (

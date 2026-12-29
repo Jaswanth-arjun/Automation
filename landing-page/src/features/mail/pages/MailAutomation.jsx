@@ -28,6 +28,7 @@ import {
 import { useAuth } from '../../auth/auth';
 import { api } from '../../../lib/api';
 import { refreshConnectStatus } from '../../../lib/connectStatus';
+import { rememberGmailConnectAfterLogin, consumeGmailConnectAfterLogin } from '../../auth/utils/postLoginRedirect';
 import {
   SIGNAL_META,
   PIPELINE_SIGNALS,
@@ -114,7 +115,7 @@ function searchMatch(mail, query) {
 }
 
 export default function MailAutomation() {
-  const { user } = useAuth();
+  const { user, loginGoogle } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab') || 'overview';
   // The Job updates tab was removed; old links fall back to Overview.
@@ -347,10 +348,30 @@ export default function MailAutomation() {
       }
       notify('err', 'Google did not return an authorization URL.');
     } catch (err) {
+      if (err?.code === 'auth_required') {
+        // The saved session is no longer valid on the server (for example after
+        // a restart or redeploy). Sign in again, come back to Mail and continue.
+        rememberGmailConnectAfterLogin('/dashboard/mail?connect=gmail');
+        try {
+          await loginGoogle();
+          return;
+        } catch {
+          // Fall through to the normal error banner.
+        }
+      }
       notify('err', err.message || 'Could not start Gmail sign-in. Is the backend running?');
     }
     setConnecting(false);
   };
+
+  // After signing in again from the Connect Gmail button, open Google consent
+  // right away so the user does not have to press the button twice.
+  useEffect(() => {
+    if (loading || connected) return;
+    if (!consumeGmailConnectAfterLogin()) return;
+    handleConnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, connected]);
 
   const handleDisconnect = async () => {
     if (disconnecting) return;

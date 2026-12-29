@@ -51,3 +51,30 @@ export function clearPostLoginRedirect() {
     /* ignore */
   }
 }
+
+const CONNECT_GMAIL_KEY = 'hamzooh_connect_gmail_after_login';
+
+/**
+ * The server no longer recognises the saved session, so the user must sign in
+ * again before Gmail can be connected. Remember where to come back and that
+ * the connect should continue on its own.
+ */
+export function rememberGmailConnectAfterLogin(returnPath = '/dashboard/mail?connect=gmail') {
+  rememberPostLoginRedirect(returnPath);
+  try {
+    localStorage.setItem(CONNECT_GMAIL_KEY, '1');
+  } catch {
+    /* storage disabled: the user can press Connect Gmail again after sign-in */
+  }
+}
+
+/** True once, when a sign-in was started only to finish connecting Gmail. */
+export function consumeGmailConnectAfterLogin() {
+  try {
+    const pending = localStorage.getItem(CONNECT_GMAIL_KEY) === '1';
+    if (pending) localStorage.removeItem(CONNECT_GMAIL_KEY);
+    return pending;
+  } catch {
+    return false;
+  }
+}
