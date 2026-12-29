@@ -20,4 +20,4 @@ export { registerJobAutomationRoutes } from './routes/index.js';
 export { registerJobsRoutes } from './routes/jobs.js';
 export { registerEmployeeRoutes } from './routes/employees.js';
 export * from './services/employees.js';
-export { fetchJobText, publicJobUrl, extractJobMetadata, cleanTitleText, NON_APPLY_ASSET_RE } from './services/job-page.js';
+export { fetchJobText, publicJobUrl, extractJobMetadata, cleanTitleText, NON_APPLY_ASSET_RE, companyFromHostname } from './services/job-page.js';

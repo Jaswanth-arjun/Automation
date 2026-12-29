@@ -20,7 +20,7 @@ import { hashKey } from '../../../shared/services/job-cache.js';
 
 
 import { experienceFromResumeText, extrasFromResumeText, urlsInResumeText } from './resume-sections.js';
-import { readEmployees, discoverAndCacheCompanyContacts, fetchJobText, publicJobUrl, cleanTitleText, NON_APPLY_ASSET_RE } from '../../jobs/index.js';
+import { readEmployees, discoverAndCacheCompanyContacts, fetchJobText, publicJobUrl, cleanTitleText, NON_APPLY_ASSET_RE, companyFromHostname, companyNeedsDiscovery } from '../../jobs/index.js';
 import { employeeMatchesCompany } from '../../../shared/services/employee-directory.js';
 import { readJobs } from '../../jobs/services/jobs-store.js';
 
