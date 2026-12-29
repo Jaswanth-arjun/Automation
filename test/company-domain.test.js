@@ -8,6 +8,8 @@ import {
   isIgnoredSiteDomain,
   registrableDomain,
   sameSiteDomain,
+  domainRelatedToCompany,
+  trustedCompanyDomain,
 } from '../lib/company-domain.js';
 
 test('reads the employer website from a job posting', () => {
@@ -77,6 +79,23 @@ test('tracker slug candidates include the brand page name, not the careers subdo
   assert.equal(slugs[0], 'harman');
   assert.ok(slugs.includes('harman-international'), `expected harman-international in ${slugs.join(', ')}`);
   assert.equal(slugs.includes('jobsearch'), false);
+});
+
+test('an outside job-site domain is not taken as the employer website', () => {
+  // Zycus posted on skilate.com; the real LinkedIn page lists zycus.com.
+  const job = {
+    company: 'Zycus',
+    applyLink: 'https://skilate.com/jobs/zycus-software-engineer-intern',
+    description: 'Job posted on skilate.com. Apply now.',
+  };
+  assert.equal(companyDomainFromJob(job), '');
+  assert.equal(companyDomainFromJob({ company: 'Zycus', description: 'Website: www.zycus.com' }), 'zycus.com');
+  assert.equal(domainRelatedToCompany('skilate.com', 'Zycus'), false);
+  assert.equal(domainRelatedToCompany('zycus.com', 'Zycus'), true);
+  assert.equal(domainRelatedToCompany('goedmo.com', 'Edmo'), true);
+  assert.equal(domainRelatedToCompany('ltts.com', 'L&T Technology Services'), true);
+  assert.equal(trustedCompanyDomain('skilate.com', 'Zycus'), '');
+  assert.equal(trustedCompanyDomain('zycus.com', 'Zycus'), 'zycus.com');
 });
 
 test('domains normalise and job boards are ignored', () => {

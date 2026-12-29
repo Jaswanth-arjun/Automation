@@ -13,7 +13,7 @@ import { db, extractCompanyName } from '../../../shared/services/db.js';
 import { launchProfileBrowser, safeGoto } from '../../../shared/services/chrome-profile.js';
 import { getSystemChromePath } from '../../../shared/services/chrome-path.js';
 import { LINKEDIN_FEED_URL, inspectLinkedInPage } from './linkedin-session-guard.js';
-import { registrableDomain, sameSiteDomain, siteRootDomain } from '../../../shared/services/company-domain.js';
+import { registrableDomain, sameSiteDomain, siteRootDomain, trustedCompanyDomain } from '../../../shared/services/company-domain.js';
 import { readLinkedInCompanyDomains } from './linkedin-company-domains.js';
 import { cleanCollegeName } from '../../../shared/services/alumni.js';
 
@@ -715,7 +715,9 @@ Respond ONLY with valid JSON in this exact structure:
       companyName: cleanCompany,
       // The employer's own website from the job posting, used to reject
       // same-named but unrelated LinkedIn company pages.
-      companyDomain: registrableDomain(rawConfig.companyDomain || ''),
+      // A domain that does not look like this company (e.g. a job board that
+      // carried the posting) is ignored instead of blocking the right page.
+      companyDomain: trustedCompanyDomain(rawConfig.companyDomain || '', cleanCompany),
       basePeopleUrl,
       companyUrlProvided,
       roles,

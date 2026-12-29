@@ -5,7 +5,7 @@ import { launchProfileBrowser, isBrowserAlive } from '../../../shared/services/c
 import { getSystemChromePath } from '../../../shared/services/chrome-path.js';
 import { isLinkedInBlocked, inspectLinkedInPage } from './linkedin-session-guard.js';
 import { db } from '../../../shared/services/db.js';
-import { sameSiteDomain, siteRootDomain } from '../../../shared/services/company-domain.js';
+import { sameSiteDomain, siteRootDomain, trustedCompanyDomain } from '../../../shared/services/company-domain.js';
 import { readLinkedInCompanyDomains } from './linkedin-company-domains.js';
 import {
   schoolSlugCandidates,
@@ -957,7 +957,13 @@ export async function resolveLinkedInCompanyId(page, companyName, {
   shouldStop = null,
   timeoutMs = 60000,
 } = {}) {
-  const wantedDomain = String(companyDomain || '').trim().toLowerCase();
+  const rawWantedDomain = String(companyDomain || '').trim().toLowerCase();
+  // Only a domain that looks like the employer's own site may reject a
+  // name-matched page. An outside job-board host must not block the company.
+  const wantedDomain = trustedCompanyDomain(rawWantedDomain, companyName);
+  if (rawWantedDomain && !wantedDomain) {
+    console.warn(`[RAG Live Search] Ignoring website "${rawWantedDomain}" for "${companyName}" — it does not look like the company's own domain.`);
+  }
   const finish = (id, extra = {}) => {
     const outcome = {
       id: String(id || ''),

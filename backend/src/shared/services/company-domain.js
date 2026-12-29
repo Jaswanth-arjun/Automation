@@ -232,6 +232,40 @@ export function employerSiteFromHtml(html, baseUrl = '') {
 }
 
 /**
+ * Does a domain look like it belongs to this company name? "Zycus" owns
+ * zycus.com, while skilate.com is an outside job site that only carried the
+ * posting. Text and link guesses are checked with this before they are used to
+ * reject a name-matched LinkedIn company page.
+ */
+export function domainRelatedToCompany(domain, companyName) {
+  const label = (siteRootDomain(domain).split('.')[0] || '').replace(/[^a-z0-9]/g, '');
+  const words = String(companyName || '').toLowerCase().replace(/&/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!label || label.length < 3 || !words.length) return false;
+  const generic = new Set([
+    'inc', 'incorporated', 'corp', 'corporation', 'company', 'co', 'limited', 'ltd',
+    'llc', 'llp', 'plc', 'pvt', 'private', 'the', 'and', 'technologies', 'technology',
+    'solutions', 'services', 'systems', 'software', 'labs', 'group', 'global', 'india',
+    'international', 'industries', 'enterprises', 'consulting', 'consultants',
+  ]);
+  const core = words.filter((word) => word.length >= 3 && !generic.has(word));
+  const tokens = core.length ? core : words.filter((word) => word.length >= 3);
+  if (tokens.some((word) => label.includes(word) || word.includes(label))) return true;
+  // Name initials: "L&T Technology Services" → ltts.com.
+  const acronym = words.map((word) => word[0]).join('');
+  if (acronym.length >= 2 && (label === acronym || label.startsWith(acronym) || acronym.startsWith(label))) return true;
+  return false;
+}
+
+/** A usable employer domain for this company name, or '' when it looks unrelated. */
+export function trustedCompanyDomain(domain, companyName = '') {
+  const clean = registrableDomain(domain);
+  if (!clean || isIgnoredSiteDomain(clean)) return '';
+  if (!String(companyName || '').trim()) return clean;
+  return domainRelatedToCompany(clean, companyName) ? clean : '';
+}
+
+/**
  * The employer's website domain for a job record. Returns '' when the posting
  * gives no usable site (a job-board link alone is not the employer's site).
  */
@@ -244,13 +278,18 @@ export function companyDomainFromJob(job) {
     const domain = registrableDomain(value);
     if (domain && !isIgnoredSiteDomain(domain)) return domain;
   }
+  // A domain read from the description or the posting link must look like the
+  // employer's own name; an unknown job-board host (skilate.com for "Zycus")
+  // is ignored instead of blocking the right LinkedIn company page later.
+  const belongs = (domain) => !domain || !String(job.company || '').trim()
+    || domainRelatedToCompany(domain, job.company);
   const domains = companyDomainsFromText(job.description || job.jobDescription || '');
-  if (domains[0]) return domains[0];
+  if (domains[0] && belongs(domains[0])) return domains[0];
   // An employer's own careers host (jobsearch.harman.com) identifies it, while
   // job-board/ATS hosts (acme.keka.com, *.avature.net) stay ignored above.
   for (const value of [job.applyLink, job.sourceUrl, job.url]) {
     const domain = registrableDomain(value);
-    if (domain && !isIgnoredSiteDomain(domain)) return domain;
+    if (domain && !isIgnoredSiteDomain(domain) && belongs(domain)) return domain;
   }
   return '';
 }

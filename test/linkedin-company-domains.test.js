@@ -140,6 +140,24 @@ test('resolveLinkedInCompanyId uses a name-matched page when its website is not 
   assert.equal(outcome.mismatch, false);
 });
 
+test('resolveLinkedInCompanyId ignores an unrelated job-site domain and uses the name-matched page', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const page = fakeCompanyPage({
+    candidates: [{ slug: 'zycus', id: '', matches: true }],
+    about: {
+      zycus: { hrefs: ['https://www.zycus.com/'], texts: [], jsonUrls: [] },
+      'zycus:id': '12496',
+    },
+  });
+  const outcome = {};
+  const id = await resolveLinkedInCompanyId(page, 'Zycus', {
+    companyDomain: 'skilate.com',
+    onOutcome: (value) => Object.assign(outcome, value),
+  });
+  assert.equal(id, '12496');
+  assert.equal(outcome.mismatch, false);
+});
+
 test('resolveLinkedInCompanyId still returns a company id when no domain is required', async () => {
   const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
   const page = fakeCompanyPage({
