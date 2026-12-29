@@ -26,6 +26,12 @@ const JOB_BOARD_DOMAINS = new Set([
   'gravatar.com', 'w3.org', 'schema.org', 'example.com',
   'avature.net', 'phenompeople.com', 'teamtailor.com', 'personio.de',
   'personio.com', 'jobdexo.com', 'jobgether.com',
+  'sensehq.com', 'workable.com', 'applytojob.com', 'jazzhr.com', 'gem.com',
+  'dover.com', 'kula.ai', 'pyjamahr.com', 'springrecruit.com',
+  'joinsuperset.com', 'superset.com', 'hackerearth.com', 'apna.co',
+  'workindia.in', 'mycareernet.in', 'eightfold.ai', 'oraclecloud.com',
+  'ultipro.com', 'paylocity.com', 'paycomonline.net', 'breezy.hr',
+  'pinpointhq.com', 'trakstar.com', 'comeet.com', 'careers-page.com',
 ]);
 
 // Consumer platforms that show up in job text but are not the employer.

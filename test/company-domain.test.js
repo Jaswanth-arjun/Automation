@@ -84,6 +84,8 @@ test('domains normalise and job boards are ignored', () => {
   assert.equal(registrableDomain('goedmo.com'), 'goedmo.com');
   assert.equal(registrableDomain(''), '');
   assert.equal(isIgnoredSiteDomain('edmo.keka.com'), true);
+  assert.equal(isIgnoredSiteDomain('zycus.sensehq.com'), true);
+  assert.equal(companyDomainFromJob({ applyLink: 'https://zycus.sensehq.com/careers/jobs/57729' }), '');
   assert.equal(isIgnoredSiteDomain('linkedin.com'), true);
   assert.equal(isIgnoredSiteDomain('goedmo.com'), false);
 });
