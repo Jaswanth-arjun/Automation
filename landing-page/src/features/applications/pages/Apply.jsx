@@ -40,10 +40,43 @@ const Linkedin = ({ size = 16, style = {} }) => (
 
 // LinkedIn posting id from a job link: the number at the end of
 // /jobs/view/<slug>-<id>/ (or /jobs/collections/...). Tracking params are ignored.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LINKEDIN_JOB_ID_RE = /linkedin\.com\/jobs\/(?:view|collections|job-posting)\/(?:[^/?#]*-)?(\d{6,})(?:[/?#]|$)/i;
 function linkedInJobId(value) {
   const match = String(value || '').match(LINKEDIN_JOB_ID_RE);
   return match ? match[1] : '';
+}
+
+function extractPostingJobId(job, fallbackId = '') {
+  const explicit = [
+    job?.jobReqId,
+    job?.reqId,
+    job?.requisitionId,
+    job?.referenceId,
+    job?.externalJobId,
+    job?.jobCode,
+  ].map((v) => String(v || '').trim()).find((v) => v && !UUID_RE.test(v) && v.length <= 24);
+  if (explicit) return explicit;
+
+  const urls = [job?.applyLink, job?.url, job?.sourceUrl].filter(Boolean).map(String);
+  for (const url of urls) {
+    const li = linkedInJobId(url);
+    if (li) return li;
+    const ghJid = url.match(/[?&](?:gh_jid|jobid|job_id|reqid|requisitionid|postingid)=([A-Za-z0-9_-]{4,24})/i)?.[1];
+    if (ghJid && !UUID_RE.test(ghJid)) return ghJid;
+    const wdReq = url.match(/_(REQ\d{3,}|JR\d{3,}|R-?\d{3,}|\d{5,})(?:[/?#]|$)/i)?.[1];
+    if (wdReq) return wdReq;
+    const pathId = url.match(/\/jobs?\/(\d{4,15})(?:[/?#]|$)/i)?.[1];
+    if (pathId) return pathId;
+  }
+
+  const desc = String(job?.description || '');
+  const descMatch = desc.match(/\b(?:job\s*(?:id|no\.?|number|code)|req(?:uisition)?\s*(?:id|no\.?|number)?)\s*[:#\-–]\s*([A-Z0-9][A-Z0-9_-]{3,20})/i)?.[1];
+  if (descMatch && !UUID_RE.test(descMatch)) return descMatch;
+
+  return String(fallbackId || '').match(/^\d{6,}$/)?.[0]
+    || String(job?.id || '').match(/^\d{6,}$/)?.[0]
+    || '';
 }
 
 function pdfObjectUrl(base64) {
@@ -587,13 +620,9 @@ export default function Apply() {
         headless: true,
         watch: liWatchLive,
         connectionNote: liNote.trim(),
-        // The note shows the real LinkedIn posting number, so read it from the
-        // job link. Internal ids are used only when they are numeric — a UUID in
-        // the note would look wrong, and the backend drops the (Job ID: …) part.
-        jobId: linkedInJobId(job?.applyLink || job?.url || job?.sourceUrl)
-          || String(jobId || '').match(/^\d{6,}$/)?.[0]
-          || String(job?.id || '').match(/^\d{6,}$/)?.[0]
-          || '',
+        // Extract the real posting Job ID from LinkedIn, Greenhouse, Workday,
+        // SenseHQ, Lever, SmartRecruiters, or description text (never a UUID).
+        jobId: extractPostingJobId(job, jobId),
         // The saved job record. Its posting holds the employer's own website,
         // which the backend needs to pick the right LinkedIn company page when
         // several companies share one name.

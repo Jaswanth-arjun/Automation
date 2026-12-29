@@ -1117,7 +1117,14 @@ ${honorificRule}
     const nameWithHonorific = honorific ? `${firstName} ${honorific}` : firstName;
     const company = this.config.companyName || '';
     const jobRole = this.config.jobRole || role || '';
-    const jobId = this.config.jobId || '';
+    const rawJobId = String(this.config.jobId || '').trim();
+    const urlForId = String(this.config.jobUrl || '').trim();
+    const jobId = (rawJobId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawJobId) ? rawJobId : '')
+      || urlForId.match(/linkedin\.com\/jobs\/(?:view|collections|job-posting)\/(?:[^/?#]*-)?(\d{6,})(?:[/?#]|$)/i)?.[1]
+      || urlForId.match(/[?&](?:gh_jid|jobid|job_id|reqid|requisitionid|postingid)=([A-Za-z0-9_-]{4,24})/i)?.[1]
+      || urlForId.match(/_(REQ\d{3,}|JR\d{3,}|R-?\d{3,}|\d{5,})(?:[/?#]|$)/i)?.[1]
+      || urlForId.match(/\/jobs?\/(\d{4,15})(?:[/?#]|$)/i)?.[1]
+      || '';
 
     // A note written in the dashboard always wins over AI text and the default
     // template. When empty (or an old built-in default), the current default is used.
