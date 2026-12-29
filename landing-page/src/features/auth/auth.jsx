@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { adoptLegacyAccountData } from '../../lib/accountStorage';
+import { adoptLegacyAccountData, pullAccountState } from '../../lib/accountStorage';
 import { clearPostLoginRedirect } from './utils/postLoginRedirect';
 
 const AuthContext = createContext(null);
@@ -62,6 +62,7 @@ export function AuthProvider({ children }) {
         // Records saved under an older id for this same person (google-<email>,
         // or a profile carrying their email) move to the real account.
         adoptLegacyAccountData(u);
+        await pullAccountState(jwt, u);
       }
       return u;
     } catch {
@@ -141,6 +142,7 @@ export function AuthProvider({ children }) {
     localStorage.setItem(USER_KEY, JSON.stringify(data.user));
     adoptLegacyAccountData(data.user);
     setToken(data.token);
+    await pullAccountState(data.token, data.user);
     return data.user;
   }, [setToken]);
 

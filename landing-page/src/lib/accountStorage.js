@@ -10,6 +10,110 @@
  */
 
 const PREFIX = 'hamzooh_acct:';
+export const SYNC_KEYS = [
+  'wayin_profile',
+  'wayin_resumes',
+  'wayin_saved_jobs',
+  'wayin_applications',
+  'wayin_apply_progress',
+];
+const SYNC_KEY_SET = new Set(SYNC_KEYS);
+
+let isApplyingRemote = false;
+let syncTimer = null;
+let pendingUpdates = {};
+
+function getStoredToken() {
+  try {
+    return localStorage.getItem('hamzooh_token')
+      || localStorage.getItem('hamzo_token')
+      || localStorage.getItem('mailmind_token')
+      || '';
+  } catch {
+    return '';
+  }
+}
+
+function isEmptyJsonValue(value) {
+  if (value === null || value === undefined) return true;
+  const trimmed = String(value).trim();
+  return !trimmed || trimmed === '{}' || trimmed === '[]' || trimmed === 'null';
+}
+
+function flushAccountSync() {
+  syncTimer = null;
+  const updates = pendingUpdates;
+  pendingUpdates = {};
+  if (!Object.keys(updates).length) return;
+  const token = getStoredToken();
+  const id = currentAccountId();
+  if (!token || !id || token === 'demo_token') return;
+  fetch('/api/account/state', {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ updates }),
+  }).catch(() => { /* best-effort background sync */ });
+}
+
+function queueAccountSync(base, value) {
+  if (isApplyingRemote || !SYNC_KEY_SET.has(base)) return;
+  const id = currentAccountId();
+  const token = getStoredToken();
+  if (!id || !token || token === 'demo_token') return;
+  pendingUpdates[base] = value === undefined ? null : value;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(flushAccountSync, 350);
+}
+
+/**
+ * Pull account data from the server into localStorage for the signed-in user
+ * (so signing in on mobile with the same email shows the exact same profile,
+ * resumes, saved jobs, applications, and progress as laptop).
+ * Also seeds the server with any local data the server does not have yet.
+ */
+export async function pullAccountState(jwt, user) {
+  const id = String(user?.id || currentAccountId() || '').trim();
+  const token = String(jwt || getStoredToken() || '').trim();
+  if (!id || id === 'demo-user-1' || id === 'anonymous' || !token || token === 'demo_token') return false;
+  try {
+    const res = await fetch('/api/account/state', {
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    const remoteState = data?.state && typeof data.state === 'object' ? data.state : {};
+    const toPush = {};
+
+    isApplyingRemote = true;
+    try {
+      for (const base of SYNC_KEYS) {
+        const key = `${PREFIX}${id}:${base}`;
+        const localVal = localStorage.getItem(key);
+        const remoteVal = typeof remoteState[base] === 'string' ? remoteState[base] : null;
+        if (remoteVal !== null && !isEmptyJsonValue(remoteVal)) {
+          if (isEmptyJsonValue(localVal)) {
+            localStorage.setItem(key, remoteVal);
+          }
+        } else if (localVal !== null && !isEmptyJsonValue(localVal)) {
+          toPush[base] = localVal;
+        }
+      }
+    } finally {
+      isApplyingRemote = false;
+    }
+
+    if (Object.keys(toPush).length) {
+      fetch('/api/account/state', {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ updates: toPush }),
+      }).catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The signed-in account id, or '' when nobody is signed in. */
 export function currentAccountId() {
@@ -57,6 +161,7 @@ export function writeScoped(base, value) {
     localStorage.setItem(accountKey(base), value);
     // Nothing is left behind for the next account to inherit.
     if (accountKey(base) !== base) localStorage.removeItem(base);
+    queueAccountSync(base, value);
   } catch {
     // Storage full or blocked: the in-memory state still works.
   }
@@ -66,6 +171,7 @@ export function writeScoped(base, value) {
 export function removeScoped(base) {
   try {
     localStorage.removeItem(accountKey(base));
+    queueAccountSync(base, null);
   } catch {
     // ignore
   }

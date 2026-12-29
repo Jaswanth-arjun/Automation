@@ -10,8 +10,11 @@ import {
   isAppliedApplication,
   tombstoneMatches,
 } from '../features/applications/utils/applicationLifecycle.js';
-import { apiFetch } from '../shared/lib/httpClient.js';
+import { apiFetch, getToken } from '../shared/lib/httpClient.js';
 import { linkedInApi } from '../features/linkedin-automation/services/linkedinApi.js';
+
+const HAMZOOH_API = '';
+const LINKEDIN_API = '/linkedin-api';
 
 export { apiFetch, authHeaders } from '../shared/lib/httpClient.js';
 

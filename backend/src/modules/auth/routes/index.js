@@ -2,10 +2,63 @@
  * Authentication API routes: email OTP sign-in and Google identity login URL.
  */
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
 import { upsertUser, createSession } from '../../billing/services/store.js';
-import { accessForUser } from '../../billing/services/entitlements.js';
+import { accessForUser, resolveUser } from '../../billing/services/entitlements.js';
+import { readDigestProfiles } from '../../job-digest/services/store.js';
 import { buildGoogleAuthUrl, GOOGLE_LOGIN_SCOPES } from '../../mail/index.js';
+
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
+const ACCOUNT_STATE_FILE = path.join(ROOT_DIR, 'data', 'account-state.json');
+const ALLOWED_STATE_KEYS = new Set([
+  'wayin_profile',
+  'wayin_resumes',
+  'wayin_saved_jobs',
+  'wayin_applications',
+  'wayin_apply_progress',
+]);
+const MAX_KEY_BYTES = 2 * 1024 * 1024;
+
+function readAccountStateStore() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(ACCOUNT_STATE_FILE, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAccountStateStore(store) {
+  try {
+    fs.mkdirSync(path.dirname(ACCOUNT_STATE_FILE), { recursive: true });
+    const temp = `${ACCOUNT_STATE_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(temp, JSON.stringify(store, null, 2), 'utf8');
+    fs.renameSync(temp, ACCOUNT_STATE_FILE);
+  } catch (err) {
+    console.warn('Could not persist account-state.json:', err?.message || err);
+  }
+}
+
+function findLegacyDigestProfile(userId, email) {
+  try {
+    const store = readDigestProfiles();
+    const users = store?.users && typeof store.users === 'object' ? store.users : {};
+    const direct = userId && users[userId]?.profile ? users[userId].profile : null;
+    if (direct && typeof direct === 'object') return direct;
+    const targetEmail = normalizeAuthEmail(email);
+    if (!targetEmail) return null;
+    for (const record of Object.values(users)) {
+      const recEmail = normalizeAuthEmail(record?.email || record?.profile?.email);
+      if (recEmail === targetEmail && record?.profile && typeof record.profile === 'object') {
+        return record.profile;
+      }
+    }
+  } catch { /* digest store optional */ }
+  return null;
+}
 
 const otpStore = new Map();
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -150,5 +203,89 @@ export function registerAuthRoutes(app) {
     });
   });
 
+  // Cross-device account state sync (profile, resumes, saved jobs, applications,
+  // apply progress). Keyed strictly by the authenticated user's id so laptop
+  // and mobile sessions signed in with the same email always share one account.
+  app.get('/api/account/state', (req, res) => {
+    const sessionUser = resolveUser(req);
+    if (!sessionUser?.id) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+    const store = readAccountStateStore();
+    const email = normalizeAuthEmail(sessionUser.email);
+    let record = store[sessionUser.id] || null;
+    // Also check by email in case an older session used another id alias.
+    if (!record && email) {
+      for (const entry of Object.values(store)) {
+        if (normalizeAuthEmail(entry?.email) === email && entry?.state) {
+          record = entry;
+          break;
+        }
+      }
+    }
+    const state = record?.state && typeof record.state === 'object' ? { ...record.state } : {};
+    if (!state.wayin_profile) {
+      const legacyProfile = findLegacyDigestProfile(sessionUser.id, email);
+      if (legacyProfile) {
+        state.wayin_profile = JSON.stringify(legacyProfile);
+      }
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      userId: sessionUser.id,
+      email,
+      state,
+      updatedAt: record?.updatedAt || '',
+    });
+  });
 
+  app.put('/api/account/state', (req, res) => {
+    const sessionUser = resolveUser(req);
+    if (!sessionUser?.id) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+    const body = req.body || {};
+    const incoming = body.updates && typeof body.updates === 'object'
+      ? body.updates
+      : (body.key ? { [body.key]: body.value } : null);
+    if (!incoming) {
+      return res.status(400).json({ error: 'Missing updates payload.' });
+    }
+
+    const store = readAccountStateStore();
+    const existing = store[sessionUser.id] || {
+      email: normalizeAuthEmail(sessionUser.email),
+      state: {},
+      updatedAt: '',
+    };
+    const nextState = existing.state && typeof existing.state === 'object' ? { ...existing.state } : {};
+    let changed = false;
+
+    for (const [key, value] of Object.entries(incoming)) {
+      if (!ALLOWED_STATE_KEYS.has(key)) continue;
+      if (value === null || value === undefined) {
+        delete nextState[key];
+        changed = true;
+        continue;
+      }
+      const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+      if (serialized.length > MAX_KEY_BYTES) continue;
+      if (nextState[key] !== serialized) {
+        nextState[key] = serialized;
+        changed = true;
+      }
+    }
+
+    const updatedAt = new Date().toISOString();
+    if (changed || !existing.updatedAt) {
+      store[sessionUser.id] = {
+        email: normalizeAuthEmail(sessionUser.email) || existing.email || '',
+        state: nextState,
+        updatedAt,
+      };
+      writeAccountStateStore(store);
+    }
+    return res.json({ ok: true, userId: sessionUser.id, updatedAt: store[sessionUser.id]?.updatedAt || updatedAt });
+  });
 }
