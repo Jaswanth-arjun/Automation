@@ -1057,4 +1057,4 @@ function fetchJobText(url) {
 }
 
 
-export { fetchJobText, publicJobUrl, extractJobMetadata };
+export { fetchJobText, publicJobUrl, extractJobMetadata, cleanTitleText, NON_APPLY_ASSET_RE };
