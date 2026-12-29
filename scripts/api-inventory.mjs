@@ -10,8 +10,17 @@ const root = process.cwd();
 const OUTPUT = path.join(root, 'docs', 'API_INVENTORY.md');
 const SOURCES = [
   { file: 'server.js', label: 'Core API (server.js)' },
-  { file: 'lib/job-automation-routes.js', label: 'Job feed, digest & admin routes' },
-  { file: 'lib/billing/routes.js', label: 'Billing & subscription routes' },
+  { file: 'backend/src/modules/linkedin-automation/routes/index.js', label: 'LinkedIn Automation routes' },
+  { file: 'backend/src/modules/jobs/routes/index.js', label: 'Job feed, digest & admin routes' },
+  { file: 'backend/src/modules/jobs/routes/jobs.js', label: 'Job posting & import routes' },
+  { file: 'backend/src/modules/jobs/routes/employees.js', label: 'Employee directory routes' },
+  { file: 'backend/src/modules/applications/routes/index.js', label: 'Applications, vault & auto-apply routes' },
+  { file: 'backend/src/modules/resume/routes/index.js', label: 'Resume, cover-letter & ATS routes' },
+  { file: 'backend/src/modules/mail/routes/index.js', label: 'Mail & outreach routes' },
+  { file: 'backend/src/modules/auth/routes/index.js', label: 'Authentication routes' },
+  { file: 'backend/src/modules/admin/routes/index.js', label: 'Admin console routes' },
+  { file: 'backend/src/modules/ai/routes/index.js', label: 'AI chat, Copilot & model routes' },
+  { file: 'backend/src/modules/billing/routes/index.js', label: 'Billing & subscription routes' },
 ];
 
 function extractRoutes(file) {

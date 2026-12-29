@@ -5,7 +5,7 @@ import {
   buildActivityFeed,
   automationPhases,
   automationNow,
-} from '../landing-page/src/lib/autoApplyNarrative.js';
+} from '../landing-page/src/features/applications/utils/autoApplyNarrative.js';
 
 test('internal agent steps never surface as terminal-style lines', () => {
   assert.equal(friendlyStep({ step: 'agent_action', message: 'gpt-x chose fill on element 12.' }), null);

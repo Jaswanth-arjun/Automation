@@ -44,12 +44,12 @@ const digestService = await import('../lib/job-digest/service.js');
 const scheduler = await import('../lib/job-scheduler.js');
 const routes = await import('../lib/job-automation-routes.js');
 const api = await import('../landing-page/src/lib/api.js');
-const redirect = await import('../landing-page/src/lib/postLoginRedirect.js');
+const redirect = await import('../landing-page/src/features/auth/utils/postLoginRedirect.js');
 const jobRanking = await import('../landing-page/src/lib/jobRanking.js');
 const jobMatch = await import('../landing-page/src/lib/jobMatch.js');
-const lifecycle = await import('../landing-page/src/lib/applicationLifecycle.js');
-const jobTracker = await import('../landing-page/src/lib/jobTracker.js');
-const resumeOrder = await import('../landing-page/src/lib/resumeOrder.js');
+const lifecycle = await import('../landing-page/src/features/applications/utils/applicationLifecycle.js');
+const jobTracker = await import('../landing-page/src/features/jobs/utils/jobTracker.js');
+const resumeOrder = await import('../landing-page/src/features/profile/utils/resumeOrder.js');
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                           */

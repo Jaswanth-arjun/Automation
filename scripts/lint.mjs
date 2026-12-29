@@ -31,6 +31,7 @@ const rel = (file) => path.relative(root, file).replace(/\\/g, '/');
 const jsFiles = [
   path.join(root, 'server.js'),
   ...walk(path.join(root, 'lib'), ['.js']),
+  ...walk(path.join(root, 'backend'), ['.js']),
   ...walk(path.join(root, 'scripts'), ['.mjs', '.js']),
   ...walk(path.join(root, 'test'), ['.js']),
   ...walk(path.join(root, 'public'), ['.js']),
@@ -76,6 +77,7 @@ function resolveImport(fromFile, spec) {
 
 const importFiles = [
   ...walk(path.join(root, 'lib'), ['.js']),
+  ...walk(path.join(root, 'backend'), ['.js']),
   ...walk(path.join(root, 'landing-page', 'src'), ['.js', '.jsx']),
   ...walk(path.join(root, 'scripts'), ['.mjs', '.js']),
 ];
@@ -89,11 +91,11 @@ for (const file of importFiles) {
     const resolved = resolveImport(file, spec);
     if (!resolved) {
       errors.push(`Unresolved import "${spec}" in ${rel(file)}`);
-    } else if (rel(file).startsWith('lib/')) {
+    } else if (rel(file).startsWith('lib/') || rel(file).startsWith('backend/')) {
       graphDeps.push(rel(resolved));
     }
   }
-  if (rel(file).startsWith('lib/')) libGraph.set(rel(file), graphDeps);
+  if (rel(file).startsWith('lib/') || rel(file).startsWith('backend/')) libGraph.set(rel(file), graphDeps);
 }
 
 // Circular dependency guard for lib/.
@@ -121,7 +123,20 @@ function visit(node) {
 }
 for (const node of libGraph.keys()) visit(node);
 
-const routeSources = ['server.js', 'lib/job-automation-routes.js', 'lib/billing/routes.js'];
+const routeSources = [
+  'server.js',
+  'backend/src/modules/linkedin-automation/routes/index.js',
+  'backend/src/modules/jobs/routes/index.js',
+  'backend/src/modules/jobs/routes/jobs.js',
+  'backend/src/modules/jobs/routes/employees.js',
+  'backend/src/modules/billing/routes/index.js',
+  'backend/src/modules/applications/routes/index.js',
+  'backend/src/modules/resume/routes/index.js',
+  'backend/src/modules/mail/routes/index.js',
+  'backend/src/modules/auth/routes/index.js',
+  'backend/src/modules/admin/routes/index.js',
+  'backend/src/modules/ai/routes/index.js',
+];
 for (const file of routeSources) {
   const full = path.join(root, file);
   if (!fs.existsSync(full)) continue;

@@ -1,27 +1,27 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AuthProvider, useAuth } from './lib/auth';
+import { AuthProvider, useAuth } from './features/auth/auth';
 
-import Landing from './pages/Landing';
-import Auth from './pages/Auth';
-import AuthCallback from './pages/AuthCallback';
-import DashboardLayout from './components/DashboardLayout';
-import Dashboard from './pages/Dashboard';
-import Jobs from './pages/Jobs';
-import JobDetail from './pages/JobDetail';
-import Profile from './pages/Profile';
-import ResumeManager from './pages/Resume';
-import Applications from './pages/Applications';
-import Apply from './pages/Apply';
-import MailAutomation from './pages/MailAutomation';
-import LinkedInAutomation from './pages/LinkedInAutomation';
-import AdminJobs from './pages/AdminJobs';
-import SavedJobs from './pages/SavedJobs';
-import Subscription from './pages/Subscription';
-import VideoLoader from './components/VideoLoader';
-import DashboardRAGEntrance from './components/DashboardRAGEntrance';
-import MaintenanceNotice from './components/MaintenanceNotice';
-import { rememberPostLoginRedirect } from './lib/postLoginRedirect';
+import Landing from './features/landing/pages/Landing';
+import Auth from './features/auth/pages/Auth';
+import AuthCallback from './features/auth/pages/AuthCallback';
+import DashboardLayout from './shared/components/DashboardLayout';
+import Dashboard from './features/dashboard/pages/Dashboard';
+import Jobs from './features/jobs/pages/Jobs';
+import JobDetail from './features/jobs/pages/JobDetail';
+import Profile from './features/profile/pages/Profile';
+import ResumeManager from './features/profile/pages/Resume';
+import Applications from './features/applications/pages/Applications';
+import Apply from './features/applications/pages/Apply';
+import MailAutomation from './features/mail/pages/MailAutomation';
+import LinkedInAutomation from './features/linkedin-automation/pages/LinkedInAutomation';
+import AdminJobs from './features/jobs/pages/AdminJobs';
+import SavedJobs from './features/jobs/pages/SavedJobs';
+import Subscription from './features/billing/pages/Subscription';
+import VideoLoader from './shared/components/VideoLoader';
+import DashboardRAGEntrance from './shared/components/DashboardRAGEntrance';
+import MaintenanceNotice from './shared/components/MaintenanceNotice';
+import { rememberPostLoginRedirect } from './features/auth/utils/postLoginRedirect';
 
 // The admin panel is a separate page served by the API server. While running
 // the Vite dev server on :5173, /admin only exists on :3000.

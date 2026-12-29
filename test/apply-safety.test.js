@@ -78,7 +78,7 @@ test('the extension has one submission path and no silent question skipping', ()
   for (const file of ['extension/bridge.js', 'extension/background.js']) {
     assert.doesNotMatch(source(file), /autoSubmit/, `${file} must not carry the legacy auto-submit flag`);
   }
-  assert.doesNotMatch(source('landing-page/src/pages/Apply.jsx'), /autoSubmit/);
+  assert.doesNotMatch(source('landing-page/src/features/applications/pages/Apply.jsx'), /autoSubmit/);
 
   const manifest = JSON.parse(source('extension/manifest.json'));
   const scripts = (manifest.content_scripts || []).flatMap((entry) => entry.js || []);
@@ -163,7 +163,9 @@ test('two disjoint lanes: nara+gpt-6-luna for the app, OpenAI only for Auto Appl
 });
 
 test('server-side browsers are retired and the vault is user-scoped', () => {
-  const server = source('server.js');
+  const routes = source('backend/src/modules/applications/routes/index.js');
+  const tasksSource = source('backend/src/modules/applications/services/application-tasks.js');
+  const server = `${routes}\n${tasksSource}`;
   assert.match(server, /code: 'USE_EXTENSION_FLOW'/);
   assert.match(server, /function serverSideApplyEnabled\(\)/);
   assert.match(server, /refundFeature\(user, FEATURE_KEYS\.AUTO_APPLY, 1\)/, 'a failed start must refund the entitlement');
@@ -173,8 +175,8 @@ test('server-side browsers are retired and the vault is user-scoped', () => {
   assert.match(server, /userForToken\(bearer\)/, 'the vault must require a real session token, not the install-owner fallback');
   assert.match(server, /function vaultAnswerIsUnusable\(/, 'page chrome must never be stored as an answer');
   assert.match(server, /roleForTask\('agent_step'/, 'agent steps must use task-aware routing');
-  assert.match(source('lib/application-tasks.js'), /roleForTask\('agent_step'/, 'the extension decision loop must use task-aware routing');
-  assert.match(source('lib/advanced-ai-engine.js'), /roleForTask\('answer_inference'\)/);
+  assert.match(tasksSource, /roleForTask\('agent_step'/, 'the extension decision loop must use task-aware routing');
+  assert.match(source('backend/src/modules/ai/services/advanced-ai-engine.js'), /roleForTask\('answer_inference'\)/);
   assert.match(server, /await saveAnswer\(owner\.id, \{/);
   assert.match(server, /await lookupAnswer\(owner\.id, question/);
   assert.doesNotMatch(server, /saveVaultCredential\(domain, \{ email, password/, 'portal passwords are never stored');
@@ -194,7 +196,7 @@ test('resuming a budget-paused application renews its AI allowance instead of re
   assert.ok(renewed.maxTokens >= exhausted.inputTokens + exhausted.outputTokens + 60000);
   assert.ok(renewed.maxCostUsd >= exhausted.costUsd + 0.25);
 
-  const tasks = source('lib/application-tasks.js');
+  const tasks = source('backend/src/modules/applications/services/application-tasks.js');
   assert.match(tasks, /AI budget renewed after your review/, 'the activity log must show the renewed allowance');
 });
 
@@ -210,7 +212,7 @@ test('scraped widget text is never a required question and never blocks a resume
   assert.equal(isNoiseQuestion('Language Hindi Required Language* language'), false);
   assert.equal(isNoiseQuestion('Are you legally authorized to work in the United States?'), false);
 
-  const tasks = source('lib/application-tasks.js');
+  const tasks = source('backend/src/modules/applications/services/application-tasks.js');
   assert.match(tasks, /required: !isNoiseQuestion\(/);
   assert.doesNotMatch(
     tasks,

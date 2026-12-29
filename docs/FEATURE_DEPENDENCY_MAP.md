@@ -1,6 +1,8 @@
 # HAMZOOH Feature Dependency Map
 
-> Keep this map current whenever a module, shared helper, route group or data store changes. Last reviewed: 2026-12-23.
+> Keep this map current whenever a module, shared helper, route group or data store changes. Last reviewed: 2026-12-29.
+
+> **Path note:** Paths below use the pre-modularization `lib/` and `landing-page/src/{pages,components,lib}/` names for historical context. Canonical locations are now `backend/src/modules/<feature>/`, `backend/src/shared/`, and `landing-page/src/features/<feature>/`; legacy `lib/` files are thin re-export shims. See `MODULAR_STRUCTURE.md` for the complete module purpose table and old→new file mapping. The dependency relationships and test mappings on this page still apply.
 
 ## 1. How to read this map
 

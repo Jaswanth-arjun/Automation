@@ -1,6 +1,8 @@
 # HAMZOOH Architecture Analysis
 
-> Last reviewed: 2026-12-23. Companion documents: `FEATURE_DEPENDENCY_MAP.md`, `QA_TESTING.md`, `FEATURE_WORKFLOW.md`, `API_INVENTORY.md`, `TEST_EXECUTION_REPORT.md`, `RISKS_AND_RECOMMENDATIONS.md`.
+> Last reviewed: 2026-12-29. Companion documents: `MODULAR_STRUCTURE.md` (current modular layout, module purposes and moved-file map), `FEATURE_DEPENDENCY_MAP.md`, `QA_TESTING.md`, `FEATURE_WORKFLOW.md`, `API_INVENTORY.md`, `TEST_EXECUTION_REPORT.md`, `RISKS_AND_RECOMMENDATIONS.md`.
+
+> **Structural update (2026-12-29):** `server.js` is now a compact composition root. Backend feature code lives under `backend/src/modules/<feature>/` (`services/`, `routes/`, `index.js`); cross-feature services are under `backend/src/shared/services/` and utilities under `backend/src/shared/utils/`; legacy `lib/` files are compatibility re-export shims. The React app is grouped under `landing-page/src/features/<feature>/` with shared UI in `shared/components/` and shared pure logic in `src/lib/`. The sections below describe the original areas; use **MODULAR_STRUCTURE.md** for canonical paths, module responsibilities and the old→new file mapping. Registered endpoints remain **186** and are generated from the canonical module route files into `API_INVENTORY.md`.
 
 ## 1. System in one view
 
@@ -141,9 +143,11 @@ After this QA change, see `QA_TESTING.md` and `TEST_EXECUTION_REPORT.md`.
 
 ## 6. Architecture rules for future changes
 
-1. Keep `server.js` as the composition root; add new domain logic in `lib/<area>/` modules, not inline in routes.
-2. Route groups with ≥3–5 related endpoints belong in a `lib/**/routes.js` registered from `server.js` (follow `billing/routes.js` and `job-automation-routes.js`).
-3. Do not import `server.js` from `lib/`. Shared logic must live in pure modules; `lib/` must stay cycle-free (`npm run lint` enforces this).
+- **Frontend layout:** feature UI lives under `landing-page/src/features/<feature>/` (`pages/`, `components/`, `services/`, `utils/`, `index.js`); cross-feature UI in `landing-page/src/shared/components/`, shared HTTP in `landing-page/src/shared/lib/httpClient.js`, and cross-stack pure logic in `landing-page/src/lib/`.
+
+1. Keep `server.js` as the composition root; add new domain logic in `backend/src/modules/<feature>/` (services + routes + `index.js`), not inline in routes. Truly reusable cross-feature backend code belongs in `backend/src/shared/services/` or `backend/src/shared/utils/`.
+2. Route groups belong in `backend/src/modules/<feature>/routes/index.js` (or a feature route file) registered from `server.js` via a `register*Routes(app)` function. Add every new route source to `scripts/lint.mjs` and `scripts/api-inventory.mjs`, and regenerate `docs/API_INVENTORY.md`.
+3. Do not import `server.js` from feature or shared modules. Keep `lib/` compatibility shims thin; canonical modules import each other directly. Relative imports must stay resolvable and circular dependencies are forbidden (`npm run lint` enforces this).
 4. Preserve response shapes: JSON errors stay `{ error, code? }`; list endpoints return arrays unless already wrapped. New fields are additive; existing fields are never renamed or removed without a versioned migration.
 5. Data changes are additive and backwards compatible. Read old records defensively (defaults for missing fields) and use atomic writes (`lib/jobs-store.js` pattern) for JSON stores.
 6. No duplicate business logic: reuse `job-import.js`, `company-domain.js`, `jobIdentity.js`, `atsScore.js` rather than re-implementing parsing/scoring.

@@ -71,6 +71,15 @@ Unlike generic autofill extensions, Hamzooh operates with a **strict zero-halluc
 
 ---
 
+## Modular Architecture
+
+The codebase is organized into isolated feature modules without changing the public API, persistence format, auth, environment variables, or UI workflows:
+
+- **Backend:** `server.js` remains the composition root; feature code lives under `backend/src/modules/<feature>/` (`services/`, `routes/`, `index.js`) with shared services in `backend/src/shared/services/`. Existing `lib/` files are compatibility re-export shims.
+- **Frontend:** `landing-page/` remains the frontend root; feature UI lives under `landing-page/src/features/<feature>/`, shared components under `landing-page/src/shared/components/`, shared pure logic under `landing-page/src/lib/`, and the shared HTTP client under `landing-page/src/shared/lib/httpClient.js`.
+- **Documentation:** see [docs/MODULAR_STRUCTURE.md](docs/MODULAR_STRUCTURE.md) for the full structure, per-module purposes, moved-file mapping, import rules and verification commands.
+
+---
 ## 🏗️ Architecture & How It Works
 
 ```
