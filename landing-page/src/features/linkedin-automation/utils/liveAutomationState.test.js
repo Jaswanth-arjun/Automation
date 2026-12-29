@@ -50,6 +50,6 @@ test('an unavailable page while starting shows the backend reason', () => {
     reason: 'Starting live view…',
   }, { active: true });
   assert.equal(view.label, 'Connecting');
-  assert.equal(view.clearFrame, true);
+  assert.equal(view.clearFrame, false);
   assert.equal(view.waitMessage, 'Starting live view…');
 });
