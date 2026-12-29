@@ -15,6 +15,7 @@ import { getSystemChromePath } from '../../../shared/services/chrome-path.js';
 import { LINKEDIN_FEED_URL, inspectLinkedInPage } from './linkedin-session-guard.js';
 import { registrableDomain, sameSiteDomain, siteRootDomain, trustedCompanyDomain } from '../../../shared/services/company-domain.js';
 import { readLinkedInCompanyDomains } from './linkedin-company-domains.js';
+import { companyPageNameCheck } from '../../../shared/services/company-name.js';
 import { cleanCollegeName } from '../../../shared/services/alumni.js';
 
 // Default connection-request note. Kept short, concrete and referral-focused:
@@ -342,22 +343,30 @@ Respond ONLY with valid JSON in this exact structure:
       if (!info || !info.ok) {
         return { ok: false, reason: info?.reason || 'unknown', unclaimed: Boolean(info?.unclaimed) };
       }
-      // Name sanity check: verify page shares a token with expected company names
-      const allExpected = [
-        String(companyName || '').toLowerCase(),
-        String(this.config?.companyName || '').toLowerCase(),
-        String(this.config?.canonicalCompanyName || '').toLowerCase(),
-      ].filter(Boolean);
-      const expectedTokens = [...new Set(allExpected.flatMap((e) => e.split(/[^a-z0-9]+/).filter((t) => t.length >= 2)))];
+      // Name sanity check: the page must show the target company itself, not
+      // a product or branch page (a "Zycus" campaign must not use
+      // "Zycus-iContract").
       const shown = String(info.shownName || '').toLowerCase();
       const rawComp = String(this.config?.companyName || '').toLowerCase();
-      if (expectedTokens.length > 0 && !shown) {
-        return { ok: false, reason: 'company name is not readable on the page' };
-      }
-      const tokenMatch = expectedTokens.length === 0 || !shown || expectedTokens.some((t) => shown.includes(t) || t.includes(shown));
       const aliasMatch = (rawComp === 'ai2' || rawComp.includes('allen')) && (shown.includes('allen') || shown.includes('ai') || shown.includes('ai2'));
-      if (!tokenMatch && !aliasMatch) {
-        return { ok: false, reason: `name mismatch (page shows "${info.shownName}")` };
+      if (!aliasMatch) {
+        const nameCheck = companyPageNameCheck(info.shownName, [
+          companyName,
+          this.config?.companyName,
+          this.config?.canonicalCompanyName,
+        ].filter(Boolean));
+        if (!nameCheck.ok) {
+          if (nameCheck.subBrand) {
+            return {
+              ok: false,
+              subBrand: true,
+              shownName: info.shownName,
+              followers: parseFollowerCount(info.followersText),
+              reason: `${nameCheck.reason} — not the main company page`,
+            };
+          }
+          return { ok: false, reason: nameCheck.reason === 'name mismatch' ? `name mismatch (page shows "${info.shownName}")` : nameCheck.reason };
+        }
       }
       // Same name is not enough: the page must also claim the job's website.
       // "EDMO" (goedmo.com) and several unrelated "EDMO" pages all pass the
@@ -480,11 +489,15 @@ Respond ONLY with valid JSON in this exact structure:
     const rawCandidates = [];
     const cleanKey = cacheKey.replace(/[^a-z0-9]+/g, '');
     const knownPredefinedSlug = KNOWN_COMPANY_SLUGS[cacheKey] || KNOWN_COMPANY_SLUGS[cleanKey];
+    const nameSlugs = this.companySlugCandidates(name);
     if (knownPredefinedSlug) rawCandidates.push(knownPredefinedSlug);
+    // The company's own name slug ("zycus") is probed before AI guesses: an AI
+    // or directory guess can land on a product page ("zycus-icontract").
+    rawCandidates.push(...nameSlugs.slice(0, 1));
     if (aiInfo?.primarySlug) rawCandidates.push(aiInfo.primarySlug);
     if (Array.isArray(aiInfo?.alternateSlugs)) rawCandidates.push(...aiInfo.alternateSlugs);
     if (aiInfo?.fullName) rawCandidates.push(...this.companySlugCandidates(aiInfo.fullName));
-    rawCandidates.push(...this.companySlugCandidates(name));
+    rawCandidates.push(...nameSlugs.slice(1));
     // The website's brand root often is the slug (jobsearch.harman.com → harman,
     // goedmo.com → goedmo). Never use a careers subdomain label like "jobsearch".
     if (this.config.companyDomain) {
@@ -505,6 +518,7 @@ Respond ONLY with valid JSON in this exact structure:
     let best = null; // { slug, followers, shownName }
     let sameBrandBest = null; // { slug, followers, shownName, domain }
     let nameOnlyBest = null; // { slug, followers, shownName }
+    let subBrandBest = null; // { slug, followers, shownName } — last resort only
     const recordFallback = (candSlug, check) => {
       const followers = check.followers || 0;
       if (check.sameBrand) {
@@ -514,6 +528,10 @@ Respond ONLY with valid JSON in this exact structure:
       } else if (check.nameOnly) {
         if (!nameOnlyBest || followers > nameOnlyBest.followers) {
           nameOnlyBest = { slug: candSlug, followers, shownName: check.shownName };
+        }
+      } else if (check.subBrand) {
+        if (!subBrandBest || followers > subBrandBest.followers) {
+          subBrandBest = { slug: candSlug, followers, shownName: check.shownName };
         }
       }
     };
@@ -642,6 +660,11 @@ Respond ONLY with valid JSON in this exact structure:
       const label = `name-matched "${nameOnlyBest.shownName || name}" (website not readable on page)`;
       this.log(`⚠️ Using linkedin.com/company/${nameOnlyBest.slug}/ (${label}).`, 'warning');
       if (useSlug(nameOnlyBest.slug, label, { usePageUrl: false })) return true;
+    }
+    if (subBrandBest && !this.shouldStop) {
+      const label = `product/branch page "${subBrandBest.shownName || name}" — no main company page found`;
+      this.log(`⚠️ Using linkedin.com/company/${subBrandBest.slug}/ (${label}).`, 'warning');
+      if (useSlug(subBrandBest.slug, label, { usePageUrl: false })) return true;
     }
 
     // Step 3: Bulletproof Universal Recruiter Search Fallback

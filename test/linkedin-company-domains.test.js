@@ -40,7 +40,7 @@ test('a failing page read retries once and then reports no domains', async () =>
   assert.equal(calls, 2);
 });
 
-function fakeCompanyPage({ candidates = [], about = {} }) {
+function fakeCompanyPage({ candidates = [], about = {}, headings = {} }) {
   let currentUrl = '';
   return {
     url: () => currentUrl,
@@ -64,6 +64,11 @@ function fakeCompanyPage({ candidates = [], about = {} }) {
         const match = currentUrl.match(/\/company\/([^/]+)\/about/);
         const slug = match ? decodeURIComponent(match[1]) : '';
         return about[`${slug}:id`] || '';
+      }
+      if (source.includes('org-top-card-summary__title')) {
+        const match = currentUrl.match(/\/company\/([^/]+)\/about/);
+        const slug = match ? decodeURIComponent(match[1]) : '';
+        return headings[slug] || '';
       }
       // Heading-readiness check.
       return true;
@@ -156,6 +161,25 @@ test('resolveLinkedInCompanyId ignores an unrelated job-site domain and uses the
   });
   assert.equal(id, '12496');
   assert.equal(outcome.mismatch, false);
+});
+
+test('resolveLinkedInCompanyId skips a product page and uses the main Zycus company page', async () => {
+  const { resolveLinkedInCompanyId } = await import('../lib/tracker-engine.js');
+  const page = fakeCompanyPage({
+    candidates: [
+      { slug: 'zycus-icontract', id: '', matches: true },
+      { slug: 'zycus', id: '', matches: true },
+    ],
+    about: {
+      'zycus-icontract': { hrefs: ['https://www.zycus.com/'], texts: [], jsonUrls: [] },
+      'zycus-icontract:id': '999',
+      zycus: { hrefs: ['https://www.zycus.com/'], texts: [], jsonUrls: [] },
+      'zycus:id': '12496',
+    },
+    headings: { 'zycus-icontract': 'Zycus-iContract', zycus: 'Zycus' },
+  });
+  const id = await resolveLinkedInCompanyId(page, 'Zycus', { companyDomain: 'zycus.com' });
+  assert.equal(id, '12496');
 });
 
 test('resolveLinkedInCompanyId still returns a company id when no domain is required', async () => {
