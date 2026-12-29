@@ -9,6 +9,7 @@ import { fileURLToPath } from 'url';
 import multer from 'multer';
 import { readJobs, writeJobs, normalizeJobLinkKey } from '../services/jobs-store.js';
 import { fetchJobText, publicJobUrl } from '../services/job-page.js';
+import { buildJobDraft, isSingleJobPosting } from '../../../shared/services/job-import.js';
 import { resolveCompanyLogo } from '../../../shared/services/company-logo-resolver.js';
 import { discoverOfficialLinkedInCompany, setManualLinkedInCompanyOverride } from '../../../shared/services/company-linkedin-discovery.js';
 import { linkedInLinkProblem, normalizeLinkedInJobUrl } from '../../linkedin-automation/index.js';
