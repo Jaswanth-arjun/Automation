@@ -1194,6 +1194,86 @@
       "name": "Scalar",
       "enabled": true,
       "addedAt": "2026-12-17T08:59:55.550Z"
+    },
+    {
+      "id": "greenhouse:rubrik",
+      "provider": "greenhouse",
+      "token": "rubrik",
+      "name": "Rubrik",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:greenlandinvestmentmanagement",
+      "provider": "greenhouse",
+      "token": "greenlandinvestmentmanagement",
+      "name": "Greenland Investment Management",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:cloudsek",
+      "provider": "greenhouse",
+      "token": "cloudsek",
+      "name": "CloudSEK",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:instawork",
+      "provider": "greenhouse",
+      "token": "instawork",
+      "name": "Instawork",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:karya",
+      "provider": "greenhouse",
+      "token": "karya",
+      "name": "Karya",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "greenhouse:enterpret",
+      "provider": "greenhouse",
+      "token": "enterpret",
+      "name": "Enterpret",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:interview-kickstart",
+      "provider": "ashby",
+      "token": "interview-kickstart",
+      "name": "Interview Kickstart",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "ashby:rezolv",
+      "provider": "ashby",
+      "token": "rezolv",
+      "name": "Rezolv AI",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "lever:Wayground",
+      "provider": "lever",
+      "token": "Wayground",
+      "name": "Wayground",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
+    },
+    {
+      "id": "lever:oneimpression",
+      "provider": "lever",
+      "token": "oneimpression",
+      "name": "OneImpression",
+      "enabled": true,
+      "addedAt": "2026-12-30T00:00:00.000Z"
     }
   ]
 }

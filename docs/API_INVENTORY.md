@@ -211,13 +211,13 @@ Total registered endpoints: **188**
 
 | Method | Path | Source |
 | --- | --- | --- |
-| GET | `/admin` | backend/src/modules/admin/routes/index.js:39 |
-| POST | `/api/admin/broadcast-batch-mail` | backend/src/modules/admin/routes/index.js:304 |
-| GET | `/api/admin/sent-broadcasts` | backend/src/modules/admin/routes/index.js:300 |
-| GET | `/api/candidates` | backend/src/modules/admin/routes/index.js:258 |
-| DELETE | `/api/candidates/:email` | backend/src/modules/admin/routes/index.js:286 |
-| POST | `/api/candidates/sync` | backend/src/modules/admin/routes/index.js:91 |
-| GET | `/api/dashboard` | backend/src/modules/admin/routes/index.js:44 |
+| GET | `/admin` | backend/src/modules/admin/routes/index.js:40 |
+| POST | `/api/admin/broadcast-batch-mail` | backend/src/modules/admin/routes/index.js:305 |
+| GET | `/api/admin/sent-broadcasts` | backend/src/modules/admin/routes/index.js:301 |
+| GET | `/api/candidates` | backend/src/modules/admin/routes/index.js:259 |
+| DELETE | `/api/candidates/:email` | backend/src/modules/admin/routes/index.js:287 |
+| POST | `/api/candidates/sync` | backend/src/modules/admin/routes/index.js:92 |
+| GET | `/api/dashboard` | backend/src/modules/admin/routes/index.js:45 |
 
 ## AI chat, Copilot & model routes (5)
 

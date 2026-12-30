@@ -8,14 +8,24 @@ import {
   recordDigestRun,
   pruneDigestSends,
   readDigestSends,
+  readPostedSends,
+  getPostedSendRecord,
+  markPostedSent,
+  markPostedFailed,
+  recordPostedDigestRun,
+  prunePostedSends,
 } from './store.js';
 import {
   buildDailyDigest,
+  buildPostedJobsDigest,
   strongMatchThreshold,
+  isFresherJob,
   isJobAvailableOnDay,
+  isUserPostedJob,
+  postedJobTimestampMs,
   latestAvailabilityMs,
 } from './matcher.js';
-import { buildDigestEmail, appBaseUrl, applyFlowUrl } from './email.js';
+import { buildDigestEmail, buildNewlyPostedEmail, appBaseUrl, applyFlowUrl } from './email.js';
 import { resolveSmtpConfig, smtpConfigured, sendMail, publicSmtpStatus } from './mailer.js';
 import {
   resolveDigestTimezone,
@@ -69,7 +79,7 @@ function digestUsers(profiles, userIds = null) {
   return [...users.values()].filter((user) => !filter || filter.has(user.id));
 }
 
-function publicMatch(match, { baseUrl = '', dayKey = '' } = {}) {
+function publicMatch(match, { baseUrl = '', dayKey = '', campaign = 'daily_fresher_digest' } = {}) {
   return {
     jobId: match.jobId,
     role: match.role,
@@ -79,7 +89,7 @@ function publicMatch(match, { baseUrl = '', dayKey = '' } = {}) {
     batchMatch: Boolean(match.batchMatch),
     matchedBatchYears: Array.isArray(match.matchedBatchYears) ? match.matchedBatchYears : [],
     rank: match.rank,
-    applyUrl: applyFlowUrl(match.jobId, { baseUrl, dayKey }),
+    applyUrl: applyFlowUrl(match.jobId, { baseUrl, dayKey, campaign }),
   };
 }
 
@@ -120,7 +130,9 @@ export async function runDailyDigests(options = {}) {
   }
 
   const profiles = readDigestProfiles();
-  const jobs = readJobs();
+  // Daily 8am digest covers jobs collected from the internet (auto feed).
+  // User-added job links are delivered by the separate 3-hourly mail.
+  const jobs = readJobs().filter((job) => !isUserPostedJob(job));
   const users = digestUsers(profiles, userIds);
   const hourCutoff = digestHour();
   const base = appBaseUrl(baseOverride);
@@ -229,6 +241,21 @@ export async function runDailyDigests(options = {}) {
       topN,
       dayKey: dateKey,
     });
+    if (!previewOnly && !updateMode && digest.postedTodayCount === 0) {
+      skipped += 1;
+      results.push({
+        userId: user.id,
+        email: user.email,
+        status: 'skipped',
+        reason: 'no-new-jobs',
+        dateKey,
+        timezone: tz,
+        postedTodayCount: 0,
+        matchedCount: digest.matchedCount,
+        threshold: digest.threshold,
+      });
+      continue;
+    }
     if (updateMode && digest.matchedCount === 0) {
       skipped += 1;
       results.push({
@@ -361,6 +388,258 @@ export async function runDailyDigests(options = {}) {
   return summary;
 }
 
+export function postedDigestIntervalHours() {
+  const raw = Number(process.env.JOB_POSTED_DIGEST_INTERVAL_HOURS ?? 3);
+  if (!Number.isFinite(raw)) return 3;
+  return Math.max(1, Math.min(24, Math.floor(raw)));
+}
+
+export function isNewlyPostedDigestEnabled() {
+  return String(process.env.JOB_POSTED_DIGEST_ENABLED ?? 'true').toLowerCase() !== 'false';
+}
+
+export function postedDigestBucketKey(now = new Date(), timezone = '', intervalHours = postedDigestIntervalHours()) {
+  const tz = resolveDigestTimezone(timezone);
+  const parts = zonedParts(now, tz);
+  const hours = Math.max(1, Math.min(24, Math.floor(Number(intervalHours) || 3)));
+  return `${parts.dayKey}:${Math.floor(parts.hour / hours)}`;
+}
+
+/**
+ * 3-hourly mail for job links added by users. Sends only when at least one
+ * new user-added job exists in the window and has not been delivered yet.
+ * Jobs from the automatic ATS feed never enter this mail.
+ */
+export async function runNewlyPostedDigests(options = {}) {
+  const {
+    now = new Date(),
+    dryRun = false,
+    send = true,
+    force = false,
+    userIds = null,
+    timezone = '',
+    threshold,
+    topN = 5,
+    maxMatches = 25,
+    windowHours,
+    windowStart: windowStartOption = '',
+    appBaseUrl: baseOverride = '',
+    transporter = null,
+    smtpConfig = null,
+    includeHtml = false,
+  } = options;
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const activeThreshold = strongMatchThreshold(threshold);
+  const defaultTimezone = resolveDigestTimezone(timezone);
+  const previewOnly = Boolean(dryRun || send === false);
+  const rawHours = Number(windowHours);
+  const hours = Number.isFinite(rawHours) && rawHours > 0
+    ? Math.max(1, Math.min(24, Math.floor(rawHours)))
+    : postedDigestIntervalHours();
+
+  if (!previewOnly && !transporter && !smtpConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'SMTP_NOT_CONFIGURED',
+      error: 'Email sending is not configured. Add COMPANY_MAIL_PASS (company SMTP) or GMAIL_USER + GMAIL_APP_PASS to .env.',
+      dryRun: previewOnly,
+      posted: 0,
+      sent: 0,
+      skipped: 0,
+      failed: 0,
+      processed: 0,
+      results: [],
+    };
+  }
+
+  const windowEndMs = nowDate.getTime();
+  let windowStartMs = windowStartOption ? new Date(windowStartOption).getTime() : NaN;
+  const defaultSpan = hours * 3600000;
+  if (!Number.isFinite(windowStartMs) || windowStartMs >= windowEndMs || windowEndMs - windowStartMs > 24 * 3600000) {
+    windowStartMs = windowEndMs - defaultSpan;
+  }
+  const windowStartIso = new Date(windowStartMs).toISOString();
+  const windowEndIso = nowDate.toISOString();
+
+  const jobsInWindow = readJobs()
+    .filter((job) => isUserPostedJob(job) && isFresherJob(job))
+    .filter((job) => {
+      const at = postedJobTimestampMs(job);
+      return at >= windowStartMs && at <= windowEndMs;
+    });
+
+  const profiles = readDigestProfiles();
+  const users = digestUsers(profiles, userIds);
+  const base = appBaseUrl(baseOverride);
+  const results = [];
+  let sent = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  for (const user of users) {
+    const record = profiles.users[String(user.id)] || null;
+    const tz = resolveDigestTimezone(record?.timezone || defaultTimezone);
+    if (!EMAIL_RE.test(user.email)) {
+      skipped += 1;
+      results.push({ userId: user.id, email: user.email, status: 'skipped', reason: 'invalid-email' });
+      continue;
+    }
+    const existing = getPostedSendRecord(user.id);
+    const deliveredIds = new Set(
+      Array.isArray(existing?.deliveredJobIds) ? existing.deliveredJobIds.map((id) => String(id)) : [],
+    );
+    const pendingJobs = jobsInWindow.filter((job) => !deliveredIds.has(String(job.id)));
+    if (!pendingJobs.length) {
+      skipped += 1;
+      results.push({
+        userId: user.id,
+        email: user.email,
+        status: 'skipped',
+        reason: jobsInWindow.length ? 'already-sent' : 'no-new-jobs',
+        windowStart: windowStartIso,
+        windowEnd: windowEndIso,
+        postedCount: jobsInWindow.length,
+      });
+      continue;
+    }
+    if (existing?.status === 'failed' && !force && !previewOnly) {
+      const lastAttempt = new Date(existing.lastAttemptAt || 0).getTime();
+      const elapsed = nowDate.getTime() - lastAttempt;
+      if (Number.isFinite(lastAttempt) && elapsed >= 0 && elapsed < retryCooldownMs()) {
+        skipped += 1;
+        results.push({
+          userId: user.id,
+          email: user.email,
+          status: 'skipped',
+          reason: 'retry-cooldown',
+          windowStart: windowStartIso,
+          windowEnd: windowEndIso,
+          lastAttemptAt: existing.lastAttemptAt || '',
+        });
+        continue;
+      }
+    }
+
+    const profile = record?.profile || null;
+    const resume = record?.resume || null;
+    const digest = buildPostedJobsDigest({
+      profile,
+      resume,
+      jobs: pendingJobs,
+      threshold: activeThreshold,
+      topN,
+      maxMatches,
+    });
+    if (!digest.postedCount) {
+      skipped += 1;
+      results.push({
+        userId: user.id,
+        email: user.email,
+        status: 'skipped',
+        reason: 'no-new-jobs',
+        windowStart: windowStartIso,
+        windowEnd: windowEndIso,
+      });
+      continue;
+    }
+    const email = buildNewlyPostedEmail({
+      user,
+      profile: profile || {},
+      digest,
+      now: nowDate,
+      baseUrl: base,
+      timezone: tz,
+      windowHours: hours,
+    });
+    const baseResult = {
+      userId: user.id,
+      email: user.email,
+      timezone: tz,
+      subject: email.subject,
+      postedCount: digest.postedCount,
+      matchedCount: digest.matchedCount,
+      topMatchedCount: email.topMatchedCount,
+      batchMatchCount: digest.batchMatchCount,
+      strongMatchCount: digest.strongMatchCount,
+      threshold: digest.threshold,
+      topMatches: email.topMatches.map((match) => publicMatch(match, { baseUrl: base, campaign: 'newly_posted_jobs' })),
+      remainingMatches: email.remainingMatches.map((match) => publicMatch(match, { baseUrl: base, campaign: 'newly_posted_jobs' })),
+      graduationYears: digest.graduationYears,
+      profileReady: digest.profileReady,
+      missingProfileLabels: digest.missingProfileLabels,
+      profileSynced: Boolean(record?.profile),
+      resumeSynced: Boolean(record?.resume),
+      windowStart: windowStartIso,
+      windowEnd: windowEndIso,
+      windowHours: hours,
+    };
+
+    if (previewOnly) {
+      results.push({
+        ...baseResult,
+        status: 'preview',
+        html: includeHtml ? email.html : undefined,
+        text: includeHtml ? email.text : undefined,
+      });
+      continue;
+    }
+
+    try {
+      const info = await sendMail(
+        { to: user.email, subject: email.subject, text: email.text, html: email.html },
+        { config: smtpConfig || resolveSmtpConfig(), transporter },
+      );
+      markPostedSent(user.id, {
+        email: user.email,
+        timezone: tz,
+        subject: email.subject,
+        messageId: info?.messageId || '',
+        postedCount: digest.postedCount,
+        matchedCount: digest.matchedCount,
+        batchMatchCount: digest.batchMatchCount,
+        strongMatchCount: digest.strongMatchCount,
+        topMatchedCount: email.topMatchedCount,
+        topMatches: email.topMatches,
+        remainingMatches: email.remainingMatches,
+        deliveredJobIds: pendingJobs.map((job) => String(job.id)),
+        windowStart: windowStartIso,
+        windowEnd: windowEndIso,
+        sentAt: nowDate.toISOString(),
+      });
+      sent += 1;
+      results.push({ ...baseResult, status: 'sent', messageId: info?.messageId || '' });
+    } catch (error) {
+      const message = String(error?.message || 'Send failed').slice(0, 300);
+      markPostedFailed(user.id, { email: user.email, timezone: tz, error: message, failedAt: nowDate.toISOString() });
+      failed += 1;
+      results.push({ ...baseResult, status: 'failed', error: message, code: error?.code || '' });
+    }
+  }
+
+  const summary = {
+    ok: failed === 0,
+    dryRun: previewOnly,
+    windowStart: windowStartIso,
+    windowEnd: windowEndIso,
+    windowHours: hours,
+    timezone: defaultTimezone,
+    threshold: activeThreshold,
+    posted: jobsInWindow.length,
+    processed: results.length,
+    sent,
+    skipped,
+    failed,
+    results,
+  };
+  if (!previewOnly) {
+    if (failed > 0) summary.ok = false;
+    recordPostedDigestRun(summary);
+    prunePostedSends({ now: nowDate });
+  }
+  return summary;
+}
+
 export async function previewDigestForUser(userId, options = {}) {
   const summary = await runDailyDigests({
     ...options,
@@ -391,6 +670,13 @@ export function getDigestStatus({ now = new Date(), timezone = '' } = {}) {
     }
   })();
   const todayRecords = Object.values(sends.records || {}).filter((record) => record.dateKey === today);
+  const postedSends = (() => {
+    try {
+      return readPostedSends();
+    } catch {
+      return { records: {}, meta: {} };
+    }
+  })();
   return {
     enabled: isDigestEnabled(),
     smtp: publicSmtpStatus(),
@@ -405,5 +691,10 @@ export function getDigestStatus({ now = new Date(), timezone = '' } = {}) {
       failed: todayRecords.filter((record) => record.status === 'failed').length,
     },
     lastRun: sends.meta?.lastRun || null,
+    newlyPosted: {
+      enabled: isNewlyPostedDigestEnabled(),
+      intervalHours: postedDigestIntervalHours(),
+      lastRun: postedSends.meta?.lastRun || null,
+    },
   };
 }

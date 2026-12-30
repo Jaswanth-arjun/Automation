@@ -6,6 +6,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import nodemailer from 'nodemailer';
 import { gmailMailboxStorage } from '../../../shared/services/request-context.js';
 import { resolveUser } from '../../billing/services/entitlements.js';
 import { listUsers } from '../../billing/services/store.js';

@@ -7,7 +7,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import XLSX from 'xlsx';
 import { discoverCompanyEmployees } from '../../../shared/services/email-discovery.js';
-import { assignMissingEmployeeSnos, employeeMatchesCompany, mergeEmployeeRecords, normalizeCompany, resolveContactCompany } from '../../../shared/services/employee-directory.js';
+import { assignMissingEmployeeSnos, companiesMatch, companyNeedsDiscovery as companyNeedsDiscoveryRule, employeeMatchesCompany, mergeEmployeeRecords, normalizeCompany, resolveContactCompany } from '../../../shared/services/employee-directory.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '../../../../..');

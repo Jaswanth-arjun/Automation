@@ -10,8 +10,12 @@ import {
 import { runDiscoveryPipeline, isPipelineEnabled } from './feed/pipeline.js';
 import {
   runDailyDigests,
+  runNewlyPostedDigests,
   digestHour,
   isDigestEnabled,
+  isNewlyPostedDigestEnabled,
+  postedDigestIntervalHours,
+  postedDigestBucketKey,
 } from '../../job-digest/services/service.js';
 import { resolveDigestTimezone, zonedParts } from '../../job-digest/services/time.js';
 
@@ -71,7 +75,7 @@ function intervalMs() {
 export async function runSchedulerTick(now = new Date()) {
   if (ticking) return { ok: true, skipped: 'tick-in-progress' };
   ticking = true;
-  const summary = { ok: true, collection: null, digest: null };
+  const summary = { ok: true, collection: null, digest: null, postedDigest: null };
   try {
     const tz = resolveDigestTimezone();
     const parts = zonedParts(now, tz);
@@ -187,6 +191,49 @@ export async function runSchedulerTick(now = new Date()) {
       }
     }
 
+    // Every 3 hours, send the separate newly-posted-jobs mail for job links
+    // added by users. No mail is sent when the window has no new user jobs.
+    if (isDigestEnabled() && isNewlyPostedDigestEnabled()) {
+      try {
+        const intervalHours = postedDigestIntervalHours();
+        const bucket = postedDigestBucketKey(now, tz, intervalHours);
+        const latestBefore = readSchedulerState();
+        if (latestBefore.lastPostedDigestBucket !== bucket) {
+          const result = await runNewlyPostedDigests({
+            now,
+            windowHours: intervalHours,
+            windowStart: latestBefore.lastPostedDigestCheckAt || '',
+          });
+          const smtpSkipped = result.code === 'SMTP_NOT_CONFIGURED';
+          summary.postedDigest = {
+            ok: smtpSkipped ? true : Boolean(result.ok),
+            skipped: smtpSkipped ? 'smtp-not-configured' : false,
+            bucket,
+            posted: result.posted || 0,
+            processed: result.processed || 0,
+            sent: result.sent || 0,
+            skippedCount: result.skipped || 0,
+            failed: result.failed || 0,
+            error: smtpSkipped ? '' : result.error || '',
+          };
+          const latest = readSchedulerState();
+          writeSchedulerState({
+            ...latest,
+            lastPostedDigestBucket: bucket,
+            lastPostedDigestCheckAt: new Date(now).toISOString(),
+            lastPostedDigestSent: result.sent || 0,
+            lastPostedDigestFailed: result.failed || 0,
+            lastPostedDigestAt: new Date().toISOString(),
+          });
+        } else {
+          summary.postedDigest = { ok: true, skipped: 'bucket-already-checked', bucket, sent: 0 };
+        }
+      } catch (error) {
+        summary.ok = false;
+        summary.postedDigest = { ok: false, error: String(error?.message || 'Newly posted digest failed').slice(0, 300) };
+      }
+    }
+
     return summary;
   } finally {
     ticking = false;
@@ -221,6 +268,11 @@ export function startJobScheduler() {
           parts.push(result.digest.error
             ? `digest error: ${result.digest.error}`
             : `digest sent ${result.digest.sent || 0}, failed ${result.digest.failed || 0}`);
+        }
+        if (result.postedDigest && !result.postedDigest.skipped) {
+          parts.push(result.postedDigest.error
+            ? `newly posted digest error: ${result.postedDigest.error}`
+            : `newly posted digest sent ${result.postedDigest.sent || 0}, failed ${result.postedDigest.failed || 0}`);
         }
         if (parts.length) console.log(`[job-scheduler] ${parts.join(' | ')}`);
       }

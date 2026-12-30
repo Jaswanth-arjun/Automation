@@ -13,6 +13,7 @@ export function digestDir() {
 
 const profilesPath = () => path.join(digestDir(), 'profiles.json');
 const sendsPath = () => path.join(digestDir(), 'sends.json');
+const postedSendsPath = () => path.join(digestDir(), 'posted-sends.json');
 
 function readJson(file, fallback) {
   try {
@@ -211,6 +212,14 @@ export function deleteUserDigestProfile(userId) {
       removed = true;
     }
   } catch { /* ledger cleanup is best effort */ }
+  try {
+    const posted = readPostedSends();
+    if (Object.prototype.hasOwnProperty.call(posted.records, key)) {
+      delete posted.records[key];
+      writeJsonAtomic(postedSendsPath(), { ...posted, records: posted.records, updatedAt: new Date().toISOString() });
+      removed = true;
+    }
+  } catch { /* ledger cleanup is best effort */ }
   return removed;
 }
 
@@ -315,6 +324,129 @@ export function recordDigestRun(summary) {
   };
   sends.updatedAt = now;
   writeJsonAtomic(sendsPath(), sends);
+}
+
+/* ------------------------------------------------------------------ */
+/* Newly-posted-jobs ledger (3-hourly user-added job links)            */
+/* ------------------------------------------------------------------ */
+
+export function readPostedSends() {
+  const raw = readJson(postedSendsPath(), { version: 1, records: {}, meta: {} });
+  return {
+    version: 1,
+    updatedAt: raw.updatedAt || '',
+    records: raw.records && typeof raw.records === 'object' ? raw.records : {},
+    meta: raw.meta && typeof raw.meta === 'object' ? raw.meta : {},
+  };
+}
+
+export function getPostedSendRecord(userId) {
+  if (!userId) return null;
+  const sends = readPostedSends();
+  return sends.records[String(userId)] || null;
+}
+
+export function markPostedSent(userId, details = {}) {
+  const sends = readPostedSends();
+  const key = String(userId);
+  const previous = sends.records[key] || {};
+  const now = new Date().toISOString();
+  const at = details.sentAt || now;
+  const previousDelivered = Array.isArray(previous.deliveredJobIds)
+    ? previous.deliveredJobIds.map((id) => String(id))
+    : [];
+  const newDelivered = Array.isArray(details.deliveredJobIds)
+    ? details.deliveredJobIds.map((id) => String(id)).filter(Boolean)
+    : [];
+  const record = {
+    ...previous,
+    userId: key,
+    email: cleanText(details.email, 160).toLowerCase(),
+    timezone: details.timezone || '',
+    status: 'sent',
+    subject: cleanText(details.subject, 240),
+    messageId: cleanText(details.messageId, 240),
+    postedCount: Number(details.postedCount) || 0,
+    matchedCount: Number(details.matchedCount) || 0,
+    batchMatchCount: Number(details.batchMatchCount) || 0,
+    strongMatchCount: Number(details.strongMatchCount) || 0,
+    topMatchedCount: Number(details.topMatchedCount) || 0,
+    topMatches: Array.isArray(details.topMatches) ? details.topMatches.slice(0, 10) : [],
+    remainingMatches: Array.isArray(details.remainingMatches) ? details.remainingMatches.slice(0, 30) : [],
+    deliveredJobIds: [...new Set([...previousDelivered, ...newDelivered])].slice(-5000),
+    windowStart: cleanText(details.windowStart, 40),
+    windowEnd: cleanText(details.windowEnd, 40),
+    attempts: (Number(previous.attempts) || 0) + 1,
+    sentAt: at,
+    lastAttemptAt: at,
+    lastError: '',
+  };
+  sends.records[key] = record;
+  sends.updatedAt = now;
+  writeJsonAtomic(postedSendsPath(), sends);
+  return record;
+}
+
+export function markPostedFailed(userId, details = {}) {
+  const sends = readPostedSends();
+  const key = String(userId);
+  const previous = sends.records[key] || {};
+  const now = new Date().toISOString();
+  const at = details.failedAt || now;
+  const record = {
+    ...previous,
+    userId: key,
+    email: cleanText(details.email, 160).toLowerCase(),
+    timezone: details.timezone || '',
+    status: 'failed',
+    attempts: (Number(previous.attempts) || 0) + 1,
+    lastAttemptAt: at,
+    lastError: cleanText(details.error, 400),
+  };
+  sends.records[key] = record;
+  sends.updatedAt = now;
+  writeJsonAtomic(postedSendsPath(), sends);
+  return record;
+}
+
+export function recordPostedDigestRun(summary) {
+  const sends = readPostedSends();
+  const now = new Date().toISOString();
+  sends.meta = {
+    ...sends.meta,
+    lastRun: {
+      at: now,
+      dryRun: Boolean(summary.dryRun),
+      sent: Number(summary.sent) || 0,
+      skipped: Number(summary.skipped) || 0,
+      failed: Number(summary.failed) || 0,
+      processed: Number(summary.processed) || 0,
+      posted: Number(summary.posted) || 0,
+      windowStart: summary.windowStart || '',
+      windowEnd: summary.windowEnd || '',
+      windowHours: Number(summary.windowHours) || 0,
+    },
+  };
+  sends.updatedAt = now;
+  writeJsonAtomic(postedSendsPath(), sends);
+}
+
+export function prunePostedSends({ now = new Date(), days = 45 } = {}) {
+  const sends = readPostedSends();
+  const cutoff = new Date(now).getTime() - Math.max(7, Number(days) || 45) * 86400000;
+  let changed = false;
+  for (const [key, record] of Object.entries(sends.records)) {
+    const at = new Date(record.sentAt || record.lastAttemptAt || 0).getTime();
+    if (Number.isFinite(at) && at < cutoff) {
+      delete sends.records[key];
+      changed = true;
+    }
+  }
+  if (changed) {
+    sends.updatedAt = new Date(now).toISOString();
+    writeJsonAtomic(postedSendsPath(), sends);
+  }
+  return changed;
 }
 
 export function pruneDigestSends({ now = new Date(), days = 45 } = {}) {

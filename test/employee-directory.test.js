@@ -7,6 +7,10 @@ import {
   companyNeedsDiscovery,
   mergeEmployeeRecords,
 } from '../lib/employee-directory.js';
+import {
+  companyNeedsDiscovery as companyNeedsDiscoveryForStoredContacts,
+  parseEmployeesFromText,
+} from '../backend/src/modules/jobs/services/employees.js';
 
 const NOW = Date.parse('2026-11-26T12:00:00.000Z');
 
@@ -86,6 +90,22 @@ test('a generic company word never matches a real company', () => {
   // A short name must not be found inside an unrelated word.
   assert.equal(companiesMatch('zte', 'Zzz Test Company'), false);
   assert.equal(companiesMatch('Getcerta', 'Certa'), true);
+});
+
+test('jobs employee service keeps discovery and company matching wired', () => {
+  // The service wraps the shared discovery rule under an alias and uses the
+  // shared matcher while parsing pasted contact text. Both imports regressed
+  // during the jobs modularization, so exercise them through this entry point.
+  const unseen = `Unseen Test Company ${Date.now()}`;
+  assert.equal(companyNeedsDiscoveryForStoredContacts(unseen, []), true);
+  assert.equal(companyNeedsDiscoveryForStoredContacts('', []), false);
+
+  const rows = parseEmployeesFromText('Jane Doe\nRecruiter | Acme Labs | jane@acmelabs.com', 'Acme Labs');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].email, 'jane@acmelabs.com');
+  assert.equal(rows[0].company, 'Acme Labs');
+  assert.equal(rows[0].name, 'Jane Doe');
+  assert.match(rows[0].role, /Recruiter/i);
 });
 
 test('merging Hunter results never stores the same email twice', () => {

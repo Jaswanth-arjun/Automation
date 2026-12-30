@@ -1020,6 +1020,7 @@ function seedTodayJob(id = 'job_today', overrides = {}) {
     role: 'Software Engineer - Fresher',
     company: 'Acme',
     location: 'Bengaluru, India',
+    source: 'auto',
     postedAt: '2026-12-17T02:30:00.000Z',
     description: 'We are hiring fresher software engineers with React, Node.js, JavaScript, MongoDB, SQL and Git. 0-1 years experience. Bachelor degree 2026 batch.',
     applyLink: `https://example.com/apply/${id}`,
@@ -1028,6 +1029,17 @@ function seedTodayJob(id = 'job_today', overrides = {}) {
     ...overrides,
   });
   jobsStore.writeJobs(jobs);
+}
+
+function seedPostedJob(id = 'job_user', postedAt = '2026-12-17T02:30:00.000Z', overrides = {}) {
+  seedTodayJob(id, {
+    source: undefined,
+    role: 'Frontend Developer - Fresher',
+    company: 'User Posted Co',
+    postedAt,
+    applyLink: `https://example.com/user-posted/${id}`,
+    ...overrides,
+  });
 }
 
 const FAKE_SMTP = {
@@ -1115,6 +1127,7 @@ test('digest live send is idempotent per user/day, supports force and records fa
   assert.equal(outbox.length, 2);
   assert.equal(digestStore.getDigestSendRecord('usr_live', '2026-12-17').attempts, 2);
 
+  seedTodayJob('job_next_day', { postedAt: '2026-12-18T02:30:00.000Z' });
   const nextDay = await digestService.runDailyDigests({
     now: new Date('2026-12-18T04:00:00.000Z'),
     userIds: ['usr_live'],
@@ -1263,6 +1276,125 @@ test('late-approved matching job sends a same-day digest update without duplicat
   assert.equal(outbox.length, 2);
 });
 
+test('daily digest sends no mail when no auto jobs posted today and ignores user-added links', async () => {
+  resetRuntime();
+  setupDigestUser('usr_zero');
+  seedPostedJob('job_user_only');
+  const outbox = [];
+  const transporter = {
+    sendMail: async (message) => {
+      outbox.push(message);
+      return { messageId: `<zero-${outbox.length}@test>` };
+    },
+  };
+  const summary = await digestService.runDailyDigests({
+    now: new Date('2026-12-17T04:00:00.000Z'),
+    userIds: ['usr_zero'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+    respectHour: true,
+  });
+  assert.equal(summary.sent, 0);
+  assert.equal(outbox.length, 0);
+  assert.equal(summary.results[0].status, 'skipped');
+  assert.equal(summary.results[0].reason, 'no-new-jobs');
+  assert.equal(summary.results[0].postedTodayCount, 0);
+  assert.equal(digestStore.getDigestSendRecord('usr_zero', '2026-12-17'), null);
+});
+
+test('user-added job link after the daily digest does not send an immediate daily update mail', async () => {
+  resetRuntime();
+  setupDigestUser('usr_quiet');
+  seedTodayJob('job_auto_am');
+  const outbox = [];
+  const transporter = {
+    sendMail: async (message) => {
+      outbox.push(message);
+      return { messageId: `<quiet-${outbox.length}@test>` };
+    },
+  };
+  const initial = await digestService.runDailyDigests({
+    now: new Date('2026-12-17T04:00:00.000Z'),
+    userIds: ['usr_quiet'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+    respectHour: true,
+  });
+  assert.equal(initial.sent, 1);
+  assert.equal(outbox.length, 1);
+
+  seedPostedJob('job_user_pm', '2026-12-17T05:00:00.000Z');
+  const afterPost = await digestService.runDailyDigests({
+    now: new Date('2026-12-17T05:30:00.000Z'),
+    userIds: ['usr_quiet'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+    respectHour: true,
+  });
+  assert.equal(afterPost.sent, 0);
+  assert.equal(afterPost.results[0].reason, 'already-sent');
+  assert.equal(outbox.length, 1);
+});
+
+test('three-hourly newly posted mail covers only user-added jobs in the window, with new style, and never repeats', async () => {
+  resetRuntime();
+  setupDigestUser('usr_posted');
+  seedTodayJob('job_auto_window', { postedAt: '2026-12-17T03:00:00.000Z' });
+  seedPostedJob('job_user_window', '2026-12-17T03:30:00.000Z');
+  seedPostedJob('job_user_old', '2026-12-16T20:00:00.000Z');
+  const outbox = [];
+  const transporter = {
+    sendMail: async (message) => {
+      outbox.push(message);
+      return { messageId: `<posted-${outbox.length}@test>` };
+    },
+  };
+  const now = new Date('2026-12-17T04:00:00.000Z');
+  const first = await digestService.runNewlyPostedDigests({
+    now,
+    userIds: ['usr_posted'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+  });
+  assert.equal(first.ok, true);
+  assert.equal(first.posted, 1);
+  assert.equal(first.sent, 1);
+  assert.equal(outbox.length, 1);
+  assert.equal(outbox[0].to, 'usr_posted@example.com');
+  assert.equal(outbox[0].subject, 'Newly posted jobs: 1 new job, 1 matched, 1 top matched');
+  assert.match(outbox[0].html, /Newly posted jobs/);
+  assert.match(outbox[0].html, /Matched jobs/);
+  assert.match(outbox[0].html, /Top matched jobs/);
+  assert.match(outbox[0].html, /dashboard\/apply\/job_user_window/);
+  assert.doesNotMatch(outbox[0].html, /dashboard\/apply\/job_user_old/);
+  assert.doesNotMatch(outbox[0].html, /dashboard\/apply\/job_auto_window/);
+  assert.match(outbox[0].text, /Newly posted jobs:/);
+  assert.match(outbox[0].text, /Matched jobs:/);
+  assert.match(outbox[0].text, /Top matched jobs:/);
+  assert.equal(digestStore.getPostedSendRecord('usr_posted').postedCount, 1);
+
+  const repeat = await digestService.runNewlyPostedDigests({
+    now: new Date('2026-12-17T04:10:00.000Z'),
+    userIds: ['usr_posted'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+  });
+  assert.equal(repeat.sent, 0);
+  assert.equal(repeat.results[0].reason, 'already-sent');
+  assert.equal(outbox.length, 1);
+
+  const quiet = await digestService.runNewlyPostedDigests({
+    now: new Date('2026-12-17T08:00:00.000Z'),
+    userIds: ['usr_posted'],
+    transporter,
+    smtpConfig: FAKE_SMTP,
+  });
+  assert.equal(quiet.posted, 0);
+  assert.equal(quiet.sent, 0);
+  assert.equal(quiet.results[0].reason, 'no-new-jobs');
+  assert.equal(outbox.length, 1);
+});
+
 test('digest service reports SMTP_NOT_CONFIGURED instead of pretending to send', async () => {
   resetRuntime();
   setupDigestUser('usr_no_smtp');
@@ -1280,6 +1412,7 @@ test('digest service reports SMTP_NOT_CONFIGURED instead of pretending to send',
 test('digest service honours respectHour without writing duplicate records', async () => {
   resetRuntime();
   setupDigestUser('usr_hour');
+  seedTodayJob('job_hour');
   const transporter = { sendMail: async () => ({ messageId: '<m@test>' }) };
   const early = await digestService.runDailyDigests({
     now: new Date('2026-12-17T01:00:00.000Z'), // 06:30 IST, before 08:00

@@ -184,6 +184,72 @@ export function isPostedOnDay(job, dayKey, timeZone) {
   return isJobAvailableOnDay(job, dayKey, timeZone);
 }
 
+/** Jobs added manually through the user-facing job link flow (not the ATS feed). */
+export function isUserPostedJob(job) {
+  if (!job || typeof job !== 'object') return false;
+  return job.source !== 'auto';
+}
+
+export function postedJobTimestampMs(job) {
+  const times = [job?.postedAt, job?.createdAt]
+    .map((value) => (value ? new Date(value).getTime() : NaN))
+    .filter((value) => Number.isFinite(value));
+  return times.length ? Math.max(...times) : 0;
+}
+
+/**
+ * Build the three-hourly newly-posted-jobs digest from user-added job links.
+ * It reuses the exact same profile/batch scoring and ranking as the daily one.
+ */
+export function buildPostedJobsDigest({
+  profile = null,
+  resume = null,
+  jobs = [],
+  threshold,
+  topN = 5,
+  maxMatches = 25,
+} = {}) {
+  const activeThreshold = strongMatchThreshold(threshold);
+  const postedJobs = (Array.isArray(jobs) ? jobs : [])
+    .filter((job) => job && job.id && isUserPostedJob(job) && isFresherJob(job));
+  const matching = scoreJobsForDigest(profile, resume, postedJobs, {
+    threshold: activeThreshold,
+    topN,
+    maxMatches,
+  });
+  let profileReady = false;
+  let missingProfileLabels = [];
+  try {
+    const readiness = getProfileReadiness(profile, resume);
+    profileReady = Boolean(readiness.ready);
+    missingProfileLabels = readiness.missingLabels || [];
+  } catch {
+    profileReady = false;
+  }
+  return {
+    threshold: activeThreshold,
+    postedCount: postedJobs.length,
+    newJobs: postedJobs.map((job) => ({
+      jobId: String(job.id || ''),
+      role: job.role || job.title || 'Fresher role',
+      company: job.company || '',
+      location: job.filters?.location || job.location || '',
+      applyLink: job.applyLink || '',
+      postedAt: job.postedAt || job.createdAt || '',
+    })),
+    matchedCount: matching.rankedMatches.length,
+    batchMatchCount: matching.batchMatchCount,
+    strongMatchCount: matching.strongMatches.length,
+    topMatches: matching.topMatches,
+    remainingMatches: matching.remainingMatches,
+    matchedJobIds: matching.matchedJobIds,
+    graduationYears: extractProfileGraduationYears(profile || {}),
+    profileReady,
+    missingProfileLabels,
+    scoredCount: matching.scored.length,
+  };
+}
+
 /**
  * Build one user's daily digest numbers from all jobs in the store. Only jobs
  * that are eligible for the user's profile + passed-out/upcoming batch are
