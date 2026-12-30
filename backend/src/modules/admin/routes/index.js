@@ -38,7 +38,7 @@ export function registerAdminRoutes(app) {
   registerAdminAccess(app);
   // ─── Admin Dashboard Route ───
   app.get('/admin', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+    res.sendFile(path.join(ROOT_DIR, 'public', 'admin.html'));
   });
 
 
