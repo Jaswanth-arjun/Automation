@@ -965,9 +965,20 @@ export async function resolveLinkedInCompanyId(page, companyName, {
   if (rawWantedDomain && !wantedDomain) {
     console.warn(`[RAG Live Search] Ignoring website "${rawWantedDomain}" for "${companyName}" — it does not look like the company's own domain.`);
   }
+  const companyPageSlugFromUrl = (value) => {
+    const match = String(value || '').match(/\/company\/([^/?#]+)/i);
+    if (!match) return '';
+    let slug = match[1];
+    try { slug = decodeURIComponent(slug); } catch { /* keep raw */ }
+    slug = slug.toLowerCase().trim();
+    return /^[a-z0-9][a-z0-9-]*$/.test(slug) ? slug : '';
+  };
   const finish = (id, extra = {}) => {
+    const slug = String(extra.slug || '').trim().toLowerCase();
     const outcome = {
       id: String(id || ''),
+      slug,
+      linkedinCompanyUrl: slug ? `https://www.linkedin.com/company/${slug}/` : '',
       websiteConfirmed: Boolean(extra.websiteConfirmed),
       mismatch: Boolean(extra.mismatch),
     };
@@ -1181,25 +1192,26 @@ export async function resolveLinkedInCompanyId(page, companyName, {
     try {
       report(`Checking the likely LinkedIn page ${label}…`);
       await gotoCompanyAbout(identifier, maxNavMs);
+      const landedSlug = companyPageSlugFromUrl(page.url()) || String(identifier || '').toLowerCase();
       const check = await inspectOpenCompanyPage();
       if (!check.id) return null;
       // A product/branch page is never the main company page; keep it only as
       // a last-resort fallback while the real page is looked up.
-      if (check.subBrand && !trustedSlug) return { id: check.id, subBrand: true };
+      if (check.subBrand && !trustedSlug) return { id: check.id, slug: landedSlug, subBrand: true };
       if (wantedDomain && !check.siteMatched) {
         if (check.sameBrand) {
           // Same brand label on another TLD (e.g. ritual.net vs ritual.global):
           // keep as fallback while still preferring an exact domain match.
-          return { id: check.id, websiteConfirmed: false, sameBrand: true };
+          return { id: check.id, slug: landedSlug, websiteConfirmed: false, sameBrand: true };
         }
         // A page that clearly lists a different website is another company.
         if (check.domains.length > 0) return { mismatch: true };
         // The page name matched, but LinkedIn did not show a website to
         // confirm it. Keep it as a fallback while other pages are checked.
-        return { id: check.id, websiteConfirmed: false, nameOnly: true };
+        return { id: check.id, slug: landedSlug, websiteConfirmed: false, nameOnly: true };
       }
       report(`Confirmed the LinkedIn company page for ${companyName}.`);
-      return { id: check.id, websiteConfirmed: true };
+      return { id: check.id, slug: landedSlug, websiteConfirmed: true };
     } catch (err) {
       console.warn(`[RAG Live Search] Could not inspect company page /company/${identifier}/: ${err?.message || err}`);
       return null;
@@ -1207,20 +1219,32 @@ export async function resolveLinkedInCompanyId(page, companyName, {
   };
 
   let sameBrandId = '';
+  let sameBrandSlug = '';
   let nameOnlyId = '';
+  let nameOnlySlug = '';
   let subBrandId = '';
+  let subBrandSlug = '';
   let sawMismatch = false;
   const handleCandidate = (result) => {
     if (!result) return '';
     if (result.id && result.subBrand) {
-      if (!subBrandId) subBrandId = result.id;
+      if (!subBrandId) {
+        subBrandId = result.id;
+        subBrandSlug = result.slug || '';
+      }
       return '';
     }
     if (result.id && !result.nameOnly && !result.sameBrand) {
-      return finish(result.id, { websiteConfirmed: result.websiteConfirmed });
+      return finish(result.id, { websiteConfirmed: result.websiteConfirmed, slug: result.slug || '' });
     }
-    if (result.id && result.sameBrand && !sameBrandId) sameBrandId = result.id;
-    if (result.id && result.nameOnly && !nameOnlyId) nameOnlyId = result.id;
+    if (result.id && result.sameBrand && !sameBrandId) {
+      sameBrandId = result.id;
+      sameBrandSlug = result.slug || '';
+    }
+    if (result.id && result.nameOnly && !nameOnlyId) {
+      nameOnlyId = result.id;
+      nameOnlySlug = result.slug || '';
+    }
     if (result.mismatch) sawMismatch = true;
     return '';
   };
@@ -1229,9 +1253,13 @@ export async function resolveLinkedInCompanyId(page, companyName, {
     if (slug) {
       // An explicit LinkedIn link from the user is trusted as given.
       const direct = await tryCompanySlug(slug[1], `linkedin.com/company/${slug[1]}`, 25000, true);
-      if (direct?.id && !direct.nameOnly && !direct.sameBrand) return finish(direct.id, { websiteConfirmed: direct.websiteConfirmed });
-      if (direct?.id && direct.sameBrand) return finish(direct.id, { websiteConfirmed: false });
-      if (direct?.id) nameOnlyId = direct.id;
+      const directSlug = direct?.slug || String(slug[1] || '').toLowerCase();
+      if (direct?.id && !direct.nameOnly && !direct.sameBrand) return finish(direct.id, { websiteConfirmed: direct.websiteConfirmed, slug: directSlug });
+      if (direct?.id && direct.sameBrand) return finish(direct.id, { websiteConfirmed: false, slug: directSlug });
+      if (direct?.id) {
+        nameOnlyId = direct.id;
+        nameOnlySlug = directSlug;
+      }
       return finish('', { mismatch: direct?.mismatch === true });
     }
 
@@ -1252,11 +1280,11 @@ export async function resolveLinkedInCompanyId(page, companyName, {
     if (stopped() || expired()) {
       if (sameBrandId) {
         report(`Using the matching-brand LinkedIn company page for "${companyName}" (alternate domain for ${wantedDomain}).`);
-        return finish(sameBrandId, { websiteConfirmed: false });
+        return finish(sameBrandId, { websiteConfirmed: false, slug: sameBrandSlug });
       }
       if (nameOnlyId) {
         report(`Using the name-matched LinkedIn company page for "${companyName}" — its website could not be read to confirm ${wantedDomain}.`);
-        return finish(nameOnlyId, { websiteConfirmed: false });
+        return finish(nameOnlyId, { websiteConfirmed: false, slug: nameOnlySlug });
       }
       return finish('', { mismatch: sawMismatch });
     }
@@ -1374,7 +1402,10 @@ export async function resolveLinkedInCompanyId(page, companyName, {
         const check = await inspectOpenCompanyPage({ candidateId: candidate.id || '' });
         if (!check.id) continue;
         if (check.subBrand) {
-          if (!subBrandId) subBrandId = check.id;
+          if (!subBrandId) {
+            subBrandId = check.id;
+            subBrandSlug = candidate.slug;
+          }
           const skipped = `Skipped company page /company/${candidate.slug}/: it is a product or branch page (shows "${check.shownName || candidate.slug}"), not ${companyName}`;
           console.log(`[RAG Live Search] ${skipped}`);
           report(skipped);
@@ -1382,7 +1413,10 @@ export async function resolveLinkedInCompanyId(page, companyName, {
         }
         if (wantedDomain && !check.siteMatched) {
           if (check.sameBrand) {
-            if (!sameBrandId) sameBrandId = check.id;
+            if (!sameBrandId) {
+              sameBrandId = check.id;
+              sameBrandSlug = candidate.slug;
+            }
             continue;
           }
           if (check.domains.length > 0) {
@@ -1391,11 +1425,15 @@ export async function resolveLinkedInCompanyId(page, companyName, {
           }
           // Name matched, website not shown: keep as fallback and keep looking
           // for a page that lists the job posting's website.
-          if (!nameOnlyId) nameOnlyId = check.id;
+          if (!nameOnlyId) {
+            nameOnlyId = check.id;
+            nameOnlySlug = candidate.slug;
+          }
           continue;
         }
+        const confirmedSlug = companyPageSlugFromUrl(page.url()) || candidate.slug;
         report(`Confirmed the LinkedIn company page for ${companyName}.`);
-        return finish(check.id, { websiteConfirmed: true });
+        return finish(check.id, { websiteConfirmed: true, slug: confirmedSlug });
       } catch (err) {
         console.warn(`[RAG Live Search] Could not inspect company page /company/${candidate.slug}/: ${err?.message || err}`);
       }
@@ -1408,7 +1446,7 @@ export async function resolveLinkedInCompanyId(page, companyName, {
   if (sameBrandId) {
     report(`Using the matching-brand LinkedIn company page for "${companyName}" (alternate domain for ${wantedDomain}).`);
     console.warn(`[RAG Live Search] Exact domain ${wantedDomain} was not found, using same-brand page id ${sameBrandId} as fallback.`);
-    return finish(sameBrandId, { websiteConfirmed: false });
+    return finish(sameBrandId, { websiteConfirmed: false, slug: sameBrandSlug });
   }
   if (nameOnlyId) {
     // A name-matched LinkedIn page is still usable when its website field is
@@ -1416,14 +1454,14 @@ export async function resolveLinkedInCompanyId(page, companyName, {
     // stuck on an error that repeating did not fix.
     report(`Using the name-matched LinkedIn company page for "${companyName}" — its website could not be read to confirm ${wantedDomain}.`);
     console.warn(`[RAG Live Search] Company page name matched "${companyName}", but no website was readable; using id ${nameOnlyId} as fallback.`);
-    return finish(nameOnlyId, { websiteConfirmed: false });
+    return finish(nameOnlyId, { websiteConfirmed: false, slug: nameOnlySlug });
   }
   if (subBrandId) {
     // Last resort: only product/branch pages were found. They still belong to
     // the same company, so they are better than failing the campaign.
     report(`Using the LinkedIn page for "${companyName}" that was found — it is a product or branch page of the company.`);
     console.warn(`[RAG Live Search] Only a product/branch page of "${companyName}" was found; using id ${subBrandId} as fallback.`);
-    return finish(subBrandId, { websiteConfirmed: false });
+    return finish(subBrandId, { websiteConfirmed: false, slug: subBrandSlug });
   }
   if (expired()) {
     report(`LinkedIn company check timed out after ${Math.round(budget / 1000)}s; no page was confirmed.`);
@@ -1875,6 +1913,9 @@ export async function runLiveSearchInBrowser(browser, keyword, options = {}) {
       // itself already proves every card currently works at the target company.
       companyFacetApplied: facetApplied,
       companyId: companyId || '',
+      companySlug: companyResolution?.slug || String(options.companySlug || '').trim().toLowerCase(),
+      linkedinCompanyUrl: companyResolution?.linkedinCompanyUrl
+        || String(options.linkedinCompanyUrl || '').trim(),
       error: (filteredResults.length === 0 && !noResultsOnPage && facetApplied)
         ? 'Search page loaded but no readable result cards found (LinkedIn may be rate-limiting concurrent automation).'
         : null,
@@ -2228,6 +2269,9 @@ async function runLiveAlumniSearchInBrowser(browser, companyName, collegeName, o
     return {
       results,
       companyId: companyId || '',
+      companySlug: companyResolution?.slug || String(options.companySlug || '').trim().toLowerCase(),
+      linkedinCompanyUrl: companyResolution?.linkedinCompanyUrl
+        || String(options.linkedinCompanyUrl || '').trim(),
       schoolId: schoolId || '',
       companyFacetApplied,
       pastCompanyFacetApplied,

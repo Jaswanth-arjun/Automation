@@ -168,3 +168,29 @@ test('Inheritx slug candidates include LinkedIn suffix variants', async () => {
   assert.ok(botSlugs.includes('inheritx-solutions'));
   assert.ok(botSlugs.includes('inheritx-solutions-pvt-ltd'));
 });
+
+test('Stage 2 bot uses the saved company page id/URL and does not search the company again', async () => {
+  const { LinkedInBotEngine } = await import('../lib/bot-engine.js');
+  const withUrl = new LinkedInBotEngine({
+    company: 'Genpact India Pvt. Ltd.',
+    companyDomain: 'genpact.com',
+    linkedinCompanyUrl: 'https://www.linkedin.com/company/genpact/',
+  });
+  assert.equal(withUrl.config.companyUrlProvided, true);
+  assert.equal(withUrl.config.basePeopleUrl, 'https://www.linkedin.com/company/genpact/people/');
+  let aiCalled = false;
+  let pageOpened = 0;
+  withUrl.resolveCanonicalCompany = async () => { aiCalled = true; return null; };
+  const fakePage = { async goto() { pageOpened += 1; } };
+  assert.equal(await withUrl.resolveCompanyPeopleUrl(fakePage), true);
+  assert.equal(aiCalled, false, 'AI company lookup must be skipped when the page is already saved');
+  assert.equal(pageOpened, 0, 'company/directory pages must not be opened again');
+
+  const withId = new LinkedInBotEngine({
+    company: 'Google',
+    companyDomain: 'google.com',
+    companyId: '1441',
+  });
+  assert.equal(withId.config.companyUrlProvided, true);
+  assert.equal(withId.config.basePeopleUrl, 'https://www.linkedin.com/company/1441/people/');
+});

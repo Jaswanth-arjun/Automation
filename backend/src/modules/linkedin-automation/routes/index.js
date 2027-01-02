@@ -987,6 +987,54 @@ export function registerLinkedInRoutes(app) {
     res.json({ campaign: campaignStore.get(campaign.id) });
   });
 
+  // Skip the person currently being processed; the running automation keeps
+  // going with the next candidate (works in Stage 1, alumni step and Stage 2).
+  app.post('/api/campaigns/:id/skip-user', async (req, res) => {
+    const campaign = ownedCampaign(req, res);
+    if (!campaign) return res.status(404).json({ error: 'Campaign not found.' });
+    const engine = liveEngineFor(campaign.id);
+    if (!engine || !engine.isRunning) {
+      return res.status(400).json({ error: 'The campaign is not running, so there is no current user to skip.' });
+    }
+    const result = await engine.skipCurrentUser();
+    if (!result?.ok) {
+      return res.status(400).json({ error: result?.error || 'Could not skip the current user.' });
+    }
+    const updated = campaignStore.get(campaign.id);
+    broadcastCampaign(updated);
+    res.json({ campaign: updated, message: result.message || 'Skipping the current user.' });
+  });
+
+  // Finish the current stage early and continue with the next stage. Stage 2
+  // is the final stage and can never be skipped.
+  app.post('/api/campaigns/:id/skip-stage', async (req, res) => {
+    const campaign = ownedCampaign(req, res);
+    if (!campaign) return res.status(404).json({ error: 'Campaign not found.' });
+    if (
+      campaign.stage === 'stage2_invites'
+      || campaign.stage === 'done'
+      || campaign.stats?.stage2Complete === true
+      || ['completed', 'partially_completed', 'failed'].includes(campaign.status)
+    ) {
+      return res.status(409).json({ error: 'The final stage cannot be skipped.' });
+    }
+    const engine = liveEngineFor(campaign.id);
+    if (!engine || !engine.isRunning) {
+      return res.status(400).json({ error: 'The campaign is not running, so there is no stage to skip.' });
+    }
+    if (engine.currentStage === 'stage2_invites') {
+      return res.status(409).json({ error: 'The final stage cannot be skipped.' });
+    }
+    const result = await engine.skipCurrentStage();
+    if (!result?.ok) {
+      const status = /final stage/i.test(result?.error || '') ? 409 : 400;
+      return res.status(status).json({ error: result?.error || 'Could not skip the current stage.' });
+    }
+    const updated = campaignStore.get(campaign.id);
+    broadcastCampaign(updated);
+    res.json({ campaign: updated, message: result.message || 'Skipping the current stage.' });
+  });
+
   app.post('/api/campaigns/:id/stop', async (req, res) => {
     const campaign = ownedCampaign(req, res);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found.' });

@@ -10,6 +10,7 @@ import {
   buildAlumniSearchUrls,
   buildAlumniNote,
   alumniNoteMentionsCollege,
+  MAX_LINKEDIN_NOTE_LENGTH,
 } from '../lib/alumni.js';
 
 const SVCE = 'Sri Venkateswara College of Engineering';
@@ -170,7 +171,8 @@ test('alumni search can also use LinkedIn Past company facet for former employee
   assert.equal(params.get('currentCompany'), null);
 });
 
-test('buildAlumniNote writes a personalised same-college note under 300 chars', () => {
+test('buildAlumniNote writes a personalised same-college note within LinkedIn free note limit', () => {
+  assert.equal(MAX_LINKEDIN_NOTE_LENGTH, 200);
   const note = buildAlumniNote({
     name: 'Ravi Kumar',
     collegeName: SVCE,
@@ -180,7 +182,7 @@ test('buildAlumniNote writes a personalised same-college note under 300 chars', 
     role: 'Software Engineer',
     company: 'Harman International',
   });
-  assert.ok(note.length <= 300, `note length ${note.length}`);
+  assert.ok(note.length <= MAX_LINKEDIN_NOTE_LENGTH, `note length ${note.length}`);
   assert.match(note, /^Hi Ravi,/);
   assert.match(note, /Asha Rao/);
   assert.match(note, /2027 CSE/);
@@ -201,7 +203,7 @@ test('buildAlumniNote writes a personalised same-college note under 300 chars', 
     role: 'Senior Software Development Engineer Intern',
     company: 'Harman International Industries Incorporated',
   });
-  assert.ok(longNote.length <= 300, `long note length ${longNote.length}`);
+  assert.ok(longNote.length <= MAX_LINKEDIN_NOTE_LENGTH, `long note length ${longNote.length}`);
   assert.match(longNote, /[.!]$/);
   assert.match(longNote, /also from/);
   assert.doesNotMatch(longNote, /[\u2014\u2013]/i, 'no em/en dash mojibake');
@@ -219,7 +221,24 @@ test('buildAlumniNote writes a personalised same-college note under 300 chars', 
     role: 'Software Engineer',
     company: 'Harman',
   });
-  assert.ok(bare.length <= 300);
+  assert.ok(bare.length <= MAX_LINKEDIN_NOTE_LENGTH);
   assert.match(bare, /also from N\.B\.K\.R\. Institute of Science and Technology\./);
   assert.equal(alumniNoteMentionsCollege(bare, 'N.B.K.R. Institute of Science and Technology'), true);
+
+  // Exact alumni from the failing screenshot: name, sender, year and college
+  // must all survive inside the 200-char free-account field limit.
+  const screenshotNote = buildAlumniNote({
+    name: 'Sravan Kumar Doniparthi',
+    collegeName: 'N.B.K.R. Institute of Science and Technology',
+    senderName: 'NELLURU JASWANTH',
+    senderYear: '2027',
+    role: 'Software Engineer',
+    company: 'Genpact',
+  });
+  assert.ok(screenshotNote.length <= MAX_LINKEDIN_NOTE_LENGTH, `screenshot note length ${screenshotNote.length}`);
+  assert.match(screenshotNote, /^Hi Sravan,/);
+  assert.match(screenshotNote, /NELLURU JASWANTH/);
+  assert.match(screenshotNote, /also from N\.B\.K\.R\. Institute of Science and Technology/);
+  assert.match(screenshotNote, /Software Engineer/);
+  assert.match(screenshotNote, /Genpact/);
 });

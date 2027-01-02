@@ -8,8 +8,10 @@ import {
   Loader2,
   Pause,
   Play,
+  SkipForward,
   Square,
   UserCheck,
+  UserMinus,
   Users,
 } from 'lucide-react';
 import { api } from '../../../lib/api';
@@ -284,6 +286,8 @@ export default function CampaignStatus({
         pause: api.pauseCampaign,
         resume: api.resumeCampaign,
         stop: api.stopCampaign,
+        skipUser: api.skipCampaignUser,
+        skipStage: api.skipCampaignStage,
       }[action];
       // A resumed run stays headless and is watched in the dashboard mirror.
       const res = action === 'resume' && typeof watchLive === 'boolean'
@@ -291,7 +295,14 @@ export default function CampaignStatus({
         : await handler(campaign.id);
       if (res?.campaign) setCampaign(res.campaign);
     } catch (err) {
-      setError(err.message || `Could not ${action} the campaign.`);
+      const labels = {
+        pause: 'pause',
+        resume: 'resume',
+        stop: 'stop',
+        skipUser: 'skip the current user for',
+        skipStage: 'skip this stage for',
+      };
+      setError(err.message || `Could not ${labels[action] || action} the campaign.`);
     } finally {
       setBusy('');
     }
@@ -381,6 +392,14 @@ export default function CampaignStatus({
   const meta = STATUS_META[campaign?.status] || STATUS_META.queued;
   const isActive = campaign && ACTIVE_STATUSES.includes(campaign.status);
   const isFinished = campaign && ['completed', 'partially_completed', 'failed'].includes(campaign.status);
+  // Stage 2 (and a finished campaign) is final: Skip this Stage must stay disabled.
+  const isFinalStage = Boolean(campaign && (
+    campaign.stage === 'stage2_invites'
+    || campaign.stage === 'done'
+    || stats.stage2Complete === true
+    || isFinished
+  ));
+  const isPaused = campaign?.status === 'paused';
 
   const people = useMemo(() => {
     const list = Array.isArray(campaign?.people) ? campaign.people : [];
@@ -591,6 +610,30 @@ export default function CampaignStatus({
         {(campaign.status === 'paused' || campaign.status === 'needs_attention' || campaign.status === 'partially_completed' || campaign.status === 'failed') && (
           <button type="button" className="cst-btn is-primary" onClick={() => act('resume')} disabled={Boolean(busy)}>
             {busy === 'resume' ? <Loader2 className="spin" size={13} /> : <Play size={13} />} Resume
+          </button>
+        )}
+        {isActive && (
+          <button
+            type="button"
+            className="cst-btn"
+            onClick={() => act('skipUser')}
+            disabled={Boolean(busy) || isPaused}
+            title={isPaused ? 'Resume the campaign before skipping the current user.' : 'Skip the current person and continue with the next'}
+          >
+            {busy === 'skipUser' ? <Loader2 className="spin" size={13} /> : <UserMinus size={13} />} Skip User
+          </button>
+        )}
+        {isActive && (
+          <button
+            type="button"
+            className="cst-btn"
+            onClick={() => act('skipStage')}
+            disabled={Boolean(busy) || isPaused || isFinalStage}
+            title={isFinalStage
+              ? 'Stage 2 is the final stage and cannot be skipped.'
+              : (isPaused ? 'Resume the campaign before skipping this stage.' : 'Skip the current stage and move to the next')}
+          >
+            {busy === 'skipStage' ? <Loader2 className="spin" size={13} /> : <SkipForward size={13} />} Skip this Stage
           </button>
         )}
         {isActive && (

@@ -16,7 +16,155 @@ import { LINKEDIN_FEED_URL, inspectLinkedInPage } from './linkedin-session-guard
 import { registrableDomain, sameSiteDomain, siteRootDomain, trustedCompanyDomain } from '../../../shared/services/company-domain.js';
 import { readLinkedInCompanyDomains } from './linkedin-company-domains.js';
 import { companyPageNameCheck } from '../../../shared/services/company-name.js';
-import { cleanCollegeName } from '../../../shared/services/alumni.js';
+import { cleanCollegeName, MAX_LINKEDIN_NOTE_LENGTH } from '../../../shared/services/alumni.js';
+
+// Page-side DOM helpers shared by the invitation flow. LinkedIn renders the
+// profile More menu and the invite dialog through an open shadow DOM
+// ("interop") layer and, on some accounts, a native <dialog open> without a
+// role. Plain document.querySelector misses those, which made the custom-
+// invite fast path and the 3-dots fallback both report "not found".
+const INVITE_DOM_HELPERS = String.raw`
+function __liVisible(el, minW, minH) {
+  if (!el || !el.getClientRects || !el.getClientRects().length) return false;
+  try {
+    const view = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+    const s = view.getComputedStyle(el);
+    if (s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0') return false;
+    const r = el.getBoundingClientRect();
+    return r.width > (minW == null ? 1 : minW) && r.height > (minH == null ? 1 : minH);
+  } catch {
+    return false;
+  }
+}
+function __liRoots(root) {
+  const roots = [];
+  const seen = new Set();
+  const visit = (r) => {
+    if (!r || seen.has(r)) return;
+    seen.add(r);
+    roots.push(r);
+    let nodes = [];
+    try { nodes = r.querySelectorAll('*'); } catch { return; }
+    for (const el of nodes) {
+      if (el.shadowRoot) visit(el.shadowRoot);
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+        try { if (el.contentDocument) visit(el.contentDocument); } catch {}
+      }
+    }
+  };
+  visit(root || document);
+  return roots;
+}
+function __liQueryAll(selector, root) {
+  const out = [];
+  for (const r of __liRoots(root || document)) {
+    try { out.push(...r.querySelectorAll(selector)); } catch {}
+  }
+  return out;
+}
+function __liTopPoint(el) {
+  const r = el.getBoundingClientRect();
+  let x = r.left + r.width / 2;
+  let y = r.top + r.height / 2;
+  let doc = el.ownerDocument;
+  while (doc && doc.defaultView && doc.defaultView !== window) {
+    let frame = null;
+    try { frame = doc.defaultView.frameElement; } catch {}
+    if (!frame) break;
+    const fr = frame.getBoundingClientRect();
+    x += fr.left;
+    y += fr.top;
+    doc = frame.ownerDocument;
+  }
+  return { x, y };
+}
+function __liCenter(el) {
+  if (!el) return null;
+  try { el.scrollIntoView({ behavior: 'instant', block: 'center' }); } catch {}
+  return __liTopPoint(el);
+}
+function __liClassText(el) {
+  return String((el && el.getAttribute && el.getAttribute('class')) || '');
+}
+function __liIsMessaging(el) {
+  try {
+    // Deliberately avoid broad "message" class/label checks: the invite note
+    // field itself can be labelled with "message", and wrongly excluding the
+    // invite dialog was one reason the modal was never detected.
+    if (/msg-overlay|msg-form|msg-convo|messaging-overlay/i.test(__liClassText(el))) return true;
+    if (el.querySelector && el.querySelector('.msg-overlay, .msg-form, .msg-convo-wrapper')) return true;
+    if (el.querySelector && el.querySelector('a[href*="/messaging/"]')) return true;
+    const composers = el.querySelectorAll ? el.querySelectorAll('div[contenteditable="true"], div[role="textbox"][contenteditable="true"]') : [];
+    for (const c of composers) {
+      const label = ((c.getAttribute('aria-label') || '') + ' ' + (c.getAttribute('placeholder') || '')).toLowerCase();
+      if (/compose|write a message|new message/.test(label)) return true;
+    }
+  } catch {}
+  return false;
+}
+const __LI_DIALOG_SELECTOR = ['dialog[open]', '.artdeco-modal', '[role="dialog"]', '[role="alertdialog"]', '[aria-modal="true"]', '[data-test-modal]'].join(', ');
+const __LI_NOTE_SELECTOR = ['textarea', '#custom-message', '[name="message"]', 'div[contenteditable="true"]', '.send-invite__custom-message'].join(', ');
+function __liDialogsRaw() {
+  const all = __liQueryAll(__LI_DIALOG_SELECTOR).filter((el) => __liVisible(el, 1, 1) && !__liIsMessaging(el));
+  return all.filter((el) => !all.some((outer) => outer !== el && outer.contains(el)));
+}
+function __liDialogScore(el) {
+  let score = 0;
+  const buttons = __liQueryAll('button, div[role="button"], a[role="button"], [role="menuitem"]', el).filter((b) => __liVisible(b, 0, 0));
+  for (const b of buttons) {
+    const text = ((b.textContent || '') + ' ' + ((b.getAttribute && b.getAttribute('aria-label')) || '')).replace(/\s+/g, ' ').trim().toLowerCase();
+    if (/send\s+without\s+a\s+note/.test(text)) score += 4;
+    if (/add\s+a\s+note/.test(text)) score += 3;
+    if (/send\s+(invitation|now|note)/.test(text)) score += 2;
+  }
+  const raw = ((el.innerText || '') + ' ' + (el.textContent || '')).toLowerCase();
+  if (/add\s+a\s+note\s+to\s+your\s+invitation|personalize\s+your\s+invitation|invitation\s+to\s+connect/.test(raw)) score += 3;
+  const fields = __liQueryAll(__LI_NOTE_SELECTOR, el);
+  if (fields.some((f) => __liVisible(f, 6, 4))) score += 2;
+  return score;
+}
+function __liInviteDialogs() {
+  return __liDialogsRaw()
+    .map((el) => ({ el, score: __liDialogScore(el) }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score);
+}
+function __liInviteDialog() {
+  const scored = __liInviteDialogs();
+  if (scored.length) return scored[0].el;
+  const visible = __liDialogsRaw();
+  return visible.length ? visible[0] : null;
+}
+function __liNoteField(dialog) {
+  if (!dialog) return null;
+  const fields = __liQueryAll(__LI_NOTE_SELECTOR, dialog).filter((f) => __liVisible(f, 6, 4));
+  if (!fields.length) return null;
+  return fields.find((f) => f.tagName === 'TEXTAREA' || f.tagName === 'INPUT' || f.id === 'custom-message' || String(__liClassText(f)).includes('send-invite__custom-message')) || fields[0];
+}
+function __liFindClickTarget(textMatcher) {
+  const dialogs = __liInviteDialogs().map((item) => item.el);
+  const scopes = dialogs.length ? dialogs : __liDialogsRaw();
+  for (const scope of scopes) {
+    const nodes = __liQueryAll('button, div[role="button"], a[role="button"], a, [role="menuitem"], span', scope);
+    for (const node of nodes) {
+      if (!__liVisible(node, 1, 1)) continue;
+      const text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+      const label = (node.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      if (!textMatcher(text, label, node)) continue;
+      const target = node.closest ? (node.closest('button, div[role="button"], a[role="button"], a, [role="menuitem"]') || node) : node;
+      if (!__liVisible(target, 1, 1)) continue;
+      return target;
+    }
+  }
+  return null;
+}
+`;
+
+function inviteEval(body) {
+  // Build a real page function so Puppeteer serializes the shared helpers with
+  // every evaluate call; Node-side helper closures are not sent to the page.
+  return new Function('arg', `${INVITE_DOM_HELPERS}\n${body}`);
+}
 
 // Default connection-request note. Kept short, concrete and referral-focused:
 // it names the exact role and job id, which got replies while generic
@@ -90,6 +238,9 @@ export class LinkedInBotEngine extends EventEmitter {
     this.isRunning = false;
     this.isPaused = false;
     this.shouldStop = false;
+    // Skip User: checked between candidates and before an invite is started.
+    this.skipUserRequested = false;
+    this.activePerson = null;
     this.browser = null;
     this.page = null;
     this.stats = {
@@ -726,6 +877,12 @@ Respond ONLY with valid JSON in this exact structure:
           basePeopleUrl = basePeopleUrl.replace(/\/$/, '') + '/people/';
         }
       }
+    } else if (String(rawConfig.companyId || '').trim()) {
+      // The tracker already confirmed this numeric company id in Stage 1.
+      // LinkedIn company URLs accept the numeric id, so Stage 2 can open the
+      // people page directly instead of probing/searching for the company again.
+      companyUrlProvided = true;
+      basePeopleUrl = `https://www.linkedin.com/company/${encodeURIComponent(String(rawConfig.companyId).trim())}/people/`;
     } else {
       const slug = cleanCompany.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const companySlug = slug || 'company';
@@ -851,7 +1008,32 @@ Respond ONLY with valid JSON in this exact structure:
     if (label) {
       this.log(`⏳ ${label} — ${(ms / 1000).toFixed(0)}s wait...`, 'wait');
     }
-    await this.sleep(ms);
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      if (this.shouldStop || this.skipUserRequested) return;
+      await this.sleep(Math.min(1000, Math.max(0, until - Date.now())));
+    }
+  }
+
+  /** Record a candidate skipped because the user pressed Skip User. */
+  skipCandidateByUser({ name, url, headline, roleKeyword, failedProfiles, filterSentCount = 0 }) {
+    this.stats.skipped++;
+    this.emit('skipped', {
+      name,
+      url,
+      headline,
+      company: this.config.companyName,
+      role: roleKeyword,
+      error: 'Skipped by user.',
+      at: new Date().toISOString(),
+    });
+    this.log(`⏭️ ${name} skipped by user.`, 'skip');
+    const targetUrl = (url || '').toLowerCase();
+    if (failedProfiles) {
+      if (name) failedProfiles.add(name);
+      if (targetUrl) failedProfiles.add(targetUrl);
+    }
+    this.updateProgress(roleKeyword, filterSentCount);
   }
 
   getRecipientCategory(role = '', headline = '') {
@@ -1356,55 +1538,56 @@ ${honorificRule}
   /** Read the visible invite modal's note field value (null when unavailable). */
   async readConnectionNoteValue(page) {
     try {
-      return await page.evaluate(() => {
-        const vis = (el) => {
-          if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-          const s = getComputedStyle(el);
-          if (s.visibility === 'hidden' || s.display === 'none') return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 10 && r.height > 5;
-        };
-        const modal = Array.from(
-          document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-        ).find(vis);
-        if (!modal) return null;
-        const ta = Array.from(
-          modal.querySelectorAll(
-            'textarea, #custom-message, [name="message"], div[contenteditable="true"], .send-invite__custom-message'
-          )
-        ).find(vis);
+      return await page.evaluate(inviteEval(`
+        const modal = __liInviteDialog();
+        const ta = __liNoteField(modal);
         if (!ta) return null;
         if (ta.tagName === 'TEXTAREA' || ta.tagName === 'INPUT') return String(ta.value || '');
         return String(ta.innerText || ta.textContent || '');
-      });
+      `));
     } catch {
       return null;
     }
   }
 
+  /** Read the invite note field's character limit (LinkedIn: 200 free / 300 Premium). */
+  async readConnectionNoteLimit(page) {
+    try {
+      const raw = await page.evaluate(inviteEval(`
+        const modal = __liInviteDialog();
+        const ta = __liNoteField(modal);
+        if (!ta) return 0;
+        const limit = Number(ta.getAttribute('maxlength') || ta.maxLength || 0);
+        return Number.isFinite(limit) && limit > 0 ? limit : 0;
+      `));
+      const limit = Number(raw);
+      if (Number.isFinite(limit) && limit > 0) {
+        return Math.min(limit, 300);
+      }
+    } catch { /* fall through to the free-account cap */ }
+    return MAX_LINKEDIN_NOTE_LENGTH;
+  }
+
+  /** Keep a note inside LinkedIn's field limit without cutting mid-word. */
+  fitConnectionNote(note, limit = MAX_LINKEDIN_NOTE_LENGTH) {
+    const cap = Math.max(1, Math.min(300, Number(limit) || MAX_LINKEDIN_NOTE_LENGTH));
+    const value = String(note || '').replace(/\s+/g, ' ').trim();
+    if (value.length <= cap) return value;
+    const cut = value.slice(0, cap - 1);
+    const stop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '), cut.lastIndexOf(', '), cut.lastIndexOf(' '));
+    const trimmed = (stop > Math.min(80, cap / 2) ? cut.slice(0, stop) : cut).replace(/[\s,;:!.-]+$/, '');
+    return `${trimmed}.`.slice(0, cap);
+  }
+
   /** Click/focus the visible modal note field. */
   async focusConnectionNoteField(page) {
-    const rect = await page.evaluate(() => {
-      const vis = (el) => {
-        if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-        const s = getComputedStyle(el);
-        if (s.visibility === 'hidden' || s.display === 'none') return false;
-        const r = el.getBoundingClientRect();
-        return r.width > 10 && r.height > 5;
-      };
-      const modal = Array.from(
-        document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-      ).find(vis);
-      if (!modal) return null;
-      const ta = Array.from(
-        modal.querySelectorAll(
-          'textarea, #custom-message, [name="message"], div[contenteditable="true"], .send-invite__custom-message'
-        )
-      ).find(vis);
+    const rect = await page.evaluate(inviteEval(`
+      const modal = __liInviteDialog();
+      const ta = __liNoteField(modal);
       if (!ta) return null;
-      const r = ta.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    }).catch(() => null);
+      ta.getBoundingClientRect();
+      return __liCenter(ta);
+    `)).catch(() => null);
     if (!rect) return false;
     await page.mouse.click(rect.x, rect.y);
     return true;
@@ -1416,23 +1599,10 @@ ${honorificRule}
    */
   async forceConnectionNoteValue(page, noteText) {
     try {
-      return await page.evaluate((value) => {
-        const vis = (el) => {
-          if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-          const s = getComputedStyle(el);
-          if (s.visibility === 'hidden' || s.display === 'none') return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 10 && r.height > 5;
-        };
-        const modal = Array.from(
-          document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-        ).find(vis);
-        if (!modal) return false;
-        const ta = Array.from(
-          modal.querySelectorAll(
-            'textarea, #custom-message, [name="message"], div[contenteditable="true"], .send-invite__custom-message'
-          )
-        ).find(vis);
+      return await page.evaluate(inviteEval(`
+        const value = arg;
+        const modal = __liInviteDialog();
+        const ta = __liNoteField(modal);
         if (!ta) return false;
         if (ta.tagName === 'TEXTAREA' || ta.tagName === 'INPUT') {
           const proto = ta.tagName === 'TEXTAREA'
@@ -1448,7 +1618,7 @@ ${honorificRule}
         ta.dispatchEvent(new Event('change', { bubbles: true }));
         ta.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
         return true;
-      }, noteText);
+      `), noteText);
     } catch {
       return false;
     }
@@ -1465,24 +1635,45 @@ ${honorificRule}
     // modal lo "Add a note" / "Send without a note" buttons kanipinchali.
     const realModalOpen = async () =>
       await page
-        .evaluate(() => {
-          const vis = (el) => {
-            if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-            const s = getComputedStyle(el);
-            if (s.visibility === 'hidden' || s.display === 'none') return false;
-            const r = el.getBoundingClientRect();
-            return r.width > 1 && r.height > 1;
-          };
-          const modal = Array.from(
-            document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-          ).find(vis);
-          if (!modal) return false;
-          const btns = Array.from(modal.querySelectorAll('button, div[role="button"]'));
-          const hasSendWithout = btns.some((b) => /send without a note/i.test(b.textContent || ''));
-          const hasAddNote = btns.some((b) => /^(\+\s*)?add a note$/i.test((b.textContent || '').trim()));
-          const modalText = modal.innerText || '';
-          return !!(hasSendWithout || (hasAddNote && /add a note to your invitation/i.test(modalText)));
-        })
+        .evaluate(inviteEval(`
+          const dialogs = __liInviteDialogs();
+          for (const item of dialogs) {
+            const dialog = item.el;
+            const btns = __liQueryAll('button, div[role="button"], a[role="button"], a', dialog).filter((b) => __liVisible(b, 0, 0));
+            const hasSendWithout = btns.some((b) => /send\\s+without\\s+a\\s+note/i.test(((b.textContent || '') + ' ' + (b.getAttribute('aria-label') || ''))));
+            const hasAddNote = btns.some((b) => {
+              const t = (b.textContent || '').trim();
+              const label = (b.getAttribute('aria-label') || '').trim();
+              return /^(\\+\\s*)?add\\s+a\\s+note$/i.test(t) || /^(\\+\\s*)?add\\s+a\\s+note$/i.test(label);
+            });
+            const hasSend = btns.some((b) => {
+              const t = (b.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+              const label = (b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+              if ((t + ' ' + label).includes('without a note')) return false;
+              return (
+                t === 'send' ||
+                t === 'send invitation' ||
+                t === 'send now' ||
+                t === 'send note' ||
+                label.includes('send invitation') ||
+                label.includes('send now') ||
+                label.includes('send note')
+              );
+            });
+            const modalText = dialog.innerText || dialog.textContent || '';
+            const inviteText = /add\\s+a\\s+note\\s+to\\s+your\\s+invitation|personalize\\s+your\\s+invitation|invitation\\s+to\\s+connect|invite\\s+.{0,80}\\s+to\\s+connect/i.test(modalText);
+            const hasNoteField = !!__liNoteField(dialog);
+            if (
+              hasSendWithout ||
+              (hasAddNote && (inviteText || hasSend)) ||
+              (hasNoteField && hasSend) ||
+              (inviteText && (hasSend || hasNoteField))
+            ) {
+              return true;
+            }
+          }
+          return false;
+        `))
         .catch(() => false);
 
     const modalWaitMs = Math.max(1000, Number(options?.modalWaitMs) || 12000);
@@ -1504,20 +1695,11 @@ ${honorificRule}
 
     // Verify correct person in the VISIBLE invite modal only (soft check)
     const nameMatch = await page
-      .evaluate(() => {
-        const vis = (el) => {
-          if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-          const s = getComputedStyle(el);
-          if (s.visibility === 'hidden' || s.display === 'none') return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 1 && r.height > 1;
-        };
-        const modal = Array.from(
-          document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-        ).find(vis);
+      .evaluate(inviteEval(`
+        const modal = __liInviteDialog();
         if (!modal) return { modalText: '' };
         return { modalText: (modal.innerText || modal.textContent || '').toLowerCase() };
-      })
+      `))
       .catch(() => null);
 
     const expectedClean = (personName || '')
@@ -1537,18 +1719,13 @@ ${honorificRule}
         'warning'
       );
       // Close ONLY the invite modal (click its Dismiss button), never blanket Escape presses
-      await page.evaluate(() => {
-        const vis = (el) => el && el.getClientRects && el.getClientRects().length;
-        const modal = Array.from(
-          document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-        ).find(vis);
-        if (modal) {
-          const dismiss = modal.querySelector(
-            'button[aria-label="Dismiss"], button[data-test-modal-close-btn], .artdeco-modal__dismiss'
-          );
-          if (dismiss) dismiss.click();
-        }
-      }).catch(() => {});
+      await page.evaluate(inviteEval(`
+        const modal = __liInviteDialog();
+        if (!modal) return false;
+        const dismiss = __liQueryAll('button[aria-label="Dismiss"], button[data-test-modal-close-btn], .artdeco-modal__dismiss, button[aria-label="Close"]', modal)[0];
+        if (dismiss) dismiss.click();
+        return true;
+      `)).catch(() => {});
       await this.sleep(800);
       await page.keyboard.press('Escape');
       await this.sleep(500);
@@ -1558,33 +1735,15 @@ ${honorificRule}
     // Click "Add a note" button — MODAL-scoped, visibility-checked, real mouse click.
     // Click chesaka textarea appeared-a ani verify; lekapothey malli click (up to 8 attempts).
     const clickAddNote = async () => {
-      const rect = await page.evaluate(() => {
-        const vis = (el) => {
-          if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-          const s = getComputedStyle(el);
-          if (s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0') return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 1 && r.height > 1;
+      const rect = await page.evaluate(inviteEval(`
+        const textMatch = (text, label) => {
+          const t = text.toLowerCase();
+          return text === 'add a note' || t === '+ add a note' || t.includes('add a note') || /^(\\+\\s*)?add\\s+a\\s+note$/i.test(label);
         };
-        const modal = Array.from(
-          document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-        ).find(vis);
-        if (!modal) return null;
-        const candidates = Array.from(
-          modal.querySelectorAll('button, div[role="button"], a[role="button"], span')
-        );
-        for (const cand of candidates) {
-          const text = (cand.textContent || '').trim().toLowerCase();
-          if (text === 'add a note' || text === '+ add a note' || text.includes('add a note')) {
-            const target =
-              cand.closest('button, div[role="button"], a[role="button"]') || cand;
-            if (!vis(target)) continue;
-            const r = target.getBoundingClientRect();
-            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-          }
-        }
-        return null;
-      }).catch(() => null);
+        const target = __liFindClickTarget(textMatch);
+        if (!target) return null;
+        return __liCenter(target);
+      `)).catch(() => null);
 
       if (!rect) return false;
       await page.mouse.move(rect.x, rect.y);
@@ -1593,43 +1752,36 @@ ${honorificRule}
     };
 
     const noteTextareaVisible = async () =>
-      await page.evaluate(() => {
-        const vis = (el) => {
-          if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-          const s = getComputedStyle(el);
-          if (s.visibility === 'hidden' || s.display === 'none') return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 10 && r.height > 5;
-        };
-        const modal = Array.from(
-          document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-        ).find(vis);
-        if (!modal) return false;
-        const ta = Array.from(
-          modal.querySelectorAll(
-            'textarea, #custom-message, [name="message"], div[contenteditable="true"], .send-invite__custom-message'
-          )
-        ).find(vis);
+      await page.evaluate(inviteEval(`
+        const modal = __liInviteDialog();
+        const ta = __liNoteField(modal);
         return !!ta;
-      }).catch(() => false);
+      `)).catch(() => false);
 
     let addNoteClicked = false;
-    for (let clickAttempt = 1; clickAttempt <= 8; clickAttempt++) {
-      const clicked = await clickAddNote();
-      if (!clicked) {
-        this.log(`⚠️ "Add a note" button not found in modal (attempt ${clickAttempt})`, 'warning');
-      } else {
+    // Some invite dialogs open straight into the note textarea with a Send
+    // button and no "Add a note" step. Don't waste retries looking for a button
+    // that does not exist when the field is already visible.
+    const noteInitiallyVisible = await noteTextareaVisible();
+    if (!noteInitiallyVisible) {
+      for (let clickAttempt = 1; clickAttempt <= 8; clickAttempt++) {
+        const clicked = await clickAddNote();
+        if (!clicked) {
+          this.log(`⚠️ "Add a note" button not found in modal (attempt ${clickAttempt})`, 'warning');
+          if (await noteTextareaVisible()) break;
+          await this.sleep(200);
+          continue;
+        }
         addNoteClicked = true;
         this.log(`🖱️ Real-mouse click on "Add a note" — attempt ${clickAttempt}`, 'info');
-      }
-      const noteOpenStarted = Date.now();
-      while (Date.now() - noteOpenStarted < 1500) {
+        const noteOpenStarted = Date.now();
+        while (Date.now() - noteOpenStarted < 1500) {
+          if (await noteTextareaVisible()) break;
+          await this.sleep(150);
+        }
+        // Click success aithe textarea open avutundi — verify chesi break
         if (await noteTextareaVisible()) break;
-        await this.sleep(150);
       }
-      // Click success aithe textarea open avutundi — verify chesi break
-      if (await noteTextareaVisible()) break;
-      if (!clicked) await this.sleep(200);
     }
 
     if (addNoteClicked) {
@@ -1685,34 +1837,24 @@ ${honorificRule}
 
       // 🩹 PLACEHOLDER FIX: AI "[Name]"/"{name}" literal ga poyakunda first name tho replace
       noteText = this.fixNotePlaceholders(noteText, personName, genderHint);
-      // LinkedIn caps connection notes at 300 characters.
-      noteText = noteText.slice(0, 300).trim();
+      // Keep the note inside the invite field's actual character limit
+      // (LinkedIn free accounts: 200 chars; Premium: 300). A longer note gets
+      // silently truncated by the field, which then fails read-back
+      // verification and blocks the invite.
+      const noteLimit = await this.readConnectionNoteLimit(page);
+      noteText = this.fitConnectionNote(noteText, noteLimit);
       if (/\[\s*name\s*\]|\{\s*name\s*\}/i.test(noteText)) {
         this.log(`⚠️ Note lo inka placeholder migilindi: "${noteText.substring(0, 60)}"`, 'warning');
       }
 
       // Focus and click the MODAL's visible textarea with real mouse click
-      const textareaRect = await page.evaluate(() => {
-        const vis = (el) => {
-          if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-          const s = getComputedStyle(el);
-          if (s.visibility === 'hidden' || s.display === 'none') return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 10 && r.height > 5;
-        };
-        const modal = Array.from(
-          document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-        ).find(vis);
-        if (!modal) return null;
-        const ta = Array.from(
-          modal.querySelectorAll(
-            'textarea, #custom-message, [name="message"], div[contenteditable="true"], .send-invite__custom-message'
-          )
-        ).find(vis);
+      const textareaRect = await page.evaluate(inviteEval(`
+        const modal = __liInviteDialog();
+        const ta = __liNoteField(modal);
         if (!ta) return null;
-        const r = ta.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      }).catch(() => null);
+        ta.getBoundingClientRect();
+        return __liCenter(ta);
+      `)).catch(() => null);
 
       if (textareaRect) {
         await page.mouse.click(textareaRect.x, textareaRect.y);
@@ -1724,29 +1866,15 @@ ${honorificRule}
       await this.sleep(300);
 
       // Dispatch reactivity events on the MODAL's textarea
-      await page.evaluate(() => {
-        const vis = (el) => {
-          if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-          const s = getComputedStyle(el);
-          if (s.visibility === 'hidden' || s.display === 'none') return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 10 && r.height > 5;
-        };
-        const modal = Array.from(
-          document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-        ).find(vis);
-        if (!modal) return;
-        const ta = Array.from(
-          modal.querySelectorAll(
-            'textarea, #custom-message, [name="message"], div[contenteditable="true"], .send-invite__custom-message'
-          )
-        ).find(vis);
+      await page.evaluate(inviteEval(`
+        const modal = __liInviteDialog();
+        const ta = __liNoteField(modal);
         if (ta) {
           ta.dispatchEvent(new Event('input', { bubbles: true }));
           ta.dispatchEvent(new Event('change', { bubbles: true }));
           ta.dispatchEvent(new Event('keyup', { bubbles: true }));
         }
-      }).catch(() => {});
+      `)).catch(() => {});
 
       await this.sleep(350);
 
@@ -1772,29 +1900,14 @@ ${honorificRule}
           } catch { /* fall through to typing below */ }
           await page.keyboard.type(noteText, { delay: this.config.typingDelay || 10 });
           await this.sleep(250);
-          await page.evaluate(() => {
-            const vis = (el) => {
-              if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-              const s = getComputedStyle(el);
-              if (s.visibility === 'hidden' || s.display === 'none') return false;
-              const r = el.getBoundingClientRect();
-              return r.width > 10 && r.height > 5;
-            };
-            const modal = Array.from(
-              document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-            ).find(vis);
-            if (!modal) return;
-            const ta = Array.from(
-              modal.querySelectorAll(
-                'textarea, #custom-message, [name="message"], div[contenteditable="true"], .send-invite__custom-message'
-              )
-            ).find(vis);
-            if (ta) {
-              ta.dispatchEvent(new Event('input', { bubbles: true }));
-              ta.dispatchEvent(new Event('change', { bubbles: true }));
-              ta.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-            }
-          }).catch(() => {});
+          await page.evaluate(inviteEval(`
+            const modal = __liInviteDialog();
+            const ta = __liNoteField(modal);
+            if (!ta) return;
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            ta.dispatchEvent(new Event('change', { bubbles: true }));
+            ta.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+          `)).catch(() => {});
         } else {
           // Final repair: set the value natively so controlled inputs update.
           await this.forceConnectionNoteValue(page, noteText);
@@ -1812,19 +1925,10 @@ ${honorificRule}
       // Click Send button — MODAL-scoped, real mouse click (up to 8 attempts)
       let sendClicked = false;
       for (let sendAttempt = 0; sendAttempt < 8; sendAttempt++) {
-        const sendRect = await page.evaluate(() => {
-          const vis = (el) => {
-            if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-            const s = getComputedStyle(el);
-            if (s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0') return false;
-            const r = el.getBoundingClientRect();
-            return r.width > 1 && r.height > 1;
-          };
-          const modal = Array.from(
-            document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-          ).find(vis);
+        const sendRect = await page.evaluate(inviteEval(`
+          const modal = __liInviteDialog();
           if (!modal) return null;
-          const buttons = Array.from(modal.querySelectorAll('button, div[role="button"], a[role="button"]'));
+          const buttons = __liQueryAll('button, div[role="button"], a[role="button"], a', modal).filter((b) => __liVisible(b, 1, 1));
 
           let targetBtn = null;
           for (const btn of buttons) {
@@ -1843,7 +1947,7 @@ ${honorificRule}
               aria.includes('send now') ||
               aria.includes('send note')
             ) {
-              if (!btn.disabled && btn.getAttribute('aria-disabled') !== 'true' && vis(btn)) {
+              if (!btn.disabled && btn.getAttribute('aria-disabled') !== 'true') {
                 targetBtn = btn;
                 break;
               }
@@ -1857,17 +1961,13 @@ ${honorificRule}
                 !b.disabled &&
                 b.getAttribute('aria-disabled') !== 'true' &&
                 !(b.textContent || '').toLowerCase().includes('without a note') &&
-                vis(b)
+                !(b.getAttribute('aria-label') || '').toLowerCase().includes('without a note')
             );
           }
 
-          if (targetBtn) {
-            const r = targetBtn.getBoundingClientRect();
-            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-          }
-
+          if (targetBtn) return __liCenter(targetBtn);
           return null;
-        }).catch(() => null);
+        `)).catch(() => null);
 
         if (sendRect) {
           await page.mouse.move(sendRect.x, sendRect.y);
@@ -1880,12 +1980,10 @@ ${honorificRule}
           while (Date.now() - modalGoneStarted < 2000) {
             await this.sleep(150);
             modalGone = await page
-              .evaluate(() => {
-                const vis = (el) => el && el.getClientRects && el.getClientRects().length;
-                return !Array.from(
-                  document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-                ).find(vis);
-              })
+              .evaluate(inviteEval(`
+                const vis = (el) => __liVisible(el, 0, 0);
+                return !Array.from(__liDialogsRaw()).find(vis);
+              `))
               .catch(() => false);
             if (modalGone) break;
           }
@@ -1911,32 +2009,22 @@ ${honorificRule}
       // is expected — sending a blank invite violates campaign intent.
       const requireNote = Boolean(options.requireNote || options.noteOverride);
       if (!addNoteClicked && !requireNote) {
-        const directSendRect = await page.evaluate(() => {
-          const vis = (el) => {
-            if (!el || !el.getClientRects || !el.getClientRects().length) return false;
-            const s = getComputedStyle(el);
-            if (s.visibility === 'hidden' || s.display === 'none') return false;
-            const r = el.getBoundingClientRect();
-            return r.width > 1 && r.height > 1;
-          };
-          const modal = Array.from(
-            document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-          ).find(vis);
+        const directSendRect = await page.evaluate(inviteEval(`
+          const modal = __liInviteDialog();
           if (!modal) return null;
-          const buttons = Array.from(modal.querySelectorAll('button, div[role="button"]'));
+          const buttons = __liQueryAll('button, div[role="button"], a[role="button"], a', modal).filter((b) => __liVisible(b, 1, 1));
           const btn = buttons.find((b) => {
             const text = (b.textContent || '').trim().toLowerCase();
+            const aria = (b.getAttribute('aria-label') || '').trim().toLowerCase();
             return (
-              (text === 'send without a note' || text === 'send now') &&
+              (text === 'send without a note' || text === 'send now' || aria === 'send without a note') &&
               !b.disabled &&
-              b.getAttribute('aria-disabled') !== 'true' &&
-              vis(b)
+              b.getAttribute('aria-disabled') !== 'true'
             );
           });
           if (!btn) return null;
-          const r = btn.getBoundingClientRect();
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-        }).catch(() => null);
+          return __liCenter(btn);
+        `)).catch(() => null);
 
         if (directSendRect) {
           await page.mouse.click(directSendRect.x, directSendRect.y);
@@ -1974,14 +2062,15 @@ ${honorificRule}
         return false;
       }
 
-      // Check if already Pending on Profile Page
-      const isPending = await profilePage.evaluate(() => {
+      // Check if already Pending on Profile Page (including shadow-DOM action bar)
+      const isPending = await profilePage.evaluate(inviteEval(`
         const mainSection =
           document.querySelector('main section, .scaffold-layout__main section, .pv-top-card') ||
           document.querySelector('main');
         if (!mainSection) return false;
 
-        const buttons = Array.from(mainSection.querySelectorAll('button, div[role="button"], span, a'));
+        const buttons = __liQueryAll('button, div[role="button"], span, a', mainSection)
+          .filter((btn) => __liVisible(btn, 0, 0));
         for (const btn of buttons) {
           const text = (btn.textContent || '').trim().toLowerCase();
           const aria = (btn.getAttribute('aria-label') || '').toLowerCase();
@@ -1990,7 +2079,7 @@ ${honorificRule}
           }
         }
         return false;
-      });
+      `));
 
       if (isPending) {
         this.log(`⏸️ ${personName} profile button is "Pending" (already requested). Skipping!`, 'skip');
@@ -2074,32 +2163,42 @@ ${honorificRule}
         }
       }
 
-      // Locate Connect / 3-dots button (real mouse click happens in Node via CDP)
-      const actionResult = await profilePage.evaluate(() => {
+      // Locate Connect / 3-dots button (real mouse click happens in Node via CDP).
+      // Searches open shadow roots too: LinkedIn now renders the profile action
+      // bar through its "interop" shadow DOM layer, and direct Connect is often
+      // an <a href="/preload/custom-invite/..."> rather than a <button>.
+      const actionResult = await profilePage.evaluate(inviteEval(`
         const mainSection =
           document.querySelector('main section, .scaffold-layout__main section, .pv-top-card') ||
           document.querySelector('main');
         if (!mainSection) return { status: 'not_found' };
 
-        const buttons = Array.from(mainSection.querySelectorAll('button, div[role="button"]'));
+        const buttons = __liQueryAll('button, div[role="button"], a[role="button"], a, [role="menuitem"]', mainSection)
+          .filter((el) => __liVisible(el, 0, 0));
 
-        // 1. Direct Connect button on profile top card
+        // 1. Direct Connect button/link on profile top card
         const directConnect = buttons.find((b) => {
-          const text = (b.textContent || '').trim();
-          const aria = (b.getAttribute('aria-label') || '').toLowerCase();
-          return text === 'Connect' || (aria.includes('connect') && !aria.includes('disconnect') && !aria.includes('more'));
+          const text = (b.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+          const aria = (b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+          const href = b.getAttribute('href') || '';
+          if (/disconnect|pending|withdraw|message|remove connection/.test(text + ' ' + aria)) return false;
+          if (/\\/preload\\/custom-invite\\//.test(href)) return true;
+          if (text === 'connect' || text === '+ connect' || text === 'invite') return true;
+          return (aria.includes('connect') || aria.startsWith('invite ')) && !aria.includes('more');
         });
 
         // 2. Find 3-dots / "More" button on profile card
         let dotsBtn = buttons.find((b) => {
           const aria = (b.getAttribute('aria-label') || '').toLowerCase();
           const text = (b.textContent || '').trim().toLowerCase();
+          if (aria.includes('messaging')) return false;
           return (
             aria.includes('more actions') ||
             aria.includes('more options') ||
             aria === 'more' ||
             text === 'more' ||
-            text === '...'
+            text === '...' ||
+            text === '\\u2026'
           );
         });
 
@@ -2112,35 +2211,32 @@ ${honorificRule}
           if (actionBtn) {
             let container = actionBtn.parentElement;
             while (container && container !== mainSection) {
-              const btns = container.querySelectorAll('button, div[role="button"]');
+              const btns = __liQueryAll('button, div[role="button"], a', container).filter((el) => __liVisible(el, 0, 0));
               if (btns.length >= 2) break;
               container = container.parentElement;
             }
             if (container) {
-              const containerButtons = Array.from(container.querySelectorAll('button, div[role="button"]'));
+              const containerButtons = __liQueryAll('button, div[role="button"], a', container).filter((el) => __liVisible(el, 0, 0));
               dotsBtn = containerButtons.find((b) => {
                 const txt = (b.textContent || '').trim().toLowerCase();
-                return txt !== 'message' && !txt.includes('follow');
+                const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+                return (
+                  (txt !== 'message' && !txt.includes('follow') && txt !== 'connect') ||
+                  aria.includes('more')
+                );
               });
             }
           }
         }
 
-        const toRect = (el) => {
-          if (!el) return null;
-          el.scrollIntoView({ behavior: 'instant', block: 'center' });
-          const r = el.getBoundingClientRect();
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-        };
-
         if (directConnect) {
-          return { status: 'clicked_direct', rect: toRect(directConnect) };
+          return { status: 'clicked_direct', rect: __liCenter(directConnect) };
         }
         if (dotsBtn) {
-          return { status: 'clicked_more', rect: toRect(dotsBtn) };
+          return { status: 'clicked_more', rect: __liCenter(dotsBtn) };
         }
         return { status: 'not_found' };
-      });
+      `));
 
       if (actionResult.status === 'not_found') {
         this.log(`⚠️ Connect / 3-dots button not found on ${personName}'s profile`, 'warning');
@@ -2159,41 +2255,38 @@ ${honorificRule}
         // LinkedIn often ignores synthetic JS clicks — use REAL mouse clicks (CDP input) with retries
         let dropdownClicked = false;
         for (let attempt = 1; attempt <= 3; attempt++) {
-          // 1. Look for a visible "Connect" item inside an OPEN dropdown/menu
-          const connectRect = await profilePage.evaluate(() => {
-            const isVisible = (el) => {
-              if (!el.getClientRects().length) return false;
-              const s = getComputedStyle(el);
-              return s.visibility !== 'hidden' && s.display !== 'none';
-            };
-            const scopes = Array.from(
-              document.querySelectorAll('.artdeco-dropdown__content--is-open, [role="menu"]')
-            );
+          // 1. Look for a visible "Connect" item inside an OPEN dropdown/menu.
+          // The menu, its items and the Connect anchor can all live in an open
+          // shadow root, and "Connect" may be an <a href="/preload/custom-invite/...">.
+          const connectRect = await profilePage.evaluate(inviteEval(`
+            const isVisible = (el) => __liVisible(el, 0, 0);
+            const scopes = __liQueryAll('.artdeco-dropdown__content--is-open, .artdeco-dropdown__content, [role="menu"], [role="listbox"]', document)
+              .filter((el) => isVisible(el) && !__liIsMessaging(el));
             for (const scope of scopes) {
-              const items = Array.from(
-                scope.querySelectorAll('div[role="button"], button, li, a, .artdeco-dropdown__item, span')
-              );
+              const items = __liQueryAll('div[role="button"], button, li, a, [role="menuitem"], .artdeco-dropdown__item, span', scope)
+                .filter(isVisible);
               for (const item of items) {
-                const text = (item.textContent || '').trim().toLowerCase();
-                if (
-                  (text === 'connect' || text === '+ connect') &&
-                  !text.includes('disconnect') &&
-                  isVisible(item)
-                ) {
-                  const target =
-                    item.closest('div[role="button"], button, li, a, .artdeco-dropdown__item') || item;
-                  target.scrollIntoView({ behavior: 'instant', block: 'center' });
-                  const r = target.getBoundingClientRect();
-                  return {
-                    x: r.left + r.width / 2,
-                    y: r.top + r.height / 2,
-                    text: (target.textContent || '').trim(),
-                  };
-                }
+                const rawText = (item.textContent || '').replace(/\\s+/g, ' ').trim();
+                const text = rawText.toLowerCase();
+                const aria = (item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+                const href = item.getAttribute('href') || '';
+                const connectItem =
+                  text === 'connect' ||
+                  text === '+ connect' ||
+                  aria === 'connect' ||
+                  /^invite\\b.*\\bto connect\\b/i.test(aria) ||
+                  /\\/preload\\/custom-invite\\//.test(href);
+                if (!connectItem) continue;
+                if (/disconnect|remove connection|pending|withdraw/.test(text + ' ' + aria)) continue;
+                const target =
+                  (item.closest && item.closest('div[role="button"], button, li, a, [role="menuitem"], .artdeco-dropdown__item')) || item;
+                if (!isVisible(target)) continue;
+                const point = __liCenter(target);
+                if (point) return { x: point.x, y: point.y, text: rawText || aria || 'Connect' };
               }
             }
             return null;
-          }).catch(() => null);
+          `)).catch(() => null);
 
           if (connectRect) {
             this.log(`🖱️ Real-mouse click on dropdown "Connect" (${connectRect.text}) — attempt ${attempt}`, 'info');
@@ -2206,13 +2299,26 @@ ${honorificRule}
             let opened = false;
             for (let w = 0; w < 12; w++) {
               await this.sleep(1000);
-              opened = await profilePage.evaluate(() => {
-                const btns = Array.from(document.querySelectorAll('button'));
-                return (
-                  btns.some((b) => /send without a note/i.test(b.textContent || '')) ||
-                  /add a note to your invitation/i.test(document.body.innerText || '')
-                );
-              }).catch(() => false);
+              opened = await profilePage.evaluate(inviteEval(`
+                const looksLikeInvite = (dialog) => {
+                  const text = (dialog.innerText || '') + ' ' + (dialog.textContent || '');
+                  const btns = __liQueryAll('button, div[role="button"], a[role="button"], a', dialog)
+                    .filter((b) => __liVisible(b, 0, 0));
+                  const label = (b) => ((b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')).toLowerCase();
+                  const hasWithout = btns.some((b) => /send\\s+without\\s+a\\s+note/i.test(label(b)));
+                  const hasAdd = btns.some((b) => /^(\\+\\s*)?add\\s+a\\s+note$/i.test((b.textContent || '').trim()) || /^(\\+\\s*)?add\\s+a\\s+note$/i.test((b.getAttribute('aria-label') || '').trim()));
+                  const hasSend = btns.some((b) => {
+                    const t = (b.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+                    const aria = (b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+                    if ((t + ' ' + aria).includes('without a note')) return false;
+                    return t === 'send' || t === 'send invitation' || t === 'send now' || t === 'send note' || aria.includes('send invitation') || aria.includes('send now') || aria.includes('send note');
+                  });
+                  const inviteText = /add\\s+a\\s+note\\s+to\\s+your\\s+invitation|personalize\\s+your\\s+invitation|invitation\\s+to\\s+connect|invite\\s+.{0,80}\\s+to\\s+connect/i.test(text);
+                  const hasNoteField = !!__liNoteField(dialog);
+                  return hasWithout || (hasAdd && (inviteText || hasSend)) || (hasNoteField && hasSend) || (inviteText && (hasSend || hasNoteField));
+                };
+                return __liInviteDialogs().some((item) => looksLikeInvite(item.el)) || __liDialogsRaw().some(looksLikeInvite);
+              `)).catch(() => false);
               if (opened) break;
             }
 
@@ -2225,39 +2331,46 @@ ${honorificRule}
           // 2. Menu not open (or retry) — click the "More" (3-dots) button with a REAL mouse click
           // ⚠️ Modal already open ayyinda? Aithe More click cheyaku — click overlay meeda padipoyi
           // modal ni dismiss chesestundi!
-          const modalAlreadyOpen = await profilePage.evaluate(() => {
-            const vis = (el) => el && el.getClientRects && el.getClientRects().length;
-            const m = Array.from(
-              document.querySelectorAll('.artdeco-modal, [role="dialog"], [aria-modal="true"]')
-            ).find(vis);
-            if (!m) return false;
-            const btns = Array.from(m.querySelectorAll('button'));
-            return (
-              btns.some((b) => /send without a note|add a note/i.test(b.textContent || '')) ||
-              /add a note to your invitation/i.test(m.innerText || '')
-            );
-          }).catch(() => false);
+          const modalAlreadyOpen = await profilePage.evaluate(inviteEval(`
+            for (const m of __liDialogsRaw()) {
+              const text = (m.innerText || '') + ' ' + (m.textContent || '');
+              const btns = __liQueryAll('button, div[role="button"], a[role="button"], a', m)
+                .filter((b) => __liVisible(b, 0, 0));
+              const label = (b) => ((b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')).toLowerCase();
+              const hasWithout = btns.some((b) => /send\\s+without\\s+a\\s+note/i.test(label(b)));
+              const hasAdd = btns.some((b) => /^(\\+\\s*)?add\\s+a\\s+note$/i.test((b.textContent || '').trim()) || /^(\\+\\s*)?add\\s+a\\s+note$/i.test((b.getAttribute('aria-label') || '').trim()));
+              const hasSend = btns.some((b) => {
+                const t = (b.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+                const aria = (b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+                if ((t + ' ' + aria).includes('without a note')) return false;
+                return t === 'send' || t === 'send invitation' || t === 'send now' || t === 'send note' || aria.includes('send invitation') || aria.includes('send now') || aria.includes('send note');
+              });
+              const inviteText = /add\\s+a\\s+note\\s+to\\s+your\\s+invitation|personalize\\s+your\\s+invitation|invitation\\s+to\\s+connect|invite\\s+.{0,80}\\s+to\\s+connect/i.test(text);
+              const hasNoteField = !!__liNoteField(m);
+              if (hasWithout || (hasAdd && (inviteText || hasSend)) || (hasNoteField && hasSend) || (inviteText && (hasSend || hasNoteField))) return true;
+            }
+            return false;
+          `)).catch(() => false);
           if (modalAlreadyOpen) {
             this.log(`✨ Invitation modal already open — proceeding to note...`, 'info');
             break;
           }
 
-          const dotsRect = await profilePage.evaluate(() => {
-            const buttons = Array.from(document.querySelectorAll('main button, main div[role="button"]'));
+          const dotsRect = await profilePage.evaluate(inviteEval(`
+            const root = document.querySelector('main') || document.body;
+            const buttons = __liQueryAll('button, div[role="button"], a', root).filter((el) => __liVisible(el, 0, 0));
             const dots = buttons.find((b) => {
               const aria = (b.getAttribute('aria-label') || '').toLowerCase();
               const t = (b.textContent || '').trim().toLowerCase();
               return (
                 (aria.includes('more actions') || aria.includes('more options') || aria === 'more' ||
-                  t === 'more' || t === '...') &&
+                  t === 'more' || t === '...' || t === '\\u2026') &&
                 !aria.includes('messaging')
               );
             });
             if (!dots) return null;
-            dots.scrollIntoView({ behavior: 'instant', block: 'center' });
-            const r = dots.getBoundingClientRect();
-            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-          }).catch(() => null);
+            return __liCenter(dots);
+          `)).catch(() => null);
 
           if (dotsRect) {
             this.log(`🖱️ Real-mouse click on "More" (3-dots) button — attempt ${attempt}`, 'info');
@@ -2729,6 +2842,15 @@ ${honorificRule}
           continue;
         }
 
+        // Skip User clicked between candidates (or while waiting): skip this
+        // candidate and move straight to the next one.
+        if (this.skipUserRequested) {
+          this.skipUserRequested = false;
+          this.activePerson = null;
+          this.skipCandidateByUser({ name, url: emp.url, headline: emp.headline, roleKeyword, failedProfiles, filterSentCount });
+          continue;
+        }
+
         // Dedup check AFTER skip-sets to give accurate logging
         if (sentProfiles.has(name) || failedProfiles.has(name) || sentProfiles.has(targetUrl) || failedProfiles.has(targetUrl)) {
           continue;
@@ -2766,6 +2888,7 @@ ${honorificRule}
           }
         }
 
+        this.activePerson = { name, url: emp.url };
         this.log(`👤 Target (${filterSentCount + 1}/${targetForThisFilter}): ${name} (${emp.headline || "Member"})`, "info");
 
         // 👤 Gender hint: card pronouns levante photo (vision) + name (Gemini) inference
@@ -2779,6 +2902,16 @@ ${honorificRule}
             `👤 Gender inference for ${name}: photo=${photoGender || "?"}, name=${nameGender || "?"} → ${cardGenderHint || "unknown (first-name only)"}`,
             "info"
           );
+        }
+
+        // Skip User clicked while this profile was being prepared, before the
+        // connection request is sent. Skip this person and continue with next.
+        if (this.skipUserRequested) {
+          this.skipUserRequested = false;
+          this.activePerson = null;
+          this.skipCandidateByUser({ name, url: emp.url, headline: emp.headline, roleKeyword, failedProfiles, filterSentCount });
+          await this.sleep(300);
+          continue;
         }
 
         let connectedResult = false;
@@ -2960,6 +3093,7 @@ ${honorificRule}
           this.log(`⏸️ ${name} — "Pending" invitation already active. Skipped.`, "skip");
           failedProfiles.add(name);
           failedProfiles.add(targetUrl);
+          this.activePerson = null;
           this.updateProgress(roleKeyword, filterSentCount);
           continue;
         } else {
@@ -2986,6 +3120,13 @@ ${honorificRule}
           this.updateProgress(roleKeyword, filterSentCount);
           inviteSentThisTarget = false;
         }
+
+        // This person's outcome is recorded now. A Skip User click that arrived
+        // while the invite was being sent was about this person, so clear it
+        // instead of carrying it to the next candidate. Clicks that land during
+        // the delay below stay pending and skip the next candidate.
+        this.activePerson = null;
+        if (this.skipUserRequested) this.skipUserRequested = false;
 
         if (filterSentCount < targetForThisFilter && !this.shouldStop) {
           if (inviteSentThisTarget) {

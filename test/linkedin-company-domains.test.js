@@ -143,6 +143,8 @@ test('resolveLinkedInCompanyId uses a name-matched page when its website is not 
   assert.equal(id, '15185142');
   assert.equal(outcome.websiteConfirmed, false);
   assert.equal(outcome.mismatch, false);
+  assert.equal(outcome.slug, 'ritual');
+  assert.equal(outcome.linkedinCompanyUrl, 'https://www.linkedin.com/company/ritual/');
 });
 
 test('resolveLinkedInCompanyId ignores an unrelated job-site domain and uses the name-matched page', async () => {

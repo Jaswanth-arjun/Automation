@@ -263,7 +263,7 @@ test('stage 1.5 sends personalised same-college notes before Stage 2', async () 
   assert.equal(engine.alumniFindCalls, 1);
   assert.equal(engine.alumniCalls.length, 2, 'only the alumni target is sent');
   for (const call of engine.alumniCalls) {
-    assert.ok(call.note.length <= 300);
+    assert.ok(call.note.length <= 200, `alumni note length ${call.note.length}`);
     assert.match(call.note, /^Hi (Ravi|Priya),/);
     assert.match(call.note, /also from Sri Venkateswara College of Engineering/);
     assert.match(call.note, /fellow alumnus/i);
@@ -577,6 +577,50 @@ test('companyId resolved by alumni search is persisted on config and reused on r
   assert.equal(resumed.config.companyId, 'abc-technologies-123');
 });
 
+test('confirmed Stage 1 company page (id + URL) is saved and reused by later stages', () => {
+  const engine = makeEngine({ people: [], userProfile: ALUMNI_PROFILE });
+  const persisted = [];
+  engine.persistConfig = (patch) => {
+    persisted.push(patch);
+    engine.campaignConfig = { ...(engine.campaignConfig || {}), ...patch };
+    return null;
+  };
+
+  engine.rememberResolvedCompany({
+    companyId: '27039067',
+    companySlug: 'genpact',
+    linkedinCompanyUrl: 'https://www.linkedin.com/company/genpact/',
+  });
+
+  assert.equal(engine.companyId, '27039067');
+  assert.equal(engine.config.companyId, '27039067');
+  assert.equal(engine.config.linkedinCompanyUrl, 'https://www.linkedin.com/company/genpact/');
+  assert.deepEqual(persisted, [{
+    companyId: '27039067',
+    linkedinCompanyUrl: 'https://www.linkedin.com/company/genpact/',
+  }]);
+
+  const resumed = new ReferralCampaignEngine({
+    id: 'camp_resume_page',
+    company: 'Genpact India Pvt. Ltd.',
+    role: 'Software Engineer',
+    people: [],
+    config: {
+      roles: ['Software Engineer'],
+      userProfile: ALUMNI_PROFILE,
+      companyId: '27039067',
+      linkedinCompanyUrl: 'https://www.linkedin.com/company/genpact/',
+    },
+    stats: {},
+  });
+  assert.equal(resumed.companyId, '27039067');
+  assert.equal(resumed.config.linkedinCompanyUrl, 'https://www.linkedin.com/company/genpact/');
+
+  // A second resolution for the same page does not rewrite the saved config.
+  engine.rememberResolvedCompany({ companyId: '27039067', companySlug: 'genpact' });
+  assert.equal(persisted.length, 1);
+});
+
 test('alumni verification falls back to profile text only when Education is missing and rejects past employers', async () => {
   const engine = makeEngine({ people: [], userProfile: ALUMNI_PROFILE });
   const candidate = alumniCandidate(1);
@@ -682,4 +726,125 @@ test('alumni connections and invite engines keep Job Tracker context separate fr
   assert.equal(inviteEngine.config.jobTitle, 'Software Engineer');
   assert.equal(inviteEngine.config.jobCompany, 'ABC Technologies');
   assert.equal(inviteEngine.config.campaignId, 'camp_test_two_stage');
+});
+
+// ─── Skip User / Skip this Stage ────────────────────────────
+
+test('skip user marks the active Stage 1 candidate skipped and continues with the next', async () => {
+  const people = Array.from({ length: 4 }, (_, i) => person(i + 1));
+  const engine = makeEngine({ people, referralTarget: 4 });
+  engine.writeMessage = async (target) => {
+    if (target.name === 'Person 1') engine.skipUserRequested = true;
+    return `Hi ${target.name}, quick referral request.`;
+  };
+
+  await engine.runStage1();
+
+  assert.equal(people[0].result, 'skipped');
+  assert.match(people[0].error, /Skipped by user/);
+  assert.equal(people[0].action, 'skip');
+  assert.deepEqual(engine.sendLog, ['Person 2', 'Person 3', 'Person 4']);
+  assert.equal(people.filter((p) => p.result === 'success').length, 3);
+  assert.equal(engine.skipUserRequested, false);
+  assert.equal(engine.skipStageRequested, false);
+});
+
+test('skip user between Stage 1 candidates skips the next candidate without stopping', async () => {
+  const people = Array.from({ length: 3 }, (_, i) => person(i + 1));
+  const engine = makeEngine({ people, referralTarget: 3 });
+  let gaps = 0;
+  engine.pauseGap = async () => {
+    gaps += 1;
+    if (gaps === 1) engine.skipUserRequested = true;
+  };
+
+  await engine.runStage1();
+
+  assert.equal(people[0].result, 'success');
+  assert.equal(people[1].result, 'skipped');
+  assert.match(people[1].error, /Skipped by user/);
+  assert.equal(people[2].result, 'success');
+  assert.deepEqual(engine.sendLog, ['Person 1', 'Person 3']);
+  assert.equal(engine.skipUserRequested, false);
+});
+
+test('skip this stage ends Stage 1 early and leaves the remaining candidates uncontacted', async () => {
+  const people = Array.from({ length: 5 }, (_, i) => person(i + 1));
+  const engine = makeEngine({ people, referralTarget: 5 });
+  engine.onSend = (count) => { if (count === 1) engine.skipStageRequested = true; };
+
+  await engine.runStage1();
+
+  assert.deepEqual(engine.sendLog, ['Person 1']);
+  assert.equal(engine.stage1Done, true);
+  assert.equal(engine.skipStageRequested, false);
+  assert.equal(engine.skipUserRequested, false);
+  assert.equal(people[0].result, 'success');
+  for (const leftover of people.slice(1)) {
+    assert.equal(leftover.result, 'skipped');
+    assert.match(leftover.error, /Stage skipped by user/);
+  }
+});
+
+test('skip user in the alumni step records that candidate skipped and continues', async () => {
+  const engine = makeEngine({ people: [], alumniTarget: 3, userProfile: ALUMNI_PROFILE });
+  wireAlumni(engine, { candidates: [alumniCandidate(1), alumniCandidate(2), alumniCandidate(3)] });
+  engine.skipUserRequested = true;
+
+  await engine.runAlumniStage();
+
+  assert.equal(engine.alumniCalls.length, 2);
+  assert.deepEqual(engine.alumniCalls.map((call) => call.candidate.name), [ALUMNI_NAMES[1], ALUMNI_NAMES[2]]);
+  assert.equal(engine.stageAlumniStats().sent, 2);
+  const skipped = alumniRow(engine, alumniCandidate(1));
+  assert.equal(skipped.result, 'skipped');
+  assert.match(skipped.error, /Skipped by user/);
+  assert.equal(engine.skipUserRequested, false);
+});
+
+test('skip this stage ends the alumni step early and marks it complete', async () => {
+  const engine = makeEngine({ people: [], alumniTarget: 3, userProfile: ALUMNI_PROFILE });
+  wireAlumni(engine, { candidates: [alumniCandidate(1), alumniCandidate(2), alumniCandidate(3)] });
+  engine.onAlumniSend = (count) => { if (count === 1) engine.skipStageRequested = true; };
+
+  await engine.runAlumniStage();
+
+  assert.equal(engine.alumniCalls.length, 1);
+  assert.equal(engine.alumniDone, true);
+  assert.equal(engine.skipStageRequested, false);
+  assert.equal(engine.skipUserRequested, false);
+  assert.equal(engine.statsPatch().stageAlumniComplete, true);
+});
+
+test('skip this stage is rejected in the final stage', async () => {
+  const engine = makeEngine({ people: [] });
+  engine.currentStage = 'stage2_invites';
+
+  const result = await engine.skipCurrentStage();
+
+  assert.equal(result.ok, false);
+  assert.match(result.error, /final stage/i);
+  assert.equal(engine.skipStageRequested, false);
+
+  // A campaign whose Stage 2 is already complete cannot be skipped either.
+  engine.currentStage = 'stage1_referral';
+  engine.stage2Done = true;
+  const done = await engine.skipCurrentStage();
+  assert.equal(done.ok, false);
+  assert.match(done.error, /final stage/i);
+});
+
+test('skip controls are rejected while the campaign is paused', async () => {
+  const engine = makeEngine({ people: [] });
+  engine.isPaused = true;
+
+  const user = await engine.skipCurrentUser();
+  const stage = await engine.skipCurrentStage();
+
+  assert.equal(user.ok, false);
+  assert.match(user.error, /Resume the campaign/);
+  assert.equal(stage.ok, false);
+  assert.match(stage.error, /Resume the campaign/);
+  assert.equal(engine.skipUserRequested, false);
+  assert.equal(engine.skipStageRequested, false);
 });

@@ -30,6 +30,8 @@ export const linkedInApi = {
   pauseCampaign: (id) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/pause`, { method: 'POST' }),
   resumeCampaign: (id, payload = {}) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/resume`, { method: 'POST', body: JSON.stringify(payload) }),
   stopCampaign: (id) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
+  skipCampaignUser: (id) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/skip-user`, { method: 'POST' }),
+  skipCampaignStage: (id) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/skip-stage`, { method: 'POST' }),
   // Watch Automation: a mirror of the page the campaign engine is working in.
   getCampaignLive: (id) => apiFetch(LINKEDIN_API, `/api/campaigns/${encodeURIComponent(id)}/live`),
   // Loaded as an <img>, which cannot send an Authorization header. The token

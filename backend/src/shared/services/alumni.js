@@ -508,19 +508,25 @@ function firstNameOf(name) {
   return String(name || '').replace(/[,(].*$/, '').trim().split(/\s+/)[0] || 'there';
 }
 
-function shortenNote(text, max = 300) {
+// LinkedIn's connection-note box caps free accounts at 200 characters
+// (Premium accounts get 300). Keeping every generated note within the free
+// limit avoids the field silently truncating it, which used to fail the
+// read-back verification and blocked the invite.
+export const MAX_LINKEDIN_NOTE_LENGTH = 200;
+
+function shortenNote(text, max = MAX_LINKEDIN_NOTE_LENGTH) {
   const value = String(text || '').replace(/\s+/g, ' ').trim();
   if (value.length <= max) return value;
   const cut = value.slice(0, max - 1);
   const stop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '), cut.lastIndexOf(', '), cut.lastIndexOf(' '));
-  const trimmed = (stop > 80 ? cut.slice(0, stop) : cut).replace(/[\s,;:-]+$/, '');
-  return `${trimmed}.`;
+  const trimmed = (stop > 80 ? cut.slice(0, stop) : cut).replace(/[\s,;:!.-]+$/, '');
+  return `${trimmed}.`.slice(0, max);
 }
 
 /**
- * Personalised same-college connection-request note (LinkedIn max 300 chars).
- * Uses the recipient's first name, the candidate's real college/branch/year,
- * the role and the company; never invents details.
+ * Personalised same-college connection-request note (LinkedIn free max 200
+ * chars, Premium 300). Uses the recipient's first name, the candidate's real
+ * college/branch/year, the role and the company; never invents details.
  */
 export function buildAlumniNote({
   name = '',
@@ -537,22 +543,23 @@ export function buildAlumniNote({
     : 'a student';
   const study = [cleanText(senderYear), cleanText(senderField)].filter(Boolean).join(' ');
   const college = cleanCollegeName(collegeName) || cleanText(collegeName);
-  const roleText = cleanText(role) || 'open role';
+  const roleText = cleanText(role);
+  const rolePhrase = roleText ? `the ${roleText} role` : 'an open role';
   const companyText = cleanText(company) || 'your company';
 
   if (college) {
     const variants = [
-      `Hi ${first}, I'm ${sender}${study ? ` (${study})` : ''}, also from ${college}. I'm applying for the ${roleText} role at ${companyText} and would love to connect with a fellow alumnus. Would you be open to sharing a referral or quick advice? Thank you!`,
-      `Hi ${first}, I'm ${sender}, also from ${college}. I'm applying for the ${roleText} role at ${companyText} and would appreciate your referral or advice as a fellow alumnus. Thank you!`,
-      `Hi ${first}, I'm ${sender}, also from ${college}. Applying for the ${roleText} role at ${companyText} as a fellow alumnus - would you be open to a referral? Thank you!`,
-      `Hi ${first}, I'm ${sender}, also from ${college}. Applying for ${roleText} at ${companyText}. Open to a referral as a fellow alumnus? Thank you!`,
+      `Hi ${first}, I'm ${sender}${study ? ` (${study})` : ''}, also from ${college}. Applying for ${rolePhrase} at ${companyText} - happy to connect as a fellow alumnus. Thank you!`,
+      `Hi ${first}, I'm ${sender}, also from ${college}. Applying for ${rolePhrase} at ${companyText} - happy to connect as a fellow alumnus. Thank you!`,
+      `Hi ${first}, I'm ${sender}, also from ${college}. Applying for ${rolePhrase} at ${companyText}. Would appreciate your referral or advice. Thank you!`,
+      `Hi ${first}, also from ${college}. Applying for ${rolePhrase} at ${companyText} - would appreciate your referral or advice. Thank you!`,
     ];
     for (const variant of variants) {
-      if (variant.length <= 300) return variant;
+      if (variant.length <= MAX_LINKEDIN_NOTE_LENGTH) return variant;
     }
     return shortenNote(variants[variants.length - 1]);
   }
-  return shortenNote(`Hi ${first}, I'm ${sender}. I'm applying for the ${roleText} role at ${companyText} and would love to connect. Thank you!`);
+  return shortenNote(`Hi ${first}, I'm ${sender}. Applying for ${rolePhrase} at ${companyText} - happy to connect. Thank you!`);
 }
 
 /** True when an alumni note visibly names the shared college. */

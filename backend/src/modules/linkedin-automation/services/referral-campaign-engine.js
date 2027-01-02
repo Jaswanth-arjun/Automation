@@ -48,6 +48,7 @@ import {
   matchesCollege,
   matchesCompany,
   buildAlumniNote,
+  MAX_LINKEDIN_NOTE_LENGTH,
 } from '../../../shared/services/alumni.js';
 import { launchProfileBrowser, safeGoto, isBrowserAlive } from '../../../shared/services/chrome-profile.js';
 import { getSystemChromePath } from '../../../shared/services/chrome-path.js';
@@ -228,6 +229,12 @@ export class ReferralCampaignEngine extends EventEmitter {
     this.isRunning = false;
     this.isPaused = false;
     this.shouldStop = false;
+    // Skip controls: Skip User skips the person being processed now (or the
+    // next candidate when clicked between people); Skip this Stage finishes
+    // the current stage early and lets the campaign continue to the next one.
+    this.skipUserRequested = false;
+    this.skipStageRequested = false;
+    this.activePerson = null;
     this.browser = null;
     this.botEngine = null;
     this.deepReads = 0;
@@ -282,11 +289,11 @@ export class ReferralCampaignEngine extends EventEmitter {
     const total = this.randomBetween(min, max);
     const until = Date.now() + total;
     while (Date.now() < until) {
-      if (this.shouldStop) return;
+      if (this.shouldStop || this.skipStageRequested || this.skipUserRequested) return;
       // Freeze the delay while paused instead of letting it tick away in the
       // background; the gap resumes once the user presses Resume.
       await this.waitIfPaused();
-      if (this.shouldStop) return;
+      if (this.shouldStop || this.skipStageRequested || this.skipUserRequested) return;
       await this.sleep(Math.min(1000, Math.max(0, until - Date.now())));
     }
   }
@@ -312,6 +319,33 @@ export class ReferralCampaignEngine extends EventEmitter {
     const config = { ...currentConfig, ...patch };
     this.campaignConfig = config;
     return campaignStore.update(this.campaignId, { config });
+  }
+
+  /**
+   * Save the LinkedIn company page once it has been confirmed so every later
+   * stage (alumni step, Stage 2 invite bot, resume) navigates straight to it
+   * instead of searching for / probing the same company again.
+   */
+  rememberResolvedCompany(found) {
+    if (!found) return {};
+    const resolvedId = String(found.companyId || '').trim();
+    const resolvedSlug = String(found.companySlug || '').trim().toLowerCase();
+    const resolvedUrl = String(
+      found.linkedinCompanyUrl
+      || (resolvedSlug ? `https://www.linkedin.com/company/${resolvedSlug}/` : ''),
+    ).trim();
+    const patch = {};
+    if (resolvedId && resolvedId !== this.companyId) {
+      this.companyId = resolvedId;
+      this.config.companyId = resolvedId;
+      patch.companyId = resolvedId;
+    }
+    if (resolvedUrl && resolvedUrl !== this.config.linkedinCompanyUrl) {
+      this.config.linkedinCompanyUrl = resolvedUrl;
+      patch.linkedinCompanyUrl = resolvedUrl;
+    }
+    if (Object.keys(patch).length) this.persistConfig(patch);
+    return patch;
   }
 
   /** Roles Stage 2 must cover — each one keeps its own quota. */
@@ -450,6 +484,82 @@ export class ReferralCampaignEngine extends EventEmitter {
   setPerson(person, patch) {
     Object.assign(person, patch, { updatedAt: new Date().toISOString() });
     this.save();
+  }
+
+  /**
+   * Skip the current person (or the next candidate when clicked between
+   * people). The running stage loop records them as skipped and moves on.
+   */
+  async skipCurrentUser() {
+    if (this.isPaused) {
+      return { ok: false, error: 'Resume the campaign before skipping the current user.' };
+    }
+    this.skipUserRequested = true;
+    const activeName = this.activePerson?.name || this.botEngine?.activePerson?.name || '';
+    this.log(
+      activeName
+        ? `⏭️ Skip user requested — skipping ${activeName}.`
+        : '⏭️ Skip user requested — skipping the current person.',
+      'warning',
+    );
+    return { ok: true, campaign: campaignStore.get(this.campaignId) };
+  }
+
+  /** Skip the current stage and continue with the next one. */
+  async skipCurrentStage() {
+    if (this.isPaused) {
+      return { ok: false, error: 'Resume the campaign before skipping this stage.' };
+    }
+    const stored = campaignStore.get(this.campaignId);
+    const stage = this.currentStage || stored?.stage || '';
+    if (
+      this.currentStage === 'stage2_invites'
+      || stored?.stage === 'stage2_invites'
+      || stored?.stage === 'done'
+      || this.stage2Done
+    ) {
+      return { ok: false, error: 'The final stage cannot be skipped.' };
+    }
+    this.skipStageRequested = true;
+    this.skipUserRequested = false;
+    const label = stage === 'stage_alumni'
+      ? 'the alumni step'
+      : (stage === 'stage1_referral' || stage === 'discovery' ? 'Stage 1' : 'the current stage');
+    this.log(`⏭️ Skip stage requested — skipping ${label} and moving to the next stage.`, 'warning');
+    return { ok: true, campaign: stored };
+  }
+
+  /** Mark Stage 1 finished early and leave its remaining people uncontacted. */
+  finishSkippedStage1() {
+    let left = 0;
+    for (const person of this.stage1Candidates()) {
+      if (person.result) continue;
+      Object.assign(person, {
+        action: 'skip',
+        result: 'skipped',
+        error: 'Stage skipped by user.',
+        updatedAt: new Date().toISOString(),
+      });
+      left += 1;
+    }
+    this.stage1Done = true;
+    this.skipStageRequested = false;
+    this.skipUserRequested = false;
+    this.save();
+    this.log(
+      `⏭️ Stage 1 skipped by user — moving on to the next stage${left ? ` (${left} ${left === 1 ? 'person' : 'people'} left uncontacted)` : ''}.`,
+      'warning',
+    );
+  }
+
+  /** Mark the alumni step finished early and continue to Stage 2. */
+  finishSkippedAlumniStage() {
+    this.alumniDone = true;
+    this.alumniVersion = STAGE_ALUMNI_VERSION;
+    this.skipStageRequested = false;
+    this.skipUserRequested = false;
+    this.save();
+    this.log('⏭️ Alumni step skipped by user — moving on to Stage 2.', 'warning');
   }
 
   async pause() {
@@ -759,7 +869,7 @@ export class ReferralCampaignEngine extends EventEmitter {
 
   async discover() {
     await this.waitIfPaused();
-    if (this.shouldStop) return [];
+    if (this.shouldStop || this.skipStageRequested) return [];
     this.setStatus('running', { stage: 'discovery' });
     this.log(`🔎 Stage 1 — searching your network for people who currently work at ${this.config.company} (Current company + 1st-degree connections only; no role filters)…`, 'info');
 
@@ -776,11 +886,11 @@ export class ReferralCampaignEngine extends EventEmitter {
       // is transient, so the same search runs again instead of parking the whole
       // campaign on "Needs attention".
       for (let attempt = 1; ; attempt += 1) {
-        if (this.shouldStop) return [];
+        if (this.shouldStop || this.skipStageRequested) return [];
         if (attempt > 1) {
           this.log('↻ Retrying the LinkedIn search…', 'warning');
           await this.ensureBrowserForRetry();
-          if (this.shouldStop) return [];
+          if (this.shouldStop || this.skipStageRequested) return [];
         }
         found = await searchLiveConnections(
           companyName,
@@ -794,12 +904,12 @@ export class ReferralCampaignEngine extends EventEmitter {
             // keeps the dashboard mirror and activity line moving instead of
             // leaving "Searching LinkedIn connections" frozen on screen.
             onProgress: (message) => {
-              if (!this.shouldStop) this.log(message, 'debug');
+              if (!this.shouldStop && !this.skipStageRequested) this.log(message, 'debug');
             },
-            shouldStop: () => this.shouldStop,
+            shouldStop: () => this.shouldStop || this.skipStageRequested,
           },
         );
-        if (this.shouldStop || found?.stopped) return [];
+        if (this.shouldStop || this.skipStageRequested || found?.stopped) return [];
         const readError = String(found?.error || '');
         if ((!found?.transient && !isTransientReadError(readError)) || attempt >= 3) break;
         const slowPage = /took too long to load|navigation timeout|timed out|timeout/i.test(readError);
@@ -816,14 +926,10 @@ export class ReferralCampaignEngine extends EventEmitter {
       throw Object.assign(new Error(`LinkedIn connection search failed: ${searchError.message}. Try closing other Chrome windows and resume the campaign.`), { needsAttention: true });
     }
 
-    // Keep the confirmed company id for the alumni step (Stage 1.5) and persist
-    // it so a resumed campaign does not have to rediscover the company page.
-    const resolvedCompanyId = String(found.companyId || this.companyId || '');
-    if (resolvedCompanyId && resolvedCompanyId !== this.companyId) {
-      this.companyId = resolvedCompanyId;
-      this.config.companyId = resolvedCompanyId;
-      this.persistConfig({ companyId: resolvedCompanyId });
-    }
+    // Keep the confirmed company page for the alumni step (Stage 1.5), the
+    // Stage 2 invite bot and any resume — the same company must not be searched
+    // again after Stage 1 already confirmed it.
+    this.rememberResolvedCompany(found);
 
     // When LinkedIn resolved the company facet, the "Current company" filter
     // really was applied to the result set — every card is a current employee.
@@ -853,14 +959,14 @@ export class ReferralCampaignEngine extends EventEmitter {
     if (liveConnections.length > 0) {
       let threadsResult = null;
       for (let attempt = 1; ; attempt += 1) {
-        if (this.shouldStop) return [];
+        if (this.shouldStop || this.skipStageRequested) return [];
         if (attempt > 1) {
           this.log('↻ Reopening the LinkedIn browser and reloading message history…', 'warning');
           await this.ensureBrowserForRetry();
-          if (this.shouldStop) return [];
+          if (this.shouldStop || this.skipStageRequested) return [];
         }
         threadsResult = await getLiveMessageThreads(isBrowserAlive(this.browser) ? this.browser : null);
-        if (this.shouldStop) return [];
+        if (this.shouldStop || this.skipStageRequested) return [];
         const threadError = String(threadsResult?.error || '');
         if (!isTransientReadError(threadError) || attempt >= 3) break;
         this.log('↻ LinkedIn reloaded the page while the message list was read — reading it again…', 'warning');
@@ -1018,7 +1124,7 @@ export class ReferralCampaignEngine extends EventEmitter {
     let classified = 0;
     for (const person of people) {
       await this.waitIfPaused();
-      if (this.shouldStop) return people;
+      if (this.shouldStop || this.skipStageRequested) return people;
       if (person.connection !== 'connected') continue;
       if (person.stage === 'replied') continue;
       const thread = threads.find((t) => sameName(t.participants, person.name));
@@ -1315,6 +1421,10 @@ export class ReferralCampaignEngine extends EventEmitter {
     const alreadySent = this.stage1Stats().sent;
     await this.waitIfPaused();
     if (this.shouldStop) return;
+    if (this.skipStageRequested) {
+      this.finishSkippedStage1();
+      return;
+    }
     this.setStatus('running', { stage: 'stage1_referral' });
 
     if (alreadySent >= target) {
@@ -1328,9 +1438,9 @@ export class ReferralCampaignEngine extends EventEmitter {
     let sent = alreadySent;
 
     for (const stage of queues) {
-      if (this.shouldStop || sent >= target) break;
+      if (this.shouldStop || sent >= target || this.skipStageRequested) break;
       await this.waitIfPaused();
-      if (this.shouldStop || sent >= target) break;
+      if (this.shouldStop || sent >= target || this.skipStageRequested) break;
 
       const queue = this.stage1Candidates().filter((person) => person.stage === stage && !person.result);
       if (!queue.length) continue;
@@ -1340,6 +1450,19 @@ export class ReferralCampaignEngine extends EventEmitter {
       for (const person of queue) {
         await this.waitIfPaused();
         if (this.shouldStop || sent >= target) break;
+        if (this.skipStageRequested) break;
+        if (this.skipUserRequested) {
+          this.skipUserRequested = false;
+          if (!person.result) {
+            this.setPerson(person, {
+              action: 'skip',
+              result: 'skipped',
+              error: 'Skipped by user.',
+            });
+            this.log(`⏭️ ${person.name} skipped by user.`, 'skip');
+          }
+          continue;
+        }
 
         const key = norm(person.profileUrl || person.name);
         if (this.messagedBefore.has(key)) {
@@ -1353,8 +1476,16 @@ export class ReferralCampaignEngine extends EventEmitter {
         }
 
         try {
+          this.activePerson = person;
           this.setPerson(person, { action: 'message', contactStage: 'stage1', at: new Date().toISOString() });
           const text = await this.writeMessage(person);
+          if (this.skipStageRequested) break;
+          if (this.skipUserRequested) {
+            this.skipUserRequested = false;
+            this.setPerson(person, { action: 'skip', result: 'skipped', message: '', error: 'Skipped by user.' });
+            this.log(`⏭️ ${person.name} skipped by user.`, 'skip');
+            continue;
+          }
           if (!text) throw new Error('Could not generate a referral message for this person.');
 
           const send = person.previous === 'never_messaged' || !person.profileUrl
@@ -1383,12 +1514,25 @@ export class ReferralCampaignEngine extends EventEmitter {
           if (err.needsAttention) throw err;
           this.setPerson(person, { result: 'failed', error: err.message || 'Unexpected error.' });
           this.log(`⚠️ Referral message to ${person.name} failed: ${err.message}`, 'warning');
+        } finally {
+          if (this.activePerson === person) this.activePerson = null;
         }
 
+        if (this.skipStageRequested) break;
+        // A Skip User click that arrived while this message was already being
+        // sent refers to this person, whose outcome is now recorded. Do not
+        // carry it over to the next candidate.
+        if (this.skipUserRequested && person.result) this.skipUserRequested = false;
         if (!this.shouldStop && sent < target) await this.pauseGap(MESSAGE_DELAY.min, MESSAGE_DELAY.max);
       }
 
+      if (this.skipStageRequested) break;
       if (!this.shouldStop && sent < target) await this.pauseGap(STAGE_DELAY.min, STAGE_DELAY.max);
+    }
+
+    if (this.skipStageRequested) {
+      this.finishSkippedStage1();
+      return;
     }
 
     if (this.shouldStop) {
@@ -1591,7 +1735,7 @@ export class ReferralCampaignEngine extends EventEmitter {
       role: this.config.role || this.config.jobRole || '',
       company: this.config.company || '',
     });
-    return String(note || '').slice(0, 300).trim();
+    return String(note || '').slice(0, MAX_LINKEDIN_NOTE_LENGTH).trim();
   }
 
   recordAlumniPerson(candidate, college, patch = {}) {
@@ -1642,11 +1786,11 @@ export class ReferralCampaignEngine extends EventEmitter {
   async findAlumni(companyName, college) {
     let found = null;
     for (let attempt = 1; ; attempt += 1) {
-      if (this.shouldStop) return { results: [], stopped: true };
+      if (this.shouldStop || this.skipStageRequested) return { results: [], stopped: true };
       if (attempt > 1) {
         this.log('↻ Reopening the LinkedIn browser and trying the alumni search again…', 'warning');
         await this.ensureBrowserForRetry();
-        if (this.shouldStop) return { results: [], stopped: true };
+        if (this.shouldStop || this.skipStageRequested) return { results: [], stopped: true };
       }
       found = await searchLiveAlumni(
         companyName,
@@ -1656,12 +1800,14 @@ export class ReferralCampaignEngine extends EventEmitter {
           companyId: this.companyId || '',
           companyDomain: this.config.companyDomain || '',
           onProgress: (message) => {
-            if (!this.shouldStop) this.log(message, 'debug');
+            if (!this.shouldStop && !this.skipStageRequested) this.log(message, 'debug');
           },
-          shouldStop: () => this.shouldStop,
+          shouldStop: () => this.shouldStop || this.skipStageRequested,
         },
       );
-      if (this.shouldStop || found?.stopped) return found || { results: [], stopped: true };
+      if (this.shouldStop || this.skipStageRequested || found?.stopped) {
+        return found || { results: [], stopped: true };
+      }
       const readError = String(found?.error || '');
       if (!isTransientReadError(readError) || attempt >= 2) return found;
     }
@@ -1670,6 +1816,7 @@ export class ReferralCampaignEngine extends EventEmitter {
   createAlumniInviteEngine() {
     const engine = new LinkedInBotEngine({
       company: this.config.company,
+      companyId: this.config.companyId || '',
       companyDomain: this.config.companyDomain || '',
       linkedinCompanyUrl: this.config.linkedinCompanyUrl || '',
       roles: this.inviteRoles(),
@@ -1703,7 +1850,13 @@ export class ReferralCampaignEngine extends EventEmitter {
         noteOverride: note,
         requireNote: true,
         skipGenderInference: true,
-        verifyProfile: (profilePage) => this.verifyAlumniCandidate(profilePage, candidate, college, found),
+        verifyProfile: (profilePage) => {
+          if (this.skipUserRequested) {
+            this.skipUserRequested = false;
+            return { ok: false, reason: 'Skipped by user.' };
+          }
+          return this.verifyAlumniCandidate(profilePage, candidate, college, found);
+        },
       },
     );
   }
@@ -1721,6 +1874,10 @@ export class ReferralCampaignEngine extends EventEmitter {
     if (this.alumniDone || (this.stage2Done && !this.alumniStaleComplete)) return;
     await this.waitIfPaused();
     if (this.shouldStop) return;
+    if (this.skipStageRequested) {
+      this.finishSkippedAlumniStage();
+      return;
+    }
 
     if (!this.config.sendInvites) {
       this.alumniDone = true;
@@ -1766,12 +1923,12 @@ export class ReferralCampaignEngine extends EventEmitter {
 
     const companyName = extractCompanyName(this.config.company);
     const found = await this.findAlumni(companyName, college);
-    if (this.shouldStop || found?.stopped) return;
-    if (found?.companyId && String(found.companyId) !== this.companyId) {
-      this.companyId = String(found.companyId);
-      this.config.companyId = this.companyId;
-      this.persistConfig({ companyId: this.companyId });
+    if (this.skipStageRequested) {
+      this.finishSkippedAlumniStage();
+      return;
     }
+    if (this.shouldStop || found?.stopped) return;
+    this.rememberResolvedCompany(found);
 
     if (this.shouldStop) return;
     if (found?.error) {
@@ -1828,22 +1985,50 @@ export class ReferralCampaignEngine extends EventEmitter {
     for (const candidate of candidates) {
       await this.waitIfPaused();
       if (this.shouldStop || sent >= target) break;
+      if (this.skipStageRequested) break;
       const profileUrl = candidate.url || candidate.profileUrl || '';
       const displayName = candidate.name || 'LinkedIn member';
       const note = this.writeAlumniNote(candidate, college);
+      if (this.skipUserRequested) {
+        this.skipUserRequested = false;
+        this.recordAlumniPerson(candidate, college, {
+          result: 'skipped',
+          error: 'Skipped by user.',
+          at: new Date().toISOString(),
+          connection: 'not_connected',
+        });
+        this.log(`⏭️ ${displayName} skipped by user.`, 'skip');
+        continue;
+      }
       let result;
       try {
+        this.activePerson = { name: displayName, profileUrl };
         result = await this.sendAlumniInvite(inviteEngine, candidate, note, college, found);
       } catch (err) {
         if (err?.needsAttention) throw err;
         result = { error: err?.message || 'Connection request failed.' };
+      } finally {
+        this.activePerson = null;
       }
 
       if (result?.rejected) {
-        this.log(`⏭️ ${displayName} skipped — ${result.error || `not confirmed as a ${college.name} alumnus at ${this.config.company}`}`, 'skip');
+        const skippedByUser = /Skipped by user/i.test(result.error || '');
+        if (skippedByUser) {
+          this.recordAlumniPerson(candidate, college, {
+            result: 'skipped',
+            error: 'Skipped by user.',
+            at: new Date().toISOString(),
+            connection: 'not_connected',
+          });
+          this.log(`⏭️ ${displayName} skipped by user.`, 'skip');
+        } else {
+          this.log(`⏭️ ${displayName} skipped — ${result.error || `not confirmed as a ${college.name} alumnus at ${this.config.company}`}`, 'skip');
+        }
+        if (this.skipStageRequested) break;
+        if (this.skipUserRequested) this.skipUserRequested = false;
         // Small human-like gap even after a rejected profile, so profiles are
         // never opened in a fast burst that LinkedIn could flag.
-        if (!this.shouldStop) await this.pauseGap(STAGE_DELAY.min, STAGE_DELAY.max);
+        if (!this.shouldStop && !skippedByUser) await this.pauseGap(STAGE_DELAY.min, STAGE_DELAY.max);
         continue;
       }
 
@@ -1887,7 +2072,16 @@ export class ReferralCampaignEngine extends EventEmitter {
         this.log(`⚠️ Alumni connection request to ${displayName} failed: ${error}`, 'warning');
       }
 
+      if (this.skipStageRequested) break;
+      // A Skip User click that arrived while this request was already being
+      // sent is about this person, who is now handled — do not skip the next.
+      if (this.skipUserRequested) this.skipUserRequested = false;
       if (!this.shouldStop && sent < target) await this.pauseGap(MESSAGE_DELAY.min, MESSAGE_DELAY.max);
+    }
+
+    if (this.skipStageRequested) {
+      this.finishSkippedAlumniStage();
+      return;
     }
 
     if (this.shouldStop) {
@@ -1926,6 +2120,8 @@ export class ReferralCampaignEngine extends EventEmitter {
   async runInviteStage() {
     await this.waitIfPaused();
     if (this.shouldStop) return;
+    // Stage 2 is the final stage and can never be skipped.
+    this.skipStageRequested = false;
     if (!this.config.sendInvites) {
       this.stage2Done = true;
       this.save();
@@ -1988,6 +2184,7 @@ export class ReferralCampaignEngine extends EventEmitter {
     const roleTargets = Object.fromEntries(pendingRoles.map((item) => [item.role, item.remaining]));
     const engine = new LinkedInBotEngine({
       company: this.config.company,
+      companyId: this.config.companyId || '',
       companyDomain: this.config.companyDomain || '',
       linkedinCompanyUrl: this.config.linkedinCompanyUrl || '',
       roles: allRoles,
@@ -2041,7 +2238,9 @@ export class ReferralCampaignEngine extends EventEmitter {
         profileUrl: record.url || record.profileUrl || '',
         headline: record.headline || '',
         company: this.config.company,
-        connection: result === 'success' ? 'pending' : (result === 'skipped' ? 'pending' : 'not_connected'),
+        connection: result === 'success'
+          ? 'pending'
+          : (result === 'skipped' && !/Skipped by user/i.test(record.error || '') ? 'pending' : 'not_connected'),
         previous: 'none',
         phase: 'invite',
         stage: 'not_connected',
@@ -2082,15 +2281,29 @@ export class ReferralCampaignEngine extends EventEmitter {
     const pauseWatcher = setInterval(() => {
       engine.isPaused = this.isPaused;
       engine.shouldStop = this.shouldStop;
+      if (this.skipUserRequested) {
+        engine.skipUserRequested = true;
+        this.skipUserRequested = false;
+      }
     }, 500);
 
     try {
       await engine.start();
     } finally {
       clearInterval(pauseWatcher);
+      this.skipUserRequested = false;
       try { await engine.browser?.close(); } catch { }
       this.botEngine = null;
     }
+
+    // If the invite bot itself had to resolve the company page (older campaign
+    // with no saved page), keep it so a resume or the next campaign reuses it.
+    const botSlug = String(engine.config?.companySlug || '').trim().toLowerCase();
+    const botCompanyUrl = String(
+      engine.config?.companyProfileUrl
+      || (botSlug ? `https://www.linkedin.com/company/${botSlug}/` : ''),
+    ).trim();
+    if (botCompanyUrl) this.rememberResolvedCompany({ linkedinCompanyUrl: botCompanyUrl });
 
     if (inviteError && !this.needsAttention && !this.shouldStop) {
       throw new Error(`Connection-request stage failed: ${inviteError}`);
@@ -2169,6 +2382,7 @@ export class ReferralCampaignEngine extends EventEmitter {
       if (!this.people.length && !this.stage1Done) {
         await this.discover();
         if (this.shouldStop) return this.markStopped();
+        if (this.skipStageRequested) this.finishSkippedStage1();
       } else if (this.people.length) {
         // A person whose action was started but never recorded may already have
         // received the message. Never risk a duplicate — hold them for review.
@@ -2243,6 +2457,13 @@ export class ReferralCampaignEngine extends EventEmitter {
       // STAGE 1 — company-wise referral messages, one target for the company.
       await this.runStage1();
       if (this.shouldStop) return this.markStopped();
+      // A skip-stage click that landed just as Stage 1 was finishing still
+      // means "move past the current stage", never skip the final stage.
+      if (this.skipStageRequested && !this.stage2Done) {
+        const storedStage = campaignStore.get(this.campaignId)?.stage || this.currentStage;
+        if (storedStage === 'stage_alumni') this.finishSkippedAlumniStage();
+        else this.finishSkippedStage1();
+      }
       await this.markPendingSkipped();
       if (this.shouldStop) return this.markStopped();
 
@@ -2253,6 +2474,10 @@ export class ReferralCampaignEngine extends EventEmitter {
         await this.runAlumniStage();
       }
       if (this.shouldStop) return this.markStopped();
+      if (this.skipStageRequested && !this.stage2Done) {
+        const storedStage = campaignStore.get(this.campaignId)?.stage || this.currentStage;
+        if (storedStage === 'stage_alumni') this.finishSkippedAlumniStage();
+      }
 
       // STAGE 2 — the existing role-wise connection-request automation. It runs
       // however Stage 1 ended: full target, partial target, or no connections.

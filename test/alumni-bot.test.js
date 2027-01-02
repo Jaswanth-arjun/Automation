@@ -192,8 +192,9 @@ function noteModalPage({
     async evaluate(fn, arg) {
       const src = String(fn);
       if (src.includes('hasSendWithout')) {
-        // Modal shows "Add a note" and/or "Send without a note".
-        return state.modalOpen && (state.addNoteClickable || state.directSendVisible);
+        // Modal shows "Add a note", "Send without a note", or opens straight
+        // into the note textarea with a Send button.
+        return state.modalOpen && (state.addNoteClickable || state.directSendVisible || state.noteAreaVisible);
       }
       if (src.includes('modalText: (modal.innerText')) return { modalText: '' };
       if (src.includes("text === 'add a note'")) {
@@ -290,6 +291,30 @@ test('handleConnectionModal verifies the personalised note is in the field befor
   assert.equal(page.state.directSendClicks, 0);
 });
 
+test('handleConnectionModal sends a note when the dialog opens straight into the textarea (no Add-a-note step)', async () => {
+  const engine = bareBot();
+  const page = noteModalPage({
+    noteAreaVisible: true,
+    addNoteClickable: false,
+    directSendClickable: false,
+    sendClickable: true,
+  });
+  const result = await engine.handleConnectionModal(
+    page,
+    'Ravi Kumar',
+    '',
+    'Software Engineer',
+    '',
+    { noteOverride: MODAL_NOTE, requireNote: true },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.note, MODAL_NOTE);
+  assert.equal(page.state.noteValue, MODAL_NOTE);
+  assert.equal(page.state.sendClicks, 1);
+  assert.equal(page.state.clicks.some(([x]) => x === 10), false, 'Add-a-note button is not needed/clicked');
+});
+
 test('handleConnectionModal retries typing and repairs the note field when text is swallowed', async () => {
   const engine = bareBot();
   // First keyboard type is swallowed; the retry typing succeeds.
@@ -377,4 +402,99 @@ test('handleConnectionModal keeps the plain direct-send path for Stage 2 when no
   assert.equal(result.success, true);
   assert.equal(result.note, '(Sent without note)');
   assert.equal(page.state.directSendClicks, 1);
+});
+
+test('fitConnectionNote keeps a long alumni note inside the 200-char free limit and preserves the college', () => {
+  const engine = bareBot();
+  const longNote =
+    "Hi Sravan, I'm NELLURU JASWANTH (2027), also from N.B.K.R. Institute of Science and Technology. Applying for the Software Engineer role at Genpact - would appreciate your referral or advice as a fellow alumnus. Thank you very much!";
+  const fitted = engine.fitConnectionNote(longNote, 200);
+  assert.ok(fitted.length <= 200, `fitted length ${fitted.length}`);
+  assert.match(fitted, /^Hi Sravan,/);
+  assert.match(fitted, /also from N\.B\.K\.R\. Institute of Science and Technology/);
+  assert.match(fitted, /[.!]$/);
+  // Premium field limit is respected when LinkedIn advertises it.
+  assert.equal(engine.fitConnectionNote(longNote, 300), longNote);
+});
+
+test('handleConnectionModal fits an over-limit note before typing and still verifies it', async () => {
+  const engine = bareBot();
+  const page = noteModalPage();
+  const longNote =
+    "Hi Ravi, I'm Asha Rao, also from Sri Venkateswara College of Engineering. Applying for the Software Engineer role at ABC Technologies - I would love to connect with a fellow alumnus and would appreciate your referral or advice. Thank you very much!";
+  assert.ok(longNote.length > 200, 'test note must exceed the free limit');
+
+  const result = await engine.handleConnectionModal(
+    page,
+    'Ravi Kumar',
+    '',
+    'Software Engineer',
+    '',
+    { noteOverride: longNote, requireNote: true },
+  );
+
+  assert.equal(result.success, true);
+  assert.ok(result.note.length <= 200, `sent note length ${result.note.length}`);
+  assert.match(result.note, /Sri Venkateswara College of Engineering/);
+  assert.equal(page.state.noteValue, result.note, 'the typed note matches the fitted verified note');
+  assert.equal(page.state.sendClicks, 1);
+});
+
+test('readConnectionNoteLimit reads the field maxlength and falls back to the free limit', async () => {
+  const engine = bareBot();
+  const premiumPage = {
+    async evaluate() { return 300; },
+  };
+  assert.equal(await engine.readConnectionNoteLimit(premiumPage), 300);
+  const freePage = {
+    async evaluate() { return 0; },
+  };
+  assert.equal(await engine.readConnectionNoteLimit(freePage), 200);
+  const brokenPage = {
+    async evaluate() { throw new Error('no modal'); },
+  };
+  assert.equal(await engine.readConnectionNoteLimit(brokenPage), 200);
+});
+
+test('Stage 2 bot skip user records the skipped candidate and excludes it from retries', () => {
+  const engine = bareBot();
+  engine.stats = { skipped: 0 };
+  engine.events = [];
+  engine.emit = (name, payload) => engine.events.push({ name, payload });
+  engine.updateProgress = (role, sent) => engine.events.push({ name: 'progress', role, sent });
+  const failedProfiles = new Set();
+
+  engine.skipCandidateByUser({
+    name: 'Ravi Kumar',
+    url: 'https://www.linkedin.com/in/ravi-kumar',
+    headline: 'Engineer at ABC Technologies',
+    roleKeyword: 'Software Engineer',
+    failedProfiles,
+    filterSentCount: 2,
+  });
+
+  assert.equal(engine.stats.skipped, 1);
+  const skipped = engine.events.find((event) => event.name === 'skipped');
+  assert.ok(skipped, 'a skipped event is emitted for the campaign mirror');
+  assert.equal(skipped.payload.name, 'Ravi Kumar');
+  assert.equal(skipped.payload.error, 'Skipped by user.');
+  assert.equal(skipped.payload.role, 'Software Engineer');
+  assert.equal(failedProfiles.has('Ravi Kumar'), true);
+  assert.equal(failedProfiles.has('https://www.linkedin.com/in/ravi-kumar'), true);
+  assert.ok(engine.events.some((event) => event.name === 'progress' && event.role === 'Software Engineer' && event.sent === 2));
+  assert.ok(engine.logs.some((entry) => /Ravi Kumar skipped by user/.test(entry.message)));
+});
+
+test('Stage 2 bot waiting ends early when Skip User is requested', async () => {
+  const engine = bareBot();
+  let ticks = 0;
+  engine.sleep = async () => {
+    ticks += 1;
+    if (ticks === 1) engine.skipUserRequested = true;
+  };
+
+  await engine.waitRandom(5000, 5000);
+
+  assert.equal(ticks, 1, 'the delay stops as soon as Skip User is requested');
+  assert.equal(engine.skipUserRequested, true, 'the flag stays set for the next candidate boundary');
 });
