@@ -184,6 +184,214 @@ export async function launchProfileBrowser({
 
 const TRANSIENT_NAV_ERROR = /ERR_NETWORK_CHANGED|ERR_CONNECTION_RESET|ERR_CONNECTION_ABORTED|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_EMPTY_RESPONSE|TimeoutError|Navigation timeout/i;
 
+const PAGE_STALL_CODE = 'LINKEDIN_PAGE_STALLED';
+const PROTOCOL_TIMEOUT_PATTERN = /Runtime\.(?:callFunctionOn|evaluate|evaluateHandle) timed out|Increase the 'protocolTimeout'|protocolTimeout|protocol timeout/i;
+const RECOVERABLE_PAGE_ERROR = /Runtime\.(?:callFunctionOn|evaluate|evaluateHandle) timed out|Increase the 'protocolTimeout'|protocolTimeout|protocol timeout|Navigation timeout|TimeoutError|Target closed|Session closed|page has been closed|detached from target|detached frame|frame was detached|Execution context was destroyed|cannot find context with specified id|ERR_TIMED_OUT|ERR_CONNECTION_(?:RESET|ABORTED|CLOSED|REFUSED)|ERR_NETWORK_CHANGED|ERR_INTERNET_DISCONNECTED|ERR_EMPTY_RESPONSE|ERR_NAME_NOT_RESOLVED|socket hang up|ECONNRESET|ECONNREFUSED|stopped responding/i;
+
+/**
+ * True when the page/CDP connection stopped answering (our own watchdog or
+ * Puppeteer's protocolTimeout) rather than a normal page-script error.
+ */
+export function isPageStallError(err, depth = 0) {
+  if (!err || depth > 4) return false;
+  if (err.code === PAGE_STALL_CODE) return true;
+  if (PROTOCOL_TIMEOUT_PATTERN.test(String(err.message || err))) return true;
+  if (err.cause && err.cause !== err) return isPageStallError(err.cause, depth + 1);
+  return false;
+}
+
+/** Errors that a fresh tab / browser relaunch can recover from. */
+export function isRecoverablePageError(err, depth = 0) {
+  if (!err || depth > 4) return false;
+  if (err.code === PAGE_STALL_CODE) return true;
+  if (RECOVERABLE_PAGE_ERROR.test(String(err.message || err))) return true;
+  if (err.cause && err.cause !== err) return isRecoverablePageError(err.cause, depth + 1);
+  return false;
+}
+
+function pageStallError(label, timeoutMs) {
+  const seconds = Math.max(1, Math.round(Number(timeoutMs) / 1000));
+  const err = new Error(`${label} stopped responding after ${seconds}s.`);
+  err.code = PAGE_STALL_CODE;
+  return err;
+}
+
+const GUARDED_PAGE_METHODS = new Set([
+  'evaluate', 'evaluateHandle', 'evaluateOnNewDocument', 'eval', 'evalOnNewDocument',
+  '$eval', '$$eval', '$', '$$', 'waitForFunction', 'waitForSelector', 'waitForXPath',
+  'waitForNetworkIdle', 'waitForNavigation', 'waitForFileChooser', 'waitForDevicePrompt',
+  'click', 'type', 'select', 'focus', 'hover', 'tap', 'screenshot', 'pdf', 'content',
+  'title', 'setContent', 'addScriptTag', 'addStyleTag', 'bringToFront',
+  'createCDPSession', 'setViewport', 'emulateMediaType', 'setExtraHTTPHeaders',
+  'setUserAgent', 'authenticate', 'setCookie', 'deleteCookie', 'cookies', 'metrics',
+]);
+const GUARDED_NAVIGATION_METHODS = new Set(['goto', 'reload', 'goBack', 'goForward']);
+const GUARDED_HANDLE_METHODS = new Set([
+  'click', 'tap', 'type', 'press', 'focus', 'hover', 'scrollIntoView', 'screenshot',
+  'evaluate', 'evaluateHandle', 'uploadFile', 'select', 'fill', 'drag', 'drop',
+  'accept', 'dismiss', 'setFiles', 'touchStart', 'touchMove', 'touchEnd',
+]);
+const GUARDED_MOUSE_METHODS = new Set([
+  'move', 'down', 'up', 'click', 'wheel', 'reset', 'drag', 'dragAndDrop',
+  'dragEnter', 'dragOver', 'dragExit',
+]);
+const GUARDED_KEYBOARD_METHODS = new Set([
+  'down', 'up', 'press', 'type', 'sendCharacter', 'insertText',
+]);
+const WAIT_METHODS = new Set([
+  'waitForFunction', 'waitForSelector', 'waitForXPath', 'waitForNetworkIdle',
+  'waitForNavigation', 'waitForFileChooser', 'waitForDevicePrompt',
+]);
+
+// Calls such as waitForFunction(() => ..., { timeout: 300000 }) intentionally
+// wait much longer than the default action watchdog (the human login wait).
+// Honour an explicit larger timeout instead of cutting that wait short.
+function explicitTimeoutFromArgs(args) {
+  for (let i = args.length - 1; i >= 0; i -= 1) {
+    const arg = args[i];
+    if (arg && typeof arg === 'object' && typeof arg.timeout === 'number'
+      && Number.isFinite(arg.timeout) && arg.timeout > 0) {
+      return arg.timeout;
+    }
+  }
+  return null;
+}
+
+/**
+ * Wrap a Puppeteer page with a per-operation watchdog. A busy JS dialog, a
+ * frozen renderer or a wedged CDP session can otherwise leave page.evaluate()
+ * hanging until protocolTimeout (5 minutes) and abort the whole campaign.
+ * After the first timeout every later call on that page fails immediately so
+ * the caller can close the tab and continue on a fresh one.
+ */
+export function guardPage(page, {
+  actionTimeoutMs = Number(process.env.CHROME_PAGE_ACTION_TIMEOUT_MS) || 20000,
+  navigationTimeoutMs = Number(process.env.CHROME_PAGE_NAV_TIMEOUT_MS) || 75000,
+  label = 'LinkedIn page',
+} = {}) {
+  if (!page) return page;
+  let stalled = null;
+  const handleCache = new WeakMap();
+  const rawHandles = new WeakMap();
+
+  const guardHandle = (handle) => {
+    if (!handle || typeof handle !== 'object') return handle;
+    if (handleCache.has(handle)) return handleCache.get(handle);
+    const proxy = new Proxy(handle, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (typeof value !== 'function') return value;
+        if (prop === 'asElement') return (...args) => guardHandle(value.apply(target, args));
+        if (!GUARDED_HANDLE_METHODS.has(prop)) return value.bind(target);
+        return (...args) => guardedCall(
+          () => value.apply(target, args),
+          actionTimeoutMs,
+          `${label} ${String(prop)}()`,
+        );
+      },
+    });
+    handleCache.set(handle, proxy);
+    rawHandles.set(proxy, handle);
+    return proxy;
+  };
+
+  // Element handles are wrapped too, but Puppeteer needs the real handle
+  // object when it is passed back as an evaluate()/evaluateHandle() argument.
+  const unwrapArgs = (args) => args.map((arg) => (
+    arg && typeof arg === 'object' && rawHandles.has(arg) ? rawHandles.get(arg) : arg
+  ));
+
+  const guardedCall = (fn, timeoutMs, opLabel) => {
+    if (stalled) return Promise.reject(stalled);
+    let timer = null;
+    let invocation;
+    try {
+      invocation = Promise.resolve(fn());
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        stalled = pageStallError(opLabel, timeoutMs);
+        reject(stalled);
+      }, timeoutMs);
+    });
+    return Promise.race([invocation, timeout])
+      .catch((err) => {
+        if (isPageStallError(err) && !stalled) stalled = err;
+        throw err;
+      })
+      .finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+  };
+
+  const guardNamespace = (owner, methods, prefix) => {
+    if (!owner) return owner;
+    return new Proxy(owner, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (typeof prop !== 'string' || typeof value !== 'function') return value;
+        if (!methods.has(prop)) return value.bind(target);
+        return (...args) => guardedCall(
+          () => value.apply(target, args),
+          actionTimeoutMs,
+          `${prefix} ${prop}()`,
+        );
+      },
+    });
+  };
+
+  const methodCache = new Map();
+  let mouseProxy = null;
+  let keyboardProxy = null;
+
+  return new Proxy(page, {
+    get(target, prop) {
+      if (prop === '__guardedPage') return true;
+      if (prop === '__pageStalled') return stalled;
+      if (prop === '__rawPage') return target;
+      const value = Reflect.get(target, prop, target);
+      if (prop === 'mouse') {
+        mouseProxy ||= guardNamespace(value, GUARDED_MOUSE_METHODS, `${label} mouse`);
+        return mouseProxy;
+      }
+      if (prop === 'keyboard') {
+        keyboardProxy ||= guardNamespace(value, GUARDED_KEYBOARD_METHODS, `${label} keyboard`);
+        return keyboardProxy;
+      }
+      if (typeof prop !== 'string' || typeof value !== 'function') return value;
+      const guarded = GUARDED_PAGE_METHODS.has(prop) || GUARDED_NAVIGATION_METHODS.has(prop);
+      if (!guarded) return value.bind(target);
+      if (methodCache.has(prop)) return methodCache.get(prop);
+      const baseTimeoutMs = GUARDED_NAVIGATION_METHODS.has(prop) ? navigationTimeoutMs : actionTimeoutMs;
+      const call = (...args) => {
+        const explicit = (WAIT_METHODS.has(prop) || GUARDED_NAVIGATION_METHODS.has(prop))
+          ? explicitTimeoutFromArgs(args)
+          : null;
+        const timeoutMs = explicit ? Math.max(baseTimeoutMs, explicit + 2500) : baseTimeoutMs;
+        return guardedCall(
+          () => value.apply(target, unwrapArgs(args)),
+          timeoutMs,
+          `${label} ${String(prop)}()`,
+        );
+      };
+      let wrapped = call;
+      if (prop === '$') {
+        wrapped = (...args) => call(...args).then((handle) => guardHandle(handle));
+      } else if (prop === '$$') {
+        wrapped = (...args) => call(...args).then((handles) => (
+          Array.isArray(handles) ? handles.map((handle) => guardHandle(handle)) : handles
+        ));
+      } else if (prop === 'evaluateHandle') {
+        wrapped = (...args) => call(...args).then((handle) => guardHandle(handle));
+      }
+      methodCache.set(prop, wrapped);
+      return wrapped;
+    },
+  });
+}
+
 /**
  * Navigate with automatic retry on transient Chrome network glitches
  * (e.g. ERR_NETWORK_CHANGED when Chrome first opens on Windows).

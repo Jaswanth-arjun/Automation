@@ -106,7 +106,7 @@ test('connectViaProfilePage runs the alumni verification gate and passes a custo
       skipGenderInference: true,
       verifyProfile: async (profilePage) => {
         verified += 1;
-        assert.equal(profilePage, page);
+        assert.equal(profilePage.__rawPage || profilePage, page);
         return { ok: true };
       },
     },

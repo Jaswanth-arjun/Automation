@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { EventEmitter } from 'events';
 import { db, extractCompanyName } from '../../../shared/services/db.js';
-import { launchProfileBrowser, safeGoto } from '../../../shared/services/chrome-profile.js';
+import { launchProfileBrowser, safeGoto, isBrowserAlive, guardPage, isPageStallError, isRecoverablePageError } from '../../../shared/services/chrome-profile.js';
 import { getSystemChromePath } from '../../../shared/services/chrome-path.js';
 import { LINKEDIN_FEED_URL, inspectLinkedInPage } from './linkedin-session-guard.js';
 import { navigateLinkedInPage } from './tracker-engine.js';
@@ -167,6 +167,27 @@ function inviteEval(body) {
   return new Function('arg', `${INVITE_DOM_HELPERS}\n${body}`);
 }
 
+// Bound a Promise-returning call without leaving a live timer behind (the
+// timer is cleared as soon as the call settles). It is intentionally kept
+// ref'd so a process awaiting the deadline cannot exit early.
+function withDeadline(taskFactory, timeoutMs, message = 'Operation timed out.') {
+  let timer = null;
+  let task;
+  try {
+    task = Promise.resolve(taskFactory());
+  } catch (err) {
+    return Promise.reject(err);
+  }
+  return Promise.race([
+    task,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 // Default connection-request note. Kept short, concrete and referral-focused:
 // it names the exact role and job id, which got replies while generic
 // "I'd love to connect" notes did not. Placeholders are filled per invite.
@@ -245,6 +266,7 @@ export class LinkedInBotEngine extends EventEmitter {
     // Human-readable reason for the last failed invite attempt, surfaced in
     // campaign rows instead of a generic "Could not send..." message.
     this.lastInviteError = '';
+    this.lastInviteStalled = false;
     this.browser = null;
     this.page = null;
     this.stats = {
@@ -943,7 +965,10 @@ Respond ONLY with valid JSON in this exact structure:
   async verifyTargetEmployment(profileUrl) {
     if (!profileUrl) return { verified: false, employer: '', evidence: 'Profile URL missing' };
     const absolute = profileUrl.startsWith('http') ? profileUrl : `https://www.linkedin.com${profileUrl}`;
-    const checkPage = await this.browser.newPage();
+    const checkPage = guardPage(
+      await withDeadline(() => this.browser.newPage(), 15000, 'Opening an employment check tab timed out.'),
+      { label: 'Employment check page' },
+    );
     try {
       await checkPage.goto(absolute, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await this.sleep(2500);
@@ -971,7 +996,7 @@ Respond ONLY with valid JSON in this exact structure:
         || (employerKey.length >= 4 && targetKey.length >= 4 && (employerKey.includes(targetKey) || targetKey.includes(employerKey)))));
       return { verified, employer: check.employer || '', evidence: check.evidence || '' };
     } finally {
-      try { await checkPage.close(); } catch {}
+      await withDeadline(() => checkPage.close(), 4000).catch(() => {});
     }
   }
 
@@ -2059,7 +2084,21 @@ ${honorificRule}
     // Clear any previous candidate's failure reason so a generic fallback is
     // never shown when this attempt fails before reaching the invite dialog.
     this.lastInviteError = '';
-    const profilePage = await browser.newPage();
+    this.lastInviteStalled = false;
+    let rawProfilePage;
+    try {
+      rawProfilePage = await withDeadline(
+        () => browser.newPage(),
+        15000,
+        'Opening a profile tab timed out.',
+      );
+    } catch (err) {
+      this.lastInviteStalled = true;
+      this.lastInviteError = `Opening a profile tab for ${personName} timed out. LinkedIn may be busy; retry this person.`;
+      this.log(`⚠️ ${this.lastInviteError}`, 'warning');
+      return false;
+    }
+    const profilePage = guardPage(rawProfilePage, { label: `Profile page for ${personName}` });
     // Bounded tab close: LinkedIn can leave pending CDP/network requests that
     // stall Puppeteer's page.close() for ~180s on skipped Pending profiles, and
     // orphaned loading tabs starve later profile navigations. Abort the load
@@ -2069,17 +2108,11 @@ ${honorificRule}
       try {
         if (typeof tab.isClosed === 'function' && tab.isClosed()) return;
       } catch { /* ignore */ }
-      await Promise.race([
-        (async () => {
-          try {
-            await tab.evaluate(() => { try { window.stop(); } catch { /* ignore */ } });
-          } catch { /* tab may already be gone */ }
-          try {
-            await tab.close();
-          } catch { /* closing is best-effort */ }
-        })(),
-        this.sleep(3000),
-      ]);
+      await withDeadline(
+        () => tab.evaluate(() => { try { window.stop(); } catch { /* ignore */ } }),
+        1500,
+      ).catch(() => {});
+      await withDeadline(() => tab.close(), 3000).catch(() => {});
     };
     // Profile and custom-invite loads occasionally hit Puppeteer's raw
     // 60s navigation timeout (slow LinkedIn response after several invites,
@@ -2496,19 +2529,45 @@ ${honorificRule}
       }
 
       const modalResult = await this.handleConnectionModal(profilePage, personName, headline, role, genderHint, options);
+      if (!modalResult && profilePage.__pageStalled) {
+        this.lastInviteStalled = true;
+        this.lastInviteError = `LinkedIn stopped responding for ${personName}. The stuck tab was closed; retry this person.`;
+        this.log(`⚠️ Profile page stopped responding for ${personName} — closing the stuck tab.`, 'warning');
+        await closeTab(profilePage);
+        return false;
+      }
       await this.sleep(1000);
       await closeTab(profilePage);
       return modalResult;
     } catch (err) {
-      this.lastInviteError = err?.code === 'LINKEDIN_NAVIGATION_FAILED'
-        ? err.message
-        : `The profile automation failed: ${err.message || 'unknown error'}.`;
-      this.log(`⚠️ Profile flow failed for ${personName}: ${err.message}`, 'warning');
+      const stalled = Boolean(profilePage.__pageStalled) || isPageStallError(err);
+      if (stalled) {
+        this.lastInviteStalled = true;
+        this.lastInviteError = `LinkedIn stopped responding for ${personName}. The stuck tab was closed; retry this person.`;
+        this.log(`⚠️ Profile page stopped responding for ${personName} — closing the stuck tab.`, 'warning');
+      } else {
+        this.lastInviteError = err?.code === 'LINKEDIN_NAVIGATION_FAILED'
+          ? err.message
+          : `The profile automation failed: ${err.message || 'unknown error'}.`;
+        this.log(`⚠️ Profile flow failed for ${personName}: ${err.message}`, 'warning');
+      }
       try {
         await closeTab(profilePage);
       } catch {}
       return false;
     }
+  }
+
+  /**
+   * A single stalled profile tab is usually transient — the tab is gone and
+   * the browser is healthy. Retry that candidate once in a fresh tab before
+   * recording a failed connection request.
+   */
+  async connectViaProfilePageWithRetry(browser, profileUrl, personName, headline = '', role = '', options = {}) {
+    const firstResult = await this.connectViaProfilePage(browser, profileUrl, personName, headline, role, options);
+    if (firstResult || !this.lastInviteStalled || this.shouldStop) return firstResult;
+    this.log(`↻ ${personName}: LinkedIn stopped responding — retrying once in a fresh tab...`, 'warning');
+    return this.connectViaProfilePage(browser, profileUrl, personName, headline, role, options);
   }
 
   async navigateToRoleFilterPage(page, roleKeyword) {
@@ -3031,7 +3090,7 @@ ${honorificRule}
         const requireStage2Note = Boolean(this.config.useAINotes || this.config.connectionNote);
         if (requireStage2Note) {
           this.log(`🔀 Opening profile page for ${name} to send connection request with a personalized note`, "info");
-          connectedResult = await this.connectViaProfilePage(
+          connectedResult = await this.connectViaProfilePageWithRetry(
             page.browser(),
             emp.url,
             name,
@@ -3148,13 +3207,23 @@ ${honorificRule}
             }
           }
         } catch (err) {
+          // A frozen main tab is not a card-level miss: surface it so the role
+          // loop can replace the tab and retry instead of pretending the card
+          // simply had no Connect button.
+          if (isPageStallError(err)) throw err;
           connectedResult = false;
         }
         }
 
         if (!requireStage2Note && !connectedResult && clickResult.status !== "pending") {
-          connectedResult = await this.connectViaProfilePage(page.browser(), emp.url, name, emp.headline, roleKeyword, { requireNote: requireStage2Note });
+          connectedResult = await this.connectViaProfilePageWithRetry(page.browser(), emp.url, name, emp.headline, roleKeyword, { requireNote: requireStage2Note });
         }
+
+        // If the modal step failed because the main tab froze (helpers there
+        // swallow evaluate errors), abort the attempt so the role loop can
+        // recover and retry this candidate on a fresh tab instead of marking
+        // an innocent person as failed.
+        if (!connectedResult && page.__pageStalled) throw page.__pageStalled;
 
         let inviteSentThisTarget = false;
         if (connectedResult && connectedResult.success) {
@@ -3272,6 +3341,136 @@ ${honorificRule}
     return filterSentCount;
   }
 
+  /**
+   * Navigate to a role filter and process its candidates. A frozen tab /
+   * protocol timeout is recovered by closing the stuck tab, opening a fresh
+   * one and retrying the role with only the remaining quota, so one bad page
+   * can never abort the whole connection-request stage.
+   */
+  async processRoleFilterWithRecovery(role, pass, filterQuota, sentProfiles, failedProfiles) {
+    const maxAttempts = 3;
+    let sentThisFilter = 0;
+    let sentForRoleInThisPass = 0;
+    const sentCount = () => (Array.isArray(this.sentList) ? this.sentList.length : 0);
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const sentBeforeAttempt = sentCount();
+      try {
+        const pageOk = await this.navigateToRoleFilterPage(this.page, role);
+        // Some helper reads inside navigation swallow errors; if the watchdog
+        // tripped anywhere during it, recover instead of treating the role as
+        // an invalid company page.
+        if (this.page?.__pageStalled) throw this.page.__pageStalled;
+        if (this.shouldStop) return { stopped: true, pageInvalid: false, sentThisFilter };
+        if (!pageOk) return { stopped: false, pageInvalid: true, sentThisFilter };
+
+        const remainingQuota = Math.max(0, filterQuota - sentForRoleInThisPass);
+        if (remainingQuota > 0) {
+          const attemptSent = await this.process10ConnectionsForFilter(
+            this.page,
+            role,
+            sentProfiles,
+            failedProfiles,
+            remainingQuota,
+          );
+          sentThisFilter += attemptSent;
+          sentForRoleInThisPass += attemptSent;
+        }
+        return { stopped: false, pageInvalid: false, sentThisFilter };
+      } catch (err) {
+        const sentBeforeThrow = Math.max(0, sentCount() - sentBeforeAttempt);
+        sentThisFilter += sentBeforeThrow;
+        sentForRoleInThisPass += sentBeforeThrow;
+        if (this.shouldStop) return { stopped: true, pageInvalid: false, sentThisFilter };
+        if (attempt >= maxAttempts || !isRecoverablePageError(err)) throw err;
+        this.log(
+          `⚠️ LinkedIn page stopped responding during "${role}" (${err.message}). Opening a fresh tab and retrying (${attempt + 1}/${maxAttempts})...`,
+          'warning',
+        );
+        await this.recoverPageFromStall();
+      }
+    }
+    return { stopped: false, pageInvalid: false, sentThisFilter };
+  }
+
+  async launchAutomationBrowser() {
+    const targetChromePath = existsSync(this.config.chromePath) ? this.config.chromePath : getSystemChromePath();
+    return launchProfileBrowser({
+      chromePath: targetChromePath,
+      userDataDir: this.chromeDataDir,
+      headless: this.config.headless === true,
+      // A fixed viewport keeps the mirrored frame a full desktop browser, not
+      // the narrow slice a DPI-scaled or headless window would give.
+      defaultViewport: { width: 1365, height: 900 },
+      args: ['--start-maximized'],
+    });
+  }
+
+  /**
+   * Close the wedged tab and open a clean one (relaunching Chrome only when
+   * the browser connection itself is gone or cannot create a page).
+   */
+  async recoverPageFromStall({ closeTimeoutMs = 4000, newPageTimeoutMs = 15000 } = {}) {
+    const stalledPage = this.page;
+    this.page = null;
+    if (stalledPage) {
+      await withDeadline(() => stalledPage.close(), closeTimeoutMs).catch(() => {});
+    }
+
+    let browser = this.browser;
+    if (!isBrowserAlive(browser)) {
+      if (browser) await withDeadline(() => browser.close(), closeTimeoutMs).catch(() => {});
+      browser = await this.launchAutomationBrowser();
+      this.browser = browser;
+    }
+
+    let freshPage;
+    try {
+      freshPage = await withDeadline(() => browser.newPage(), newPageTimeoutMs, 'Opening a fresh LinkedIn tab timed out.');
+    } catch (err) {
+      if (browser) await withDeadline(() => browser.close(), closeTimeoutMs).catch(() => {});
+      browser = await this.launchAutomationBrowser();
+      this.browser = browser;
+      freshPage = await withDeadline(() => browser.newPage(), newPageTimeoutMs, 'Opening a fresh LinkedIn tab timed out.');
+    }
+    this.page = guardPage(freshPage, { label: 'LinkedIn page' });
+    return this.page;
+  }
+
+  /**
+   * Retry a page-bound task once the tab/browser has been reset after a stall.
+   * Non-recoverable errors (wrong page, missing company, etc.) pass straight
+   * through so normal failure handling keeps working unchanged.
+   */
+  async runWithPageRecovery(taskFactory, { label = 'LinkedIn page', attempts = 2 } = {}) {
+    let lastErr = null;
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        return await taskFactory();
+      } catch (err) {
+        lastErr = err;
+        if (this.shouldStop || attempt >= attempts || !isRecoverablePageError(err)) throw err;
+        this.log(
+          `⚠️ ${label} stopped responding (${err.message}). Opening a fresh LinkedIn tab and retrying (${attempt + 1}/${attempts})...`,
+          'warning',
+        );
+        await this.recoverPageFromStall();
+      }
+    }
+    throw lastErr;
+  }
+
+  /** User-facing error text for a failed/stalled page, never raw CDP noise. */
+  friendlyPageError(err) {
+    if (isPageStallError(err)) {
+      return 'LinkedIn stopped responding repeatedly (the browser page stalled). A fresh tab was opened — resume the campaign to continue.';
+    }
+    if (isRecoverablePageError(err)) {
+      return `LinkedIn page could not be recovered after retrying: ${err.message}`;
+    }
+    return err?.message || 'Unknown automation error';
+  }
+
   async start() {
     if (this.isRunning) return;
     this.isRunning = true;
@@ -3279,18 +3478,8 @@ ${honorificRule}
     this.emit('status_change', { status: 'running' });
     this.log(`🚀 Launching Chrome Browser for ${this.config.companyName}...`, 'info');
 
-    const targetChromePath = existsSync(this.config.chromePath) ? this.config.chromePath : getSystemChromePath();
-
     try {
-      this.browser = await launchProfileBrowser({
-        chromePath: targetChromePath,
-        userDataDir: this.chromeDataDir,
-        headless: this.config.headless === true,
-        // A fixed viewport keeps the mirrored frame a full desktop browser, not
-        // the narrow slice a DPI-scaled or headless window would give.
-        defaultViewport: { width: 1365, height: 900 },
-        args: ['--start-maximized'],
-      });
+      this.browser = await this.launchAutomationBrowser();
     } catch (err) {
       this.log(`❌ Chrome launch failed: ${err.message}`, 'error');
       this.isRunning = false;
@@ -3298,8 +3487,30 @@ ${honorificRule}
       return;
     }
 
-    const pages = await this.browser.pages();
-    this.page = pages[0] || (await this.browser.newPage());
+    let initialPage;
+    try {
+      const pages = await withDeadline(
+        () => this.browser.pages(),
+        15000,
+        'Listing browser tabs timed out.',
+      ).catch(() => []);
+      initialPage = pages[0] || await withDeadline(
+        () => this.browser.newPage(),
+        15000,
+        'Opening a LinkedIn tab timed out.',
+      );
+    } catch (err) {
+      this.log(`❌ Could not open a LinkedIn tab: ${err.message}`, 'error');
+      this.isRunning = false;
+      this.emit('status_change', {
+        status: 'stopped',
+        error: 'Could not open a LinkedIn tab in Chrome. Close any stuck Chrome window and resume the campaign.',
+      });
+      try { await this.browser?.close(); } catch {}
+      this.browser = null;
+      return;
+    }
+    this.page = guardPage(initialPage, { label: 'LinkedIn page' });
     if (!this.config.headless) {
       await this.page.bringToFront().catch(() => {});
     }
@@ -3307,7 +3518,20 @@ ${honorificRule}
     this.log('🔐 Checking LinkedIn login status...', 'info');
     // Probe an authenticated page — LinkedIn keeps serving /login even for a
     // valid saved session, which made every campaign ask for a fresh sign-in.
-    await safeGoto(this.page, LINKEDIN_FEED_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    try {
+      await this.runWithPageRecovery(
+        () => safeGoto(this.page, LINKEDIN_FEED_URL, { waitUntil: 'domcontentloaded', timeout: 60000 }),
+        { label: 'Opening the LinkedIn feed' },
+      );
+    } catch (err) {
+      const message = this.friendlyPageError(err);
+      this.log(`❌ LinkedIn feed could not be opened: ${message}`, 'error');
+      this.isRunning = false;
+      this.emit('status_change', { status: 'stopped', error: message });
+      try { await this.browser?.close(); } catch {}
+      this.browser = null;
+      return;
+    }
     await this.sleep(3000);
 
     // Wait for the signed-in page to settle before judging the session.
@@ -3349,7 +3573,27 @@ ${honorificRule}
 
     // Resolve the REAL company page first (e.g. "Angel One" -> /company/angelone/,
     // not the guessed /company/angel-one/ which renders 0 cards).
-    const resolved = await this.resolveCompanyPeopleUrl(this.page);
+    let resolved = false;
+    try {
+      resolved = await this.runWithPageRecovery(
+        async () => {
+          const ok = await this.resolveCompanyPeopleUrl(this.page);
+          // Resolution has per-candidate try/catch blocks that would otherwise
+          // swallow a stalled page and report "company not found".
+          if (this.page?.__pageStalled) throw this.page.__pageStalled;
+          return ok;
+        },
+        { label: 'Resolving the company page' },
+      );
+    } catch (err) {
+      const message = this.friendlyPageError(err);
+      this.log(`❌ Company page resolution failed: ${message}`, 'error');
+      this.isRunning = false;
+      this.emit('status_change', { status: 'stopped', error: message });
+      try { await this.browser?.close(); } catch {}
+      this.browser = null;
+      return;
+    }
     if (!resolved || this.shouldStop) {
       if (!this.shouldStop) {
                   this.emit('status_change', { status: 'stopped', error: this.config.resolutionError || 'LinkedIn company page not found' });
@@ -3431,17 +3675,21 @@ ${honorificRule}
 
           this.log(`\n📌 FILTER [Pass ${pass} · ${roleIndex + 1}/${this.config.roles.length}]: "${role}" (target ${filterQuota}, total ${this.stats.sent}/${totalGoal})`, 'info');
 
-          const pageOk = await this.navigateToRoleFilterPage(this.page, role);
-          if (this.shouldStop) break;
-          if (!pageOk) {
-            this.log(`⏭️ Skipping filter "${role}" — company page invalid, 0 invites sent.`, 'warning');
-            this.emit('filter_complete', { role, sentThisFilter: 0, pass });
+          const filterResult = await this.processRoleFilterWithRecovery(
+            role,
+            pass,
+            filterQuota,
+            sentProfiles,
+            failedProfiles,
+          );
+          sentInThisPass += filterResult.sentThisFilter;
+          if (filterResult.stopped || this.shouldStop) break;
+          if (filterResult.pageInvalid) {
+            this.log(`⏭️ Skipping filter "${role}" — company page invalid, ${filterResult.sentThisFilter} invites sent.`, 'warning');
+            this.emit('filter_complete', { role, sentThisFilter: filterResult.sentThisFilter, pass });
             continue;
           }
-
-          const sentThisFilter = await this.process10ConnectionsForFilter(this.page, role, sentProfiles, failedProfiles, filterQuota);
-          sentInThisPass += sentThisFilter;
-          this.emit('filter_complete', { role, sentThisFilter, pass });
+          this.emit('filter_complete', { role, sentThisFilter: filterResult.sentThisFilter, pass });
 
           if (!this.shouldStop && this.stats.sent < totalGoal) {
             await this.waitRandom(
@@ -3473,8 +3721,18 @@ ${honorificRule}
         this.log('🛑 Automation stopped by user.', 'warning');
         this.emit('status_change', { status: 'stopped' });
       } else {
-        this.log(`❌ Automation error: ${err.message}`, 'error');
-        this.emit('status_change', { status: 'stopped', error: err.message });
+        const recoverable = isPageStallError(err) || isRecoverablePageError(err);
+        const message = this.friendlyPageError(err);
+        if (recoverable) {
+          try {
+            this.log(`⚠️ LinkedIn page stayed unresponsive after retries (${err.message}). Resetting the browser tab...`, 'warning');
+            await this.recoverPageFromStall();
+          } catch (recoveryErr) {
+            this.log(`⚠️ Could not reset the browser tab: ${recoveryErr.message}`, 'warning');
+          }
+        }
+        this.log(`❌ Automation error: ${message}`, 'error');
+        this.emit('status_change', { status: 'stopped', error: message });
       }
     } finally {
       this.isRunning = false;
