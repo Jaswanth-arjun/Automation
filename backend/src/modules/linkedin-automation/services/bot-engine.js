@@ -244,6 +244,47 @@ function companySlugFromUrl(url) {
   return match && match[1] ? match[1].toLowerCase() : '';
 }
 
+function normalizeRoleFilterLabel(value) {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^["'\s]+|["'\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function buildRoleFilterUrl(basePeopleUrl, roleKeyword) {
+  const base = String(basePeopleUrl || '').split(/[?#]/)[0].replace(/\/?$/, '/');
+  return `${base}?keywords=${encodeURIComponent(String(roleKeyword || '').trim())}`;
+}
+
+// The role filter is only really applied when LinkedIn keeps the keyword in
+// the URL or shows it as an active filter/input state on the page. Merely
+// being on a /people URL is true even after "Clear all" wiped the filter.
+function roleFilterUrlMatches(url, roleKeyword) {
+  const wanted = normalizeRoleFilterLabel(roleKeyword);
+  if (!wanted) return false;
+  try {
+    const parsed = new URL(String(url || ''));
+    for (const key of ['keywords', 'title', 'company', 'schoolFreetext']) {
+      const value = normalizeRoleFilterLabel(parsed.searchParams.get(key));
+      if (value && value === wanted) return true;
+    }
+  } catch {}
+  return false;
+}
+
+function roleFilterStateMatches(state, roleKeyword) {
+  const wanted = normalizeRoleFilterLabel(roleKeyword);
+  if (!state || !wanted) return false;
+  if (state.activePill) return true;
+  // A matching, locked input means LinkedIn applied the keyword. An editable
+  // input with the same text is only typed text that was never submitted.
+  if (state.inputValue === wanted && state.disabled) return true;
+  return false;
+}
+
 function parseFollowerCount(text) {
   if (!text) return 0;
   const m = String(text).trim().match(/^([\d.,]+)\s*([KMB])?$/i);
@@ -2570,13 +2611,97 @@ ${honorificRule}
     return this.connectViaProfilePage(browser, profileUrl, personName, headline, role, options);
   }
 
+  async readRoleFilterState(page, roleKeyword) {
+    try {
+      return await page.evaluate((keyword) => {
+        const norm = (value) => String(value || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .replace(/^["'\s]+|["'\s]+$/g, '')
+          .trim()
+          .toLowerCase();
+        const wanted = norm(keyword);
+        const main = document.querySelector('main') || document.body;
+        if (!main) return { inputValue: '', hasInput: false, disabled: false, clearAll: false, activePill: false };
+        const input = main.querySelector(
+          'input#people-search-keywords, .org-people__search-input input, input[placeholder*="Search employees" i], input[placeholder*="title, keyword" i], input[aria-label*="Search employees" i]'
+        );
+        const inputValue = input ? norm(input.value) : '';
+        const disabled = input ? Boolean(input.disabled || input.getAttribute('aria-disabled') === 'true') : false;
+        const controls = [...main.querySelectorAll('button, a, [role="button"]')];
+        const clearAll = controls.some((el) => /^\s*clear\s+all\s*$/i.test((el.textContent || '').trim()));
+        const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const wantedRe = wanted ? new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i') : null;
+        const hasWanted = (value) => Boolean(wantedRe) && (value === wanted || wantedRe.test(value));
+        const activePill = [...main.querySelectorAll('button, [role="button"], [aria-label]')].some((el) => {
+          const text = norm(el.textContent);
+          const label = norm(el.getAttribute && el.getAttribute('aria-label'));
+          if (!hasWanted(text) && !hasWanted(label)) return false;
+          if (/(remove|clear|delete|dismiss)/i.test(label)) return true;
+          return Boolean(el.closest && el.closest('[class*="filter" i], [class*="pill" i], [class*="token" i], [class*="chip" i]'));
+        });
+        return { inputValue, hasInput: Boolean(input), disabled, clearAll, activePill };
+      }, roleKeyword);
+    } catch (err) {
+      if (isPageStallError(err)) throw err;
+      return null;
+    }
+  }
+
+  async verifyRoleFilterApplied(page, roleKeyword) {
+    if (roleFilterUrlMatches(page.url(), roleKeyword)) return true;
+    const state = await this.readRoleFilterState(page, roleKeyword);
+    return roleFilterStateMatches(state, roleKeyword);
+  }
+
+  async applyRoleFilterViaSearchBox(page, roleKeyword) {
+    const keyword = String(roleKeyword || '').trim();
+    if (!keyword) return false;
+    const inputSelector = 'main input#people-search-keywords, main .org-people__search-input input, main input[placeholder*="Search employees" i], main input[placeholder*="title, keyword" i], main input[aria-label*="Search employees" i]';
+    const isInputDisabled = (handle) => page.evaluate(
+      (el) => Boolean(el.disabled || el.getAttribute('aria-disabled') === 'true'),
+      handle,
+    ).catch(() => true);
+
+    let inputHandle = await page.$(inputSelector);
+    if (!inputHandle) return false;
+    if (await isInputDisabled(inputHandle)) {
+      // Only clear when a previous keyword/filter locked the search box.
+      const cleared = await page.evaluate(() => {
+        const main = document.querySelector('main') || document.body;
+        const clearBtn = [...main.querySelectorAll('button, a')].find((el) => /^\s*clear\s+all\s*$/i.test((el.textContent || '').trim()));
+        if (clearBtn) {
+          clearBtn.click();
+          return true;
+        }
+        return false;
+      }).catch((err) => {
+        if (isPageStallError(err)) throw err;
+        return false;
+      });
+      if (!cleared) return false;
+      await this.sleep(2500);
+      inputHandle = await page.$(inputSelector);
+      if (!inputHandle || await isInputDisabled(inputHandle)) return false;
+    }
+
+    await inputHandle.click({ clickCount: 3 });
+    await page.keyboard.press('Backspace');
+    await inputHandle.type(keyword, { delay: 40 });
+    await page.keyboard.press('Enter');
+    await this.sleep(4000);
+    return this.verifyRoleFilterApplied(page, keyword);
+  }
+
   async navigateToRoleFilterPage(page, roleKeyword) {
+    const keyword = String(roleKeyword || '').trim();
+    if (!keyword) return false;
     if (!this.config.headless) {
       await page.bringToFront().catch(() => {});
     }
     if (this.config.useGlobalSearch) {
       const searchTarget = this.config.searchTargetCompany || this.config.canonicalCompanyName || this.config.companyName;
-      const filterUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(roleKeyword + ' ' + searchTarget)}&origin=FACETED_SEARCH`;
+      const filterUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(keyword + ' ' + searchTarget)}&origin=FACETED_SEARCH`;
       this.log(`🔎 Navigating to Universal Recruiter Search: ${filterUrl}`, 'info');
 
       await page.goto(filterUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -2617,7 +2742,7 @@ ${honorificRule}
       return true;
     }
 
-    const filterUrl = `${this.config.basePeopleUrl}?keywords=${encodeURIComponent(roleKeyword)}`;
+    const filterUrl = buildRoleFilterUrl(this.config.basePeopleUrl, keyword);
 
     // 1. Ensure we are on the company's valid profile -> People section first
     const currentUrl = page.url() || '';
@@ -2656,43 +2781,47 @@ ${honorificRule}
       }
     }
 
-    // 2. Apply the role filter inside the Company People section filter input
-    this.log(`🔎 Applying "${roleKeyword}" filter inside company People section...`, 'info');
-    let appliedViaInput = false;
+    // 2. Navigate straight to the filtered company People URL. This replaces
+    // any previous role keyword in place; never click "Clear all" first, or a
+    // failed re-apply leaves the page unfiltered and invites unrelated people.
+    this.log(`🔎 Applying "${keyword}" filter inside company People section...`, 'info');
+    let filterVerified = false;
+    let directNavError = null;
     try {
-      // If a previous keyword pill is active, the input is disabled ("Keyword search already applied")
-      // until "Clear all" is clicked.
-      const cleared = await page.evaluate(() => {
-        const main = document.querySelector('main') || document.body;
-        const buttons = [...main.querySelectorAll('button, a')];
-        const clearBtn = buttons.find((el) => /^\s*clear\s+all\s*$/i.test(el.textContent || ''));
-        if (clearBtn) {
-          clearBtn.click();
-          return true;
-        }
-        return false;
-      }).catch(() => false);
-      if (cleared) await this.sleep(2000);
-
-      const inputSelector = 'main input#people-search-keywords, main .org-people__search-input input, main input[placeholder*="Search employees" i], main input[placeholder*="title, keyword" i], main input[aria-label*="Search employees" i]';
-      const inputHandle = await page.$(inputSelector);
-      if (inputHandle) {
-        const isDisabled = await page.evaluate((el) => Boolean(el.disabled || el.getAttribute('aria-disabled') === 'true'), inputHandle).catch(() => false);
-        if (!isDisabled) {
-          await inputHandle.click({ clickCount: 3 });
-          await page.keyboard.press('Backspace');
-          await inputHandle.type(roleKeyword, { delay: 40 });
-          await page.keyboard.press('Enter');
-          await this.sleep(4000);
-          appliedViaInput = (page.url() || '').includes('/people');
-        }
-      }
-    } catch {}
-
-    if (!appliedViaInput) {
-      this.log(`🔎 Navigating to "${roleKeyword}" filter URL: ${filterUrl}`, 'info');
       await page.goto(filterUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await this.sleep(4000);
+      filterVerified = await this.verifyRoleFilterApplied(page, keyword);
+    } catch (err) {
+      if (isPageStallError(err) || this.page?.__pageStalled) throw err;
+      directNavError = err;
+    }
+
+    // 3. Fallback to the People search box only when the direct URL did not
+    // keep the keyword. That path is verified too, so an unfiltered page can
+    // never be mistaken for a filtered role.
+    if (!filterVerified) {
+      if (directNavError) {
+        this.log(`Could not open "${keyword}" filter URL (${directNavError.message}) — trying the People search box...`, 'warning');
+      }
+      try {
+        filterVerified = await this.applyRoleFilterViaSearchBox(page, keyword);
+      } catch (err) {
+        if (isPageStallError(err) || this.page?.__pageStalled) throw err;
+        this.log(`Applying "${keyword}" from the search box failed: ${err.message}`, 'warning');
+      }
+    }
+
+    // 4. If the search box cleared the page but could not apply the keyword,
+    // retry the filtered URL once so the role keyword is restored.
+    if (!filterVerified) {
+      try {
+        await page.goto(filterUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await this.sleep(4000);
+        filterVerified = await this.verifyRoleFilterApplied(page, keyword);
+      } catch (err) {
+        if (isPageStallError(err) || this.page?.__pageStalled) throw err;
+        this.log(`Retrying "${keyword}" filter URL failed: ${err.message}`, 'warning');
+      }
     }
 
     if (await this.hasSecurityChallenge(page)) {
@@ -2731,7 +2860,12 @@ ${honorificRule}
       return false;
     }
     if (this.config.companySlug && landedSlug && landedSlug !== String(this.config.companySlug).toLowerCase()) {
-      this.log(`⚠️ Company page redirected to a different company (${landedSlug} ≠ ${this.config.companySlug}) — no invites sent for "${roleKeyword}".`, 'warning');
+      this.log(`⚠️ Company page redirected to a different company (${landedSlug} ≠ ${this.config.companySlug}) — no invites sent for "${keyword}".`, 'warning');
+      return false;
+    }
+
+    if (!filterVerified) {
+      this.log(`⚠️ Could not confirm the "${keyword}" filter stayed applied on the company People page — skipping this role so unfiltered people are not contacted.`, 'warning');
       return false;
     }
 
