@@ -2089,7 +2089,13 @@ export class ReferralCampaignEngine extends EventEmitter {
       // A Skip User click that arrived while this request was already being
       // sent is about this person, who is now handled — do not skip the next.
       if (this.skipUserRequested) this.skipUserRequested = false;
-      if (!this.shouldStop && sent < target) await this.pauseGap(MESSAGE_DELAY.min, MESSAGE_DELAY.max);
+      // The human-like message gap is only for an invitation that was actually
+      // sent. Already-pending / already-connected / skipped alumni sent nothing,
+      // so move to the next candidate immediately instead of wasting 10-18s.
+      const sentThisCandidate = Boolean(result && result.success);
+      if (!this.shouldStop && sent < target && sentThisCandidate) {
+        await this.pauseGap(MESSAGE_DELAY.min, MESSAGE_DELAY.max);
+      }
     }
 
     if (this.skipStageRequested) {

@@ -854,7 +854,7 @@ export async function navigateLinkedInPage(page, url, {
           page.evaluate(() => ({
             href: String(location.href || ''),
             ready: String(document.readyState || ''),
-            hasMain: Boolean(document.querySelector('main')),
+            hasMain: Boolean(document.querySelector('main, [role="dialog"]')),
           })).catch(() => null),
           2000,
           null,
@@ -870,9 +870,10 @@ export async function navigateLinkedInPage(page, url, {
           }
           const wantedPage = wanted.searchParams.get('page') || '1';
           const currentPage = current.searchParams.get('page') || '1';
+          const cleanPath = (value) => String(value || '').replace(/\/+$/, '') || '/';
           if (
             current.hostname === wanted.hostname
-            && current.pathname === wanted.pathname
+            && cleanPath(current.pathname) === cleanPath(wanted.pathname)
             && wantedPage === currentPage
             && state?.ready !== 'loading'
             && state?.hasMain

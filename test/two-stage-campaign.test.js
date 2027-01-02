@@ -516,6 +516,38 @@ test('stage 1.5 treats already-connected alumni as skipped, not failed', async (
   assert.equal(stats.skipped, 1);
 });
 
+test('stage 1.5 moves to the next alumnus immediately after pending/already-connected skips', async () => {
+  const candidates = [alumniCandidate(1), alumniCandidate(2), alumniCandidate(3)];
+  const engine = makeEngine({ people: [], alumniTarget: 3, userProfile: ALUMNI_PROFILE });
+  wireAlumni(engine, { candidates });
+  const events = [];
+  engine.sendAlumniInvite = async (inviteEngine, candidate, note) => {
+    events.push(`send:${candidate.name}`);
+    if (candidate.name === ALUMNI_NAMES[0]) return { pending: true };
+    if (candidate.name === ALUMNI_NAMES[1]) return { alreadyConnected: true };
+    return { success: true, note };
+  };
+  engine.pauseGap = async (min) => {
+    events.push(`gap:${min}`);
+  };
+
+  await engine.runAlumniStage();
+
+  assert.deepEqual(events, [
+    `send:${ALUMNI_NAMES[0]}`,
+    `send:${ALUMNI_NAMES[1]}`,
+    `send:${ALUMNI_NAMES[2]}`,
+    'gap:10000',
+  ], 'only a real send is followed by the 10-18s message delay');
+  const pending = alumniRow(engine, candidates[0]);
+  assert.equal(pending.result, 'skipped');
+  assert.equal(pending.connection, 'pending');
+  assert.equal(alumniRow(engine, candidates[1]).result, 'skipped');
+  assert.equal(alumniRow(engine, candidates[2]).result, 'success');
+  assert.equal(engine.stageAlumniStats().sent, 1);
+  assert.equal(engine.stageAlumniStats().failed, 0);
+});
+
 test('stage 1.5 rejects unverified candidates before sending and continues to next', async () => {
   const candidates = [alumniCandidate(1), alumniCandidate(2)];
   const engine = makeEngine({ people: [], alumniTarget: 2, userProfile: ALUMNI_PROFILE });

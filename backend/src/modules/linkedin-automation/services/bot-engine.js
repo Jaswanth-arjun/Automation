@@ -13,6 +13,7 @@ import { db, extractCompanyName } from '../../../shared/services/db.js';
 import { launchProfileBrowser, safeGoto } from '../../../shared/services/chrome-profile.js';
 import { getSystemChromePath } from '../../../shared/services/chrome-path.js';
 import { LINKEDIN_FEED_URL, inspectLinkedInPage } from './linkedin-session-guard.js';
+import { navigateLinkedInPage } from './tracker-engine.js';
 import { registrableDomain, sameSiteDomain, siteRootDomain, trustedCompanyDomain } from '../../../shared/services/company-domain.js';
 import { readLinkedInCompanyDomains } from './linkedin-company-domains.js';
 import { companyPageNameCheck } from '../../../shared/services/company-name.js';
@@ -2060,11 +2061,38 @@ ${honorificRule}
     this.lastInviteError = '';
     const profilePage = await browser.newPage();
     // Bounded tab close: LinkedIn can leave pending CDP/network requests that
-    // stall Puppeteer's page.close() for ~180s on skipped Pending profiles.
-    const closeTab = (tab) => Promise.race([
-      Promise.resolve().then(() => tab.close()).catch(() => {}),
-      this.sleep(3000),
-    ]);
+    // stall Puppeteer's page.close() for ~180s on skipped Pending profiles, and
+    // orphaned loading tabs starve later profile navigations. Abort the load
+    // first, then close within a hard bound.
+    const closeTab = async (tab) => {
+      if (!tab) return;
+      try {
+        if (typeof tab.isClosed === 'function' && tab.isClosed()) return;
+      } catch { /* ignore */ }
+      await Promise.race([
+        (async () => {
+          try {
+            await tab.evaluate(() => { try { window.stop(); } catch { /* ignore */ } });
+          } catch { /* tab may already be gone */ }
+          try {
+            await tab.close();
+          } catch { /* closing is best-effort */ }
+        })(),
+        this.sleep(3000),
+      ]);
+    };
+    // Profile and custom-invite loads occasionally hit Puppeteer's raw
+    // 60s navigation timeout (slow LinkedIn response after several invites,
+    // or a previous tab still draining). Retry transient failures, keep the
+    // page when its document already loaded, and report a clear reason
+    // instead of failing the invite with "Navigation timeout ...".
+    const openPage = (page, url, label, timeoutMs = 30000, attempts = 2) => navigateLinkedInPage(page, url, {
+      label: `${label} for ${personName}`,
+      timeoutMs,
+      attempts,
+      retryDelayMs: 1500,
+      report: (message) => this.log(`⚠️ ${message}`, 'warning'),
+    });
     // Card DOM links can be relative ("/in/vanity") — normalize BEFORE goto (relative URLs
     // silently landed on chrome-error pages, killing the profile-page fallback flow)
     const fullProfileUrl = (profileUrl || "").startsWith("http")
@@ -2072,7 +2100,7 @@ ${honorificRule}
       : `https://www.linkedin.com${profileUrl}`;
     try {
       this.log(`🔀 Navigating directly to profile page: ${personName}`, 'info');
-      await profilePage.goto(fullProfileUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await openPage(profilePage, fullProfileUrl, 'Profile page');
       await this.sleep(4000);
 
       if (profilePage.url().includes('/login') || profilePage.url().includes('/authwall')) {
@@ -2195,10 +2223,22 @@ ${honorificRule}
       if (vanityMatch) {
         const inviteUrl = `https://www.linkedin.com/preload/custom-invite/?vanityName=${vanityMatch[1]}`;
         this.log(`⚡ Opening custom-invite URL directly for ${personName}...`, 'info');
-        await profilePage.goto(inviteUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-        await this.sleep(1500);
+        let inviteLoaded = false;
+        try {
+          await openPage(profilePage, inviteUrl, 'Custom-invite page', 15000, 1);
+          inviteLoaded = true;
+        } catch (inviteErr) {
+          this.log(`⚠️ Custom-invite page did not load for ${personName} (${inviteErr.message}) — falling back to the profile 3-dots flow...`, 'warning');
+        }
 
-        if (!profilePage.url().includes('/login') && !profilePage.url().includes('/authwall')) {
+        if (inviteLoaded) {
+          await this.sleep(1500);
+          if (profilePage.url().includes('/login') || profilePage.url().includes('/authwall')) {
+            this.lastInviteError = 'LinkedIn redirected the profile page to login. Reconnect LinkedIn and resume the campaign.';
+            this.log(`⚠️ Profile page redirected to login for ${personName}`, 'warning');
+            await closeTab(profilePage);
+            return false;
+          }
           const fastResult = await this.handleConnectionModal(profilePage, personName, headline, role, genderHint, { ...options });
           if (fastResult) {
             await this.sleep(400);
@@ -2206,9 +2246,12 @@ ${honorificRule}
             return fastResult;
           }
           this.log(`⚠️ Custom-invite path failed for ${personName} — falling back to 3-dots dropdown flow...`, 'warning');
-          await profilePage.goto(fullProfileUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-          await this.sleep(4000);
         }
+
+        // Return to the profile for the 3-dots flow (also when the custom-invite
+        // navigation itself timed out).
+        await openPage(profilePage, fullProfileUrl, 'Profile page');
+        await this.sleep(4000);
       }
 
       // Locate Connect / 3-dots button (real mouse click happens in Node via CDP).
@@ -2457,7 +2500,9 @@ ${honorificRule}
       await closeTab(profilePage);
       return modalResult;
     } catch (err) {
-      this.lastInviteError = `The profile automation failed: ${err.message || 'unknown error'}.`;
+      this.lastInviteError = err?.code === 'LINKEDIN_NAVIGATION_FAILED'
+        ? err.message
+        : `The profile automation failed: ${err.message || 'unknown error'}.`;
       this.log(`⚠️ Profile flow failed for ${personName}: ${err.message}`, 'warning');
       try {
         await closeTab(profilePage);

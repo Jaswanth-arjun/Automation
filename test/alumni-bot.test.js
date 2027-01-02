@@ -47,6 +47,42 @@ function fakeBrowser(page) {
   };
 }
 
+// Profile page double that can simulate Puppeteer navigation timeouts and
+// reports whether the document is usable after such a timeout.
+function scriptedProfilePage({ gotoError = false, usable = false } = {}) {
+  const calls = [];
+  let url = 'about:blank';
+  let gotoCount = 0;
+  const page = {
+    calls,
+    isClosed: () => false,
+    url: () => url,
+    async goto(next) {
+      gotoCount += 1;
+      const target = String(next);
+      calls.push(['goto', target]);
+      const failed = typeof gotoError === 'function' ? gotoError(target, gotoCount) : Boolean(gotoError);
+      url = target;
+      if (failed) throw new Error('Navigation timeout of 30000 ms exceeded');
+      return { status: () => 200 };
+    },
+    async close() { calls.push(['close']); },
+    async evaluate(fn) {
+      const source = String(fn);
+      calls.push(['evaluate', source.slice(0, 90)]);
+      if (source.includes('readyState')) {
+        return { href: url, ready: usable ? 'interactive' : 'loading', hasMain: usable };
+      }
+      if (source.includes('dist-value')) return false;
+      if (source.includes('invitation sent')) return false;
+      if (source.includes('clicked_direct')) return { status: 'clicked_direct', rect: null };
+      return '';
+    },
+    mouse: { async move() {}, async click() {} },
+  };
+  return page;
+}
+
 test('connectViaProfilePage runs the alumni verification gate and passes a custom note', async () => {
   const engine = bareBot();
   const page = fakeProfilePage();
@@ -163,6 +199,110 @@ test('connectViaProfilePage skips already-connected profiles instead of failing 
   assert.equal(modalCalls, 0, 'no invite modal opens for an existing connection');
   assert.equal(engine.lastInviteError, '', 'skipping is not a failure');
   assert.ok(page.calls.some(([kind]) => kind === 'close'));
+});
+
+test('connectViaProfilePage retries a transient navigation timeout and still sends', async () => {
+  const engine = bareBot();
+  const profileUrl = 'https://www.linkedin.com/in/retry-person';
+  const page = scriptedProfilePage({
+    gotoError: (target, count) => target === profileUrl && count === 1,
+  });
+  let modalCalls = 0;
+  engine.handleConnectionModal = async () => { modalCalls += 1; return { success: true, note: 'Hi Retry, ...' }; };
+
+  const result = await engine.connectViaProfilePage(
+    fakeBrowser(page),
+    profileUrl,
+    'Retry Person',
+    '',
+    'Software Engineer',
+    { noteOverride: 'Hi Retry, ...', requireNote: true, skipGenderInference: true },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(modalCalls, 1, 'the invite still runs after the retry succeeds');
+  assert.equal(page.calls.filter(([kind, value]) => kind === 'goto' && value === profileUrl).length, 2);
+  assert.ok(page.calls.some(([kind, value]) => kind === 'goto' && value.includes('/preload/custom-invite/')));
+  assert.equal(engine.lastInviteError, '');
+  assert.ok(engine.logs.some((entry) => /retrying \(2\/2\)/i.test(entry.message)));
+});
+
+test('connectViaProfilePage continues when a slow profile navigation left a usable page', async () => {
+  const engine = bareBot();
+  const profileUrl = 'https://www.linkedin.com/in/slow-person';
+  const page = scriptedProfilePage({
+    gotoError: (target) => target === profileUrl,
+    usable: true,
+  });
+  let modalCalls = 0;
+  engine.handleConnectionModal = async () => { modalCalls += 1; return { success: true, note: 'Hi Slow, ...' }; };
+
+  const result = await engine.connectViaProfilePage(
+    fakeBrowser(page),
+    profileUrl,
+    'Slow Person',
+    '',
+    'Software Engineer',
+    { noteOverride: 'Hi Slow, ...', requireNote: true, skipGenderInference: true },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(modalCalls, 1);
+  assert.equal(page.calls.filter(([kind, value]) => kind === 'goto' && value === profileUrl).length, 1, 'a usable page is reused without another load');
+  assert.ok(engine.logs.some((entry) => /loaded slowly; continuing with the visible page/i.test(entry.message)));
+});
+
+test('connectViaProfilePage reports a clear error when the profile page never loads', async () => {
+  const engine = bareBot();
+  const profileUrl = 'https://www.linkedin.com/in/blocked-person';
+  const page = scriptedProfilePage({
+    gotoError: (target) => target === profileUrl,
+    usable: false,
+  });
+  let modalCalls = 0;
+  engine.handleConnectionModal = async () => { modalCalls += 1; return { success: true }; };
+
+  const result = await engine.connectViaProfilePage(
+    fakeBrowser(page),
+    profileUrl,
+    'Blocked Person',
+    '',
+    'Software Engineer',
+    { noteOverride: 'Hi Blocked, ...', requireNote: true, skipGenderInference: true },
+  );
+
+  assert.equal(result, false);
+  assert.equal(modalCalls, 0);
+  assert.match(engine.lastInviteError, /Profile page for Blocked Person took too long to load after 2 attempts/i);
+  assert.doesNotMatch(engine.lastInviteError, /Navigation timeout of 30000 ms exceeded/);
+  assert.equal(page.calls.filter(([kind, value]) => kind === 'goto' && value === profileUrl).length, 2);
+  assert.ok(page.calls.some(([kind]) => kind === 'close'));
+});
+
+test('connectViaProfilePage falls back to the profile flow when the custom-invite URL times out', async () => {
+  const engine = bareBot();
+  const profileUrl = 'https://www.linkedin.com/in/fallback-person';
+  const inviteUrl = 'https://www.linkedin.com/preload/custom-invite/?vanityName=fallback-person';
+  const page = scriptedProfilePage({
+    gotoError: (target) => target === inviteUrl,
+  });
+  let modalCalls = 0;
+  engine.handleConnectionModal = async () => { modalCalls += 1; return { success: true, note: 'Hi Fallback, ...' }; };
+
+  const result = await engine.connectViaProfilePage(
+    fakeBrowser(page),
+    profileUrl,
+    'Fallback Person',
+    '',
+    'Software Engineer',
+    { noteOverride: 'Hi Fallback, ...', requireNote: true, skipGenderInference: true },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(modalCalls, 1);
+  const gotos = page.calls.filter(([kind]) => kind === 'goto').map(([, value]) => value);
+  assert.deepEqual(gotos, [profileUrl, inviteUrl, profileUrl]);
+  assert.ok(engine.logs.some((entry) => /Custom-invite page did not load/i.test(entry.message)));
 });
 
 test('connectViaProfilePage without alumni options keeps the Stage 2 flow options empty', async () => {
