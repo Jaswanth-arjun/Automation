@@ -545,13 +545,18 @@ export function buildAlumniNote({
   const college = cleanCollegeName(collegeName) || cleanText(collegeName);
   const roleText = cleanText(role);
   const rolePhrase = roleText ? `the ${roleText} role` : 'an open role';
+  const roleShort = roleText || 'an open role';
   const companyText = cleanText(company) || 'your company';
 
   if (college) {
+    // Ordered best-first. Variants 2 and 4 drop the filler wording but keep
+    // the sender's name and year, so a long college + company still fits the
+    // 200-char free-account limit without losing the personal introduction.
     const variants = [
       `Hi ${first}, I'm ${sender}${study ? ` (${study})` : ''}, also from ${college}. Applying for ${rolePhrase} at ${companyText} - happy to connect as a fellow alumnus. Thank you!`,
+      `Hi ${first}, I'm ${sender}${study ? ` (${study})` : ''}, also from ${college}. Applying for ${roleShort} at ${companyText} - open to a referral? Thank you!`,
       `Hi ${first}, I'm ${sender}, also from ${college}. Applying for ${rolePhrase} at ${companyText} - happy to connect as a fellow alumnus. Thank you!`,
-      `Hi ${first}, I'm ${sender}, also from ${college}. Applying for ${rolePhrase} at ${companyText}. Would appreciate your referral or advice. Thank you!`,
+      `Hi ${first}, I'm ${sender}, also from ${college}. Applying for ${roleShort} at ${companyText} - open to a referral? Thank you!`,
       `Hi ${first}, also from ${college}. Applying for ${rolePhrase} at ${companyText} - would appreciate your referral or advice. Thank you!`,
     ];
     for (const variant of variants) {
@@ -559,7 +564,14 @@ export function buildAlumniNote({
     }
     return shortenNote(variants[variants.length - 1]);
   }
-  return shortenNote(`Hi ${first}, I'm ${sender}. Applying for ${rolePhrase} at ${companyText} - happy to connect. Thank you!`);
+  const plainVariants = [
+    `Hi ${first}, I'm ${sender}${study ? ` (${study})` : ''}. Applying for ${rolePhrase} at ${companyText} - happy to connect. Thank you!`,
+    `Hi ${first}, I'm ${sender}. Applying for ${roleShort} at ${companyText} - happy to connect. Thank you!`,
+  ];
+  for (const variant of plainVariants) {
+    if (variant.length <= MAX_LINKEDIN_NOTE_LENGTH) return variant;
+  }
+  return shortenNote(plainVariants[plainVariants.length - 1]);
 }
 
 /** True when an alumni note visibly names the shared college. */

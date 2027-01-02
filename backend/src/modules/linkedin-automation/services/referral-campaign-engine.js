@@ -2060,8 +2060,21 @@ export class ReferralCampaignEngine extends EventEmitter {
           error: 'A connection request is already pending.',
         });
         this.log(`⏸️ ${displayName} already has a pending connection request — skipped.`, 'skip');
+      } else if (result && result.alreadyConnected) {
+        this.recordAlumniPerson(candidate, college, {
+          result: 'skipped',
+          note,
+          at,
+          connection: 'connected',
+          error: 'Already connected — no connection request needed.',
+        });
+        this.log(`🤝 ${displayName} is already connected — skipped.`, 'skip');
       } else {
-        const error = (result && result.error) || 'Could not send the alumni connection request.';
+        // Keep the specific reason from the bot engine (login redirect, no
+        // Connect button, note not verified in the invite box, etc.) instead
+        // of a generic error that hides why the request failed.
+        const engineError = result === false ? String(inviteEngine.lastInviteError || '').trim() : '';
+        const error = (result && result.error) || engineError || 'Could not send the alumni connection request.';
         this.recordAlumniPerson(candidate, college, {
           result: 'failed',
           note,

@@ -241,4 +241,26 @@ test('buildAlumniNote writes a personalised same-college note within LinkedIn fr
   assert.match(screenshotNote, /also from N\.B\.K\.R\. Institute of Science and Technology/);
   assert.match(screenshotNote, /Software Engineer/);
   assert.match(screenshotNote, /Genpact/);
+
+  // Full registered company name + branch/year from the same failing run must
+  // still fit inside the 200-char free-account limit for both alumni.
+  for (const alumniName of ['Sravan Kumar Doniparthi', 'Nischala Nandam']) {
+    const fullNote = buildAlumniNote({
+      name: alumniName,
+      collegeName: 'N.B.K.R. Institute of Science and Technology',
+      senderName: 'NELLURU JASWANTH',
+      senderField: 'CSE',
+      senderYear: '2027',
+      role: 'Software Engineer',
+      company: 'Genpact India Pvt. Ltd.',
+    });
+    assert.ok(fullNote.length <= MAX_LINKEDIN_NOTE_LENGTH, `${alumniName} note length ${fullNote.length}`);
+    assert.match(fullNote, /^Hi (Sravan|Nischala),/);
+    assert.match(fullNote, /NELLURU JASWANTH/);
+    assert.match(fullNote, /2027 CSE/);
+    assert.match(fullNote, /also from N\.B\.K\.R\. Institute of Science and Technology/);
+    assert.match(fullNote, /Software Engineer/);
+    assert.match(fullNote, /Genpact India Pvt\. Ltd\./);
+    assert.equal(alumniNoteMentionsCollege(fullNote, 'N.B.K.R. Institute of Science and Technology'), true);
+  }
 });

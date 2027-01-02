@@ -22,7 +22,7 @@ function bareBot() {
   return engine;
 }
 
-function fakeProfilePage({ pending = false } = {}) {
+function fakeProfilePage({ pending = false, connected = false } = {}) {
   const calls = [];
   let url = 'about:blank';
   const page = {
@@ -33,6 +33,7 @@ function fakeProfilePage({ pending = false } = {}) {
     async close() { calls.push(['close']); },
     async evaluate(fn) {
       calls.push(['evaluate', String(fn).slice(0, 80)]);
+      if (String(fn).includes('dist-value')) return connected;
       if (String(fn).includes('invitation sent')) return pending;
       return '';
     },
@@ -136,6 +137,34 @@ test('connectViaProfilePage skips verification when a request is already pending
   assert.ok(page.calls.some(([kind]) => kind === 'close'));
 });
 
+test('connectViaProfilePage skips already-connected profiles instead of failing the invite', async () => {
+  const engine = bareBot();
+  const page = fakeProfilePage({ connected: true });
+  let verified = 0;
+  let modalCalls = 0;
+  engine.handleConnectionModal = async () => { modalCalls += 1; return { success: true }; };
+
+  const result = await engine.connectViaProfilePage(
+    fakeBrowser(page),
+    'https://www.linkedin.com/in/already-connected',
+    'Connected Alumnus',
+    '',
+    'Software Engineer',
+    {
+      noteOverride: 'Hi Connected, also from SVCE...',
+      requireNote: true,
+      skipGenderInference: true,
+      verifyProfile: async () => { verified += 1; return { ok: true }; },
+    },
+  );
+
+  assert.equal(result.alreadyConnected, true);
+  assert.equal(verified, 0, 'an existing connection has nothing to verify or invite');
+  assert.equal(modalCalls, 0, 'no invite modal opens for an existing connection');
+  assert.equal(engine.lastInviteError, '', 'skipping is not a failure');
+  assert.ok(page.calls.some(([kind]) => kind === 'close'));
+});
+
 test('connectViaProfilePage without alumni options keeps the Stage 2 flow options empty', async () => {
   const engine = bareBot();
   const page = fakeProfilePage();
@@ -161,6 +190,7 @@ test('connectViaProfilePage without alumni options keeps the Stage 2 flow option
 });
 
 function noteModalPage({
+  modalOpen = true,
   noteAreaVisible = true,
   addNoteClickable = true,
   sendClickable = true,
@@ -170,7 +200,7 @@ function noteModalPage({
   closeOnSend = true,
 } = {}) {
   const state = {
-    modalOpen: true,
+    modalOpen,
     noteAreaVisible,
     addNoteClickable,
     sendClickable,
@@ -347,6 +377,23 @@ test('handleConnectionModal retries typing and repairs the note field when text 
   assert.equal(repairPage.state.sendClicks, 1);
 });
 
+test('handleConnectionModal records why the invite dialog did not open', async () => {
+  const engine = bareBot();
+  const page = noteModalPage({ modalOpen: false });
+  const result = await engine.handleConnectionModal(
+    page,
+    'Ravi Kumar',
+    '',
+    'Software Engineer',
+    '',
+    { noteOverride: MODAL_NOTE, requireNote: true, modalWaitMs: 1000 },
+  );
+
+  assert.equal(result, false);
+  assert.match(engine.lastInviteError, /invite dialog did not open/i);
+  assert.equal(page.state.sendClicks, 0);
+});
+
 test('handleConnectionModal refuses to send when the intended note cannot be verified', async () => {
   const engine = bareBot();
   const page = noteModalPage({ swallowTypes: 99, forceWorks: false });
@@ -361,6 +408,7 @@ test('handleConnectionModal refuses to send when the intended note cannot be ver
 
   assert.equal(result, false);
   assert.equal(page.state.sendClicks, 0, 'Send must not be clicked for an unverified note');
+  assert.match(engine.lastInviteError, /note could not be verified/i);
   assert.ok(engine.logs.some((entry) => /Refusing to send without the intended note/.test(entry.message)));
 });
 

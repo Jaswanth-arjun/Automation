@@ -241,6 +241,9 @@ export class LinkedInBotEngine extends EventEmitter {
     // Skip User: checked between candidates and before an invite is started.
     this.skipUserRequested = false;
     this.activePerson = null;
+    // Human-readable reason for the last failed invite attempt, surfaced in
+    // campaign rows instead of a generic "Could not send..." message.
+    this.lastInviteError = '';
     this.browser = null;
     this.page = null;
     this.stats = {
@@ -1629,6 +1632,7 @@ ${honorificRule}
     // Whole-document searches hidden duplicates ni pattukunnayi — messaging popup 'textarea',
     // hidden 'Add a note' markup — valla clicks/typing wrong place ki poyayi!
 
+    this.lastInviteError = '';
     this.log(`⏳ Waiting for connection modal to appear...`, 'info');
 
     // REAL visible invite modal detection — short bounded poll (no fixed 1.5s pre-sleep):
@@ -1686,6 +1690,7 @@ ${honorificRule}
     }
 
     if (!modalFound) {
+      this.lastInviteError = 'The LinkedIn invite dialog did not open.';
       this.log(`⚠️ Connection modal did not open for ${personName}`, 'warning');
       return false;
     }
@@ -1714,6 +1719,7 @@ ${honorificRule}
         : nameWords.length === 0 || nameWords.some((w) => nameMatch.modalText.includes(w));
 
     if (!nameOk) {
+      this.lastInviteError = `The invite dialog opened for a different profile than ${personName}.`;
       this.log(
         `🚫 Modal opened wrong person! Expected "${personName}" — dismissing invite modal...`,
         'warning'
@@ -1915,6 +1921,7 @@ ${honorificRule}
         await this.sleep(300);
       }
       if (!noteConfirmed) {
+        this.lastInviteError = 'The connection note could not be verified in the invite box (LinkedIn may have truncated it or not accepted the typed text).';
         this.log(
           `Connection note could not be verified in the modal for ${personName}. Refusing to send without the intended note.`,
           'warning'
@@ -1998,9 +2005,11 @@ ${honorificRule}
       }
 
       if (sendClicked) {
+        this.lastInviteError = '';
         await this.sleep(1000);
         return { success: true, note: noteText };
       } else {
+        this.lastInviteError = 'The Send button on the invite dialog could not be clicked.';
         this.log(`⚠️ Note typed for ${personName} but Send button could not be clicked`, 'error');
         return false;
       }
@@ -2027,18 +2036,28 @@ ${honorificRule}
         `)).catch(() => null);
 
         if (directSendRect) {
+          this.lastInviteError = '';
           await page.mouse.click(directSendRect.x, directSendRect.y);
           await this.sleep(2000);
           return { success: true, note: '(Sent without note)' };
         }
       }
+      if (requireNote) {
+        this.lastInviteError = 'The invite dialog\'s note box did not open, so the request was not sent without the required note.';
+      }
     }
 
+    if (!this.lastInviteError) {
+      this.lastInviteError = 'The connection request could not be sent from the invite dialog.';
+    }
     this.log(`❌ Connection modal action failed for ${personName}`, 'error');
     return false;
   }
 
   async connectViaProfilePage(browser, profileUrl, personName, headline = '', role = '', options = {}) {
+    // Clear any previous candidate's failure reason so a generic fallback is
+    // never shown when this attempt fails before reaching the invite dialog.
+    this.lastInviteError = '';
     const profilePage = await browser.newPage();
     // Bounded tab close: LinkedIn can leave pending CDP/network requests that
     // stall Puppeteer's page.close() for ~180s on skipped Pending profiles.
@@ -2057,6 +2076,7 @@ ${honorificRule}
       await this.sleep(4000);
 
       if (profilePage.url().includes('/login') || profilePage.url().includes('/authwall')) {
+        this.lastInviteError = 'LinkedIn redirected the profile page to login. Reconnect LinkedIn and resume the campaign.';
         this.log(`⚠️ Profile page redirected to login for ${personName}`, 'warning');
         await closeTab(profilePage);
         return false;
@@ -2085,6 +2105,34 @@ ${honorificRule}
         this.log(`⏸️ ${personName} profile button is "Pending" (already requested). Skipping!`, 'skip');
         await closeTab(profilePage);
         return { pending: true };
+      }
+
+      // Already connected: the profile shows a "1st" degree badge / Message
+      // action instead of Connect. Sending a connection request is impossible
+      // and treating it as a failure hid real invite problems behind a
+      // generic error. Skip with a clear reason.
+      const isConnected = await profilePage.evaluate(inviteEval(`
+        const mainSection =
+          document.querySelector('main section, .scaffold-layout__main section, .pv-top-card') ||
+          document.querySelector('main') ||
+          document.body;
+        if (!mainSection) return false;
+        const badges = __liQueryAll('.dist-value, [class*="dist-value"], [aria-label*="degree connection" i]', mainSection)
+          .filter((el) => __liVisible(el, 0, 0));
+        for (const el of badges) {
+          const label = ((el.textContent || '') + ' ' + (el.getAttribute('aria-label') || ''))
+            .replace(/\\s+/g, ' ')
+            .trim()
+            .toLowerCase();
+          if (/\\b1st\\b/.test(label) || /\\b1st\\s+degree\\b/.test(label)) return true;
+        }
+        return false;
+      `)).catch(() => false);
+
+      if (isConnected) {
+        this.log(`🤝 ${personName} is already a 1st-degree connection — skipping invite.`, 'skip');
+        await closeTab(profilePage);
+        return { alreadyConnected: true };
       }
 
       // Alumni gate: the same-college claim is only made after the profile's
@@ -2239,6 +2287,7 @@ ${honorificRule}
       `));
 
       if (actionResult.status === 'not_found') {
+        this.lastInviteError = 'No Connect button or 3-dots menu was found on the profile (the profile may be private or already connected).';
         this.log(`⚠️ Connect / 3-dots button not found on ${personName}'s profile`, 'warning');
         await closeTab(profilePage);
         return false;
@@ -2262,6 +2311,7 @@ ${honorificRule}
             const isVisible = (el) => __liVisible(el, 0, 0);
             const scopes = __liQueryAll('.artdeco-dropdown__content--is-open, .artdeco-dropdown__content, [role="menu"], [role="listbox"]', document)
               .filter((el) => isVisible(el) && !__liIsMessaging(el));
+            let sawRemoveConnection = false;
             for (const scope of scopes) {
               const items = __liQueryAll('div[role="button"], button, li, a, [role="menuitem"], .artdeco-dropdown__item, span', scope)
                 .filter(isVisible);
@@ -2270,6 +2320,10 @@ ${honorificRule}
                 const text = rawText.toLowerCase();
                 const aria = (item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLowerCase();
                 const href = item.getAttribute('href') || '';
+                if (/remove\\s+(your\\s+)?connection|remove\\s+connection|disconnect/i.test(text + ' ' + aria)) {
+                  sawRemoveConnection = true;
+                  continue;
+                }
                 const connectItem =
                   text === 'connect' ||
                   text === '+ connect' ||
@@ -2285,8 +2339,14 @@ ${honorificRule}
                 if (point) return { x: point.x, y: point.y, text: rawText || aria || 'Connect' };
               }
             }
-            return null;
+            return sawRemoveConnection ? { disconnected: true } : null;
           `)).catch(() => null);
+
+          if (connectRect && connectRect.disconnected) {
+            this.log(`🤝 ${personName} is already connected (the More menu offers "Remove connection", not Connect) — skipping invite.`, 'skip');
+            await closeTab(profilePage);
+            return { alreadyConnected: true };
+          }
 
           if (connectRect) {
             this.log(`🖱️ Real-mouse click on dropdown "Connect" (${connectRect.text}) — attempt ${attempt}`, 'info');
@@ -2383,6 +2443,7 @@ ${honorificRule}
         }
 
         if (!dropdownClicked) {
+          this.lastInviteError = 'Connect was not available in the profile\'s More menu (the profile may be already connected or not accepting requests).';
           this.log(`⚠️ "Connect" option not found / clickable in 3-dots dropdown for ${personName}`, 'warning');
           await closeTab(profilePage);
           return false;
@@ -2396,6 +2457,7 @@ ${honorificRule}
       await closeTab(profilePage);
       return modalResult;
     } catch (err) {
+      this.lastInviteError = `The profile automation failed: ${err.message || 'unknown error'}.`;
       this.log(`⚠️ Profile flow failed for ${personName}: ${err.message}`, 'warning');
       try {
         await closeTab(profilePage);
@@ -3096,15 +3158,33 @@ ${honorificRule}
           this.activePerson = null;
           this.updateProgress(roleKeyword, filterSentCount);
           continue;
+        } else if (connectedResult && connectedResult.alreadyConnected) {
+          this.stats.skipped++;
+          this.emit("skipped", {
+            name,
+            url: emp.url,
+            headline: emp.headline,
+            company: this.config.companyName,
+            role: roleKeyword,
+            error: "Already connected — no connection request needed.",
+            at: new Date().toISOString(),
+          });
+          this.log(`🤝 ${name} — already connected. Skipped.`, "skip");
+          failedProfiles.add(name);
+          failedProfiles.add(targetUrl);
+          this.activePerson = null;
+          this.updateProgress(roleKeyword, filterSentCount);
+          continue;
         } else {
           this.stats.failed++;
           // Accurate reason in the log (was a misleading "already connected" message)
+          const profileError = String(this.lastInviteError || '').trim();
           const reason =
             clickResult.status === "no_card"
-              ? "card not found in DOM"
+              ? (profileError || "card not found in DOM")
               : clickResult.status === "no_button"
-                ? "no Connect/More button on card"
-                : "no button found on card or profile page";
+                ? (profileError || "no Connect/More button on card")
+                : (profileError || "no button found on card or profile page");
           this.emit("failed", {
             name,
             url: emp.url,

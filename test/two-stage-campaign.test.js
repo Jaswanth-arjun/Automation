@@ -473,6 +473,49 @@ test('start runs Stage 1, then the alumni step, then Stage 2', async () => {
   assert.deepEqual(order, ['discover', 'stage1', 'pending', 'alumni', 'stage2']);
 });
 
+test('stage 1.5 records the specific invite failure reason instead of a generic error', async () => {
+  const engine = makeEngine({ people: [], alumniTarget: 1, userProfile: ALUMNI_PROFILE });
+  wireAlumni(engine, {
+    candidates: [alumniCandidate(1)],
+    result: () => false,
+  });
+  engine.createAlumniInviteEngine = () => ({
+    lastInviteError: 'The connection note could not be verified in the invite box.',
+  });
+
+  await engine.runAlumniStage();
+
+  const row = alumniRow(engine, alumniCandidate(1));
+  assert.equal(row.result, 'failed');
+  assert.equal(row.connection, 'not_connected');
+  assert.match(row.error, /note could not be verified/);
+  assert.equal(engine.stageAlumniStats().failed, 1);
+});
+
+test('stage 1.5 treats already-connected alumni as skipped, not failed', async () => {
+  const candidates = [alumniCandidate(1), alumniCandidate(2)];
+  const engine = makeEngine({ people: [], alumniTarget: 2, userProfile: ALUMNI_PROFILE });
+  wireAlumni(engine, { candidates });
+  engine.sendAlumniInvite = async (inviteEngine, candidate, note) => (
+    candidate.name === ALUMNI_NAMES[0]
+      ? { alreadyConnected: true }
+      : { success: true, note }
+  );
+
+  await engine.runAlumniStage();
+
+  const connected = alumniRow(engine, candidates[0]);
+  assert.equal(connected.result, 'skipped');
+  assert.equal(connected.connection, 'connected');
+  assert.match(connected.error, /Already connected/i);
+  const invited = alumniRow(engine, candidates[1]);
+  assert.equal(invited.result, 'success');
+  const stats = engine.stageAlumniStats();
+  assert.equal(stats.sent, 1);
+  assert.equal(stats.failed, 0);
+  assert.equal(stats.skipped, 1);
+});
+
 test('stage 1.5 rejects unverified candidates before sending and continues to next', async () => {
   const candidates = [alumniCandidate(1), alumniCandidate(2)];
   const engine = makeEngine({ people: [], alumniTarget: 2, userProfile: ALUMNI_PROFILE });
